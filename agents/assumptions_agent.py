@@ -3,16 +3,15 @@ from utils.json_parser import extract_json
 from .base_agent import BaseAgent
 
 
+# Captures the key assumptions associated with the chosen model.
 class AssumptionAgent(BaseAgent):
 
     def __init__(self):
-        super().__init__(
-            "Assumption Agent"
-        )
-
+        super().__init__("Assumption Agent")
 
     def run(self, context):
 
+        # Ask the model to surface the main assumptions behind the selected model.
         prompt = f"""
 Model:
 
@@ -31,9 +30,7 @@ Respond only as JSON.
 
         data = extract_json(response)
 
-        context.assumptions = data.get(
-            "assumptions",
-            []
-        )
+        # Save the assumptions to the shared workflow context.
+        context.assumptions = data.get("assumptions", [])
 
         return context

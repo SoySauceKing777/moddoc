@@ -3,6 +3,7 @@
 from .base_agent import BaseAgent
 
 
+# Produces a structured, auditable documentation narrative from the collected workflow data.
 class DocumentationAgent(BaseAgent):
 
     def __init__(self):
@@ -10,6 +11,7 @@ class DocumentationAgent(BaseAgent):
 
     def run(self, context):
 
+        # Format the retrieved source references into a readable string.
         sources_text = "\n".join(
             [
                 f"{source['source']} Page {source['page']}"
@@ -17,12 +19,11 @@ class DocumentationAgent(BaseAgent):
             ]
         )
 
-        
         print("\nRETRIEVED CONTEXT:")
         print(context.retrieved_context)
         print("\nEND CONTEXT\n")
 
-
+        # Prompt the LLM to generate documentation using all gathered context.
         prompt = f"""
 You are a quantitative finance
 documentation specialist.
