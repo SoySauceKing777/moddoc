@@ -10,6 +10,8 @@ class RetrievalAgent:
 
         print("\n[Retrieval Agent] Running...")
 
+
+
         # Query the vector database for documents related to the product.
         docs = retriever.invoke(context.product)
 
@@ -17,6 +19,13 @@ class RetrievalAgent:
         context.retrieved_context = "\n\n".join(
             [doc.page_content for doc in docs]
         )
+
+        print("\nRETRIEVED CONTEXT")
+        print("=" * 80)
+
+        print(context.retrieved_context)
+
+        print("=" * 80)
 
         # Capture document metadata so the final documentation can cite sources.
         context.sources = [
