@@ -30,3 +30,20 @@ class WorkflowContext:
     # Final documentation output and audit trail entries.
     documentation: str = None
     audit_trail: list = field(default_factory=list)
+
+    # User-submitted numeric values for the inputs named by the Input Agent.
+    input_values: dict = field(default_factory=dict)
+
+    # Deterministic QuantLib pricing output (price + Greeks), and whether
+    # the identified model is currently supported by the pricing tool.
+    pricing_result: dict = None
+    pricing_supported: bool = None
+    pricing_error: str = None
+
+    # Sensitivity analysis output (price-vs-spot curve, vol-bump Greeks table).
+    sensitivity: dict = None
+
+    # Web-layer run tracking.
+    run_id: str = None
+    status: str = "pending"
+    errors: list = field(default_factory=list)

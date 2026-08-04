@@ -1,0 +1,36 @@
+DOCUMENT TITLE: ORE Methodology - European and American Option Pricing
+
+1. PRODUCT DEFINITIONS
+- European Option: A contract that gives the holder the right, but not the obligation, to buy (call) or sell (put) the underlying asset at a specified strike price. Crucially, a European option can strictly only be exercised on the exact expiration date.
+- American Option: A contract similar to a European option, but it grants the holder the right to exercise the option at any time prior to and including the expiration date. This early exercise feature creates an additional "early exercise premium."
+
+2. PRICING MODELS
+- European Options: The primary pricing methodology is the closed-form Black-Scholes-Merton model. Because early exercise is impossible, a direct analytical solution is used to calculate the present value of the expected payoff.
+- American Options: Because the holder can exercise at any point, there is no exact closed-form solution. The pricing methodology requires numerical models to evaluate the early exercise boundary. The standard models used are the Binomial Tree model (Cox-Ross-Rubinstein) and Finite Difference Methods (FDM).
+
+3. KEY ASSUMPTIONS
+General Assumptions for Both Styles:
+- Markets are frictionless, meaning there are no transaction costs, taxes, or liquidity constraints.
+- The underlying asset follows a geometric Brownian motion.
+- The risk-free interest rate is known and constant over the life of the option.
+- Volatility is deterministic and constant.
+
+Assumptions Specific to European Options (Black-Scholes):
+- The option can only be exercised at maturity.
+- The payoff is path-independent.
+
+Assumptions Specific to American Options (Numerical Methods):
+- The pricing grid assumes discrete time steps (in Binomial models) or a discretized price/time grid (in FDM).
+- The model assumes the option holder acts perfectly rationally, exercising early only when the intrinsic value exceeds the continuation value of the option.
+
+4. REQUIRED INPUTS
+Both methodologies require the following standard parameters:
+- Spot Price (S): The current market price of the underlying asset.
+- Strike Price (K): The pre-determined exercise price.
+- Time to Maturity (T): The time remaining until the expiration date, expressed in years.
+- Volatility (sigma): The annualized standard deviation of the underlying asset's returns.
+- Risk-Free Rate (r): The continuous compounding interest rate.
+- Dividend Yield (q): The continuous dividend yield of the underlying asset (critical for determining American early exercise optimality).
+
+American models specifically require one additional computational input:
+- Grid Steps / Time Steps: The number of discrete intervals used to build the pricing tree or numerical grid. Higher steps increase accuracy but require more computational power.

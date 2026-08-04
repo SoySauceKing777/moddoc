@@ -33,4 +33,11 @@ Respond only as JSON.
         # Save the assumptions to the shared workflow context.
         context.assumptions = data.get("assumptions", [])
 
+        context.audit_trail.append(
+            {
+                "agent": self.name,
+                "assumptions": context.assumptions,
+            }
+        )
+
         return context

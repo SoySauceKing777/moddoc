@@ -24,3 +24,10 @@ python-dotenv>=1.0.0
 
 # Utility
 tqdm>=4.66.0
+
+# Deterministic pricing (vanilla Black-Scholes)
+QuantLib>=1.36
+
+# Web UI backend
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0

@@ -2,8 +2,10 @@ from agents.product_agent import ProductAgent
 from agents.model_agent import ModelAgent
 from agents.input_agent import InputAgent
 from agents.assumptions_agent import AssumptionAgent
+from agents.pricing_agent import PricingAgent
+from agents.sensitivity_agent import SensitivityAgent
 from agents.documentation_agent import DocumentationAgent
-from agents.audit_agent import AuditAgent
+from agents.audit_agent import AuditAgent, build_audit_record
 from agents.retrieval_agent import RetrievalAgent
 
 
@@ -11,7 +13,13 @@ from context import WorkflowContext
 
 
 class ModDocFramework:
-    """Coordinate the multi-agent workflow from user input to documentation."""
+    """Coordinate the multi-agent workflow from user input to documentation.
+
+    The pipeline pauses after the Input Agent so a human can supply the
+    actual numeric values for the inputs it named (the framework cannot
+    yet pull these from live market data), then resumes through pricing,
+    sensitivity analysis and documentation once those values are known.
+    """
 
     def __init__(self):
 
@@ -21,13 +29,15 @@ class ModDocFramework:
         self.model_agent = ModelAgent()
         self.input_agent = InputAgent()
         self.assumption_agent = AssumptionAgent()
+        self.pricing_agent = PricingAgent()
+        self.sensitivity_agent = SensitivityAgent()
         self.documentation_agent = DocumentationAgent()
         self.audit_agent = AuditAgent()
 
-    def run(self, query):
+    def run_until_inputs(self, query, run_id=None):
+        """Run the pipeline up to and including the Input Agent, then pause."""
 
-        # Start with a fresh context object for this request.
-        context = WorkflowContext(user_query=query)
+        context = WorkflowContext(user_query=query, run_id=run_id, status="running")
 
         # Step 1: identify the financial product from the user's request.
         context = self.product_agent.run(context)
@@ -41,22 +51,42 @@ class ModDocFramework:
         # Step 4: identify the inputs required by the chosen model.
         context = self.input_agent.run(context)
 
+        context.status = "awaiting_input"
+
+        return context
+
+    def resume_after_inputs(self, context, input_values):
+        """Resume the pipeline once the user has supplied numeric input values."""
+
+        context.input_values = input_values
+        context.status = "running"
+
         # Step 5: capture any important modelling assumptions.
         context = self.assumption_agent.run(context)
 
-        # Step 6: generate the final documentation narrative.
+        # Step 6: price the option deterministically via QuantLib.
+        context = self.pricing_agent.run(context)
+
+        # Step 7: run a sensitivity analysis over the priced option.
+        context = self.sensitivity_agent.run(context)
+
+        # Step 8: generate the final documentation narrative.
         context = self.documentation_agent.run(context)
 
-        # Step 7: persist a structured audit record for traceability.
-        self.audit_agent.log(
-            {
-                "query": context.user_query,
-                "product": context.product,
-                "model": context.model,
-                "inputs": context.inputs,
-                "assumptions": context.assumptions,
-                "audit_trail": context.audit_trail,
-            }
-        )
+        context.status = "completed"
+
+        # Step 9: persist a structured audit record for traceability.
+        self.audit_agent.log(build_audit_record(context))
 
         return context
+
+    def run(self, query, input_values=None):
+        """Convenience wrapper for callers that already know the input values
+        up front (e.g. scripted/test usage). CLI and web callers should use
+        run_until_inputs/resume_after_inputs directly so a human can supply
+        input_values in between.
+        """
+
+        context = self.run_until_inputs(query)
+
+        return self.resume_after_inputs(context, input_values or {})

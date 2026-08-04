@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ModDoc</title>
+<link rel="stylesheet" href="/style.css" />
+<script>
+  window.MathJax = {
+    // The Documentation Agent is instructed to use \( \)/\[ \], but LLM
+    // output isn't perfectly reliable - also accept $ $ / $$ $$ so inline
+    // math still renders when the model drifts to that notation.
+    tex: {
+      inlineMath: [["\\(", "\\)"], ["$", "$"]],
+      displayMath: [["\\[", "\\]"], ["$$", "$$"]],
+    }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/lib/marked.umd.min.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>ModDoc</h1>
+  <p class="subtitle">Multi-agent documentation drafting for vanilla Black-Scholes options (feasibility demo)</p>
+</header>
+
+<main>
+  <section id="query-section" class="card">
+    <label for="query-input">Describe the product you want documented</label>
+    <div class="query-row">
+      <input id="query-input" type="text" placeholder="Price a European call option on AAPL" />
+      <button id="run-button">Run</button>
+    </div>
+  </section>
+
+  <section id="pipeline" class="card hidden">
+    <h2>Pipeline</h2>
+    <ol id="stage-list" class="stage-list"></ol>
+  </section>
+
+  <section id="input-form-section" class="card hidden">
+    <h2>Required Inputs</h2>
+    <p class="hint">The framework cannot yet pull these from live market data - enter values manually.</p>
+    <form id="input-form"></form>
+  </section>
+
+  <section id="results-section" class="card hidden">
+    <h2>Pricing Result</h2>
+    <div id="pricing-output"></div>
+
+    <h2>Sensitivity Analysis</h2>
+    <canvas id="sensitivity-chart" height="120"></canvas>
+    <div id="greeks-table"></div>
+  </section>
+
+  <section id="documentation-section" class="card hidden">
+    <h2>Documentation</h2>
+    <div id="documentation-output"></div>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -14,9 +14,14 @@ def ask_llm(prompt):
             "prompt": prompt,
             "stream": False,
             "options": {
-                "temperature": 0
+                "temperature": 0,
+                # Larger prompts (pricing/sensitivity data folded into the
+                # Documentation Agent's prompt) can exceed Ollama's default
+                # 4096-token context window, truncating the response.
+                "num_ctx": 8192,
             }
-        }
+        },
+        timeout=600,
     )
 
     return response.json()["response"]
