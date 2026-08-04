@@ -3,9 +3,10 @@
 import json
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from excel_export import PricingNotAvailableError, workbook_to_bytes
 from webapp.run_manager import run_manager
 from webapp.schemas import StartRunRequest, SubmitInputsRequest
 
@@ -52,6 +53,28 @@ def get_run(run_id: str):
         raise HTTPException(status_code=404, detail=f"Unknown run_id {run_id}")
 
     return context
+
+
+@app.get("/api/runs/{run_id}/export.xlsx")
+def export_workbook(run_id: str):
+    context = run_manager.context_dict(run_id)
+
+    if context is None:
+        raise HTTPException(status_code=404, detail=f"Unknown run_id {run_id}")
+
+    if context.get("status") != "completed":
+        raise HTTPException(status_code=409, detail="Run is not yet complete.")
+
+    try:
+        xlsx_bytes = workbook_to_bytes(context)
+    except PricingNotAvailableError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="moddoc_{run_id}.xlsx"'},
+    )
 
 
 @app.get("/api/health")

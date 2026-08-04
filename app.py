@@ -1,3 +1,8 @@
+import dataclasses
+import os
+from datetime import datetime
+
+from excel_export import PricingNotAvailableError, workbook_to_bytes
 from framework import ModDocFramework
 
 
@@ -57,3 +62,24 @@ print("=" * 60)
 print(context.documentation)
 
 print("=" * 60)
+
+# Export the same self-recalculating Excel workbook the web UI offers as a
+# download, reusing the exact same export function so CLI and web runs
+# produce an identical workbook structure.
+if context.pricing_supported:
+    output_dir = "output"
+    os.makedirs(output_dir, exist_ok=True)
+
+    filename_id = context.run_id or datetime.now().strftime("%Y%m%d_%H%M%S")
+    filepath = os.path.join(output_dir, f"moddoc_{filename_id}.xlsx")
+
+    try:
+        with open(filepath, "wb") as f:
+            f.write(workbook_to_bytes(dataclasses.asdict(context)))
+
+        print(f"\nExcel workbook written to: {filepath}")
+
+    except PricingNotAvailableError as error:
+        print(f"\nExcel export skipped: {error}")
+else:
+    print(f"\nExcel export skipped: {context.pricing_error}")

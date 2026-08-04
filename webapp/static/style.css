@@ -204,3 +204,16 @@ th:first-child, td:first-child { text-align: left; }
 }
 
 .error-text { color: var(--err); }
+
+.download-button {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  border-radius: 6px;
+  background: var(--ok);
+  color: #0f1115;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.download-button:hover { filter: brightness(1.1); }

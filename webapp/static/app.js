@@ -244,6 +244,12 @@ function openStream(id, onDone) {
     es.close();
     show("documentation-section");
     renderDocumentation(data.documentation || "");
+
+    if (data.pricing_supported) {
+      el("download-excel-link").href = `/api/runs/${runId}/export.xlsx`;
+      show("download-excel-section");
+    }
+
     if (onDone) onDone(data);
   });
 
