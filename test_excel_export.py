@@ -8,60 +8,20 @@
 
 import io
 import zipfile
-from math import exp, log, sqrt
-
-from scipy.stats import norm
 
 import openpyxl
 
 from excel_export import PricingNotAvailableError, build_workbook, workbook_to_bytes
 from pricing.blackscholes import compute_price_vs_spot_curve, price_european_option
-
-
-def _excel_formula_price_and_greeks(S, K, T, sigma, r, q, option_type):
-    """Pure-Python port of the exact formula strings in excel_export.py's
-    Pricing Model sheet (d1/d2/N(d1)/N(d2)/price/Greeks), so this proves
-    what Excel would compute if it evaluated those cells.
-    """
-
-    d1 = (log(S / K) + (r - q + (sigma ** 2) / 2) * T) / (sigma * sqrt(T))
-    d2 = d1 - sigma * sqrt(T)
-
-    n_d1 = norm.cdf(d1)
-    n_d2 = norm.cdf(d2)
-    n_neg_d1 = norm.cdf(-d1)
-    n_neg_d2 = norm.cdf(-d2)
-    pdf_d1 = norm.pdf(d1)
-
-    if option_type.lower() == "call":
-        price = S * exp(-q * T) * n_d1 - K * exp(-r * T) * n_d2
-        delta = exp(-q * T) * n_d1
-        theta = (
-            -(S * exp(-q * T) * pdf_d1 * sigma) / (2 * sqrt(T))
-            - r * K * exp(-r * T) * n_d2
-            + q * S * exp(-q * T) * n_d1
-        )
-        rho = K * T * exp(-r * T) * n_d2
-    else:
-        price = K * exp(-r * T) * n_neg_d2 - S * exp(-q * T) * n_neg_d1
-        delta = -exp(-q * T) * n_neg_d1
-        theta = (
-            -(S * exp(-q * T) * pdf_d1 * sigma) / (2 * sqrt(T))
-            + r * K * exp(-r * T) * n_neg_d2
-            - q * S * exp(-q * T) * n_neg_d1
-        )
-        rho = -K * T * exp(-r * T) * n_neg_d2
-
-    gamma = exp(-q * T) * pdf_d1 / (S * sigma * sqrt(T))
-    vega = S * exp(-q * T) * pdf_d1 * sqrt(T)
-
-    return {"price": price, "delta": delta, "gamma": gamma, "vega": vega, "theta": theta, "rho": rho}
+from pricing.closed_form import compute as closed_form_compute
 
 
 def test_excel_formulas_match_quantlib_call():
     inputs = dict(S=150.0, K=150.0, T=1.0, sigma=0.25, r=0.045, q=0.005, option_type="call")
 
-    excel_replica = _excel_formula_price_and_greeks(**inputs)
+    excel_replica = closed_form_compute(
+        inputs["option_type"], inputs["S"], inputs["K"], inputs["r"], inputs["q"], inputs["sigma"], inputs["T"]
+    )
     ql_result = price_european_option(
         inputs["option_type"], inputs["S"], inputs["K"], inputs["r"], inputs["q"], inputs["sigma"], inputs["T"]
     )
@@ -75,7 +35,9 @@ def test_excel_formulas_match_quantlib_call():
 def test_excel_formulas_match_quantlib_put():
     inputs = dict(S=150.0, K=150.0, T=1.0, sigma=0.25, r=0.045, q=0.005, option_type="put")
 
-    excel_replica = _excel_formula_price_and_greeks(**inputs)
+    excel_replica = closed_form_compute(
+        inputs["option_type"], inputs["S"], inputs["K"], inputs["r"], inputs["q"], inputs["sigma"], inputs["T"]
+    )
     ql_result = price_european_option(
         inputs["option_type"], inputs["S"], inputs["K"], inputs["r"], inputs["q"], inputs["sigma"], inputs["T"]
     )
@@ -131,6 +93,12 @@ def test_workbook_is_well_formed():
     pricing_sheet = reloaded["Pricing Model"]
     assert pricing_sheet["B4"].value == 100.0
     assert isinstance(pricing_sheet["B22"].value, str) and pricing_sheet["B22"].value.startswith("=IF(")
+
+    # Cross-check %Diff cells (rows 30-35) must be live formulas, not
+    # pasted numbers, so they stay correct if a reviewer edits an input.
+    for row in range(30, 36):
+        diff_cell = pricing_sheet.cell(row=row, column=3).value
+        assert isinstance(diff_cell, str) and diff_cell.startswith("="), f"row {row}: {diff_cell!r}"
 
     assert set(reloaded.defined_names.keys()) == {"S", "K", "Texp", "Vol", "Rate", "DivYield", "OptType"}
 

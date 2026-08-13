@@ -16,6 +16,8 @@ from openpyxl.utils import absolute_coordinate, quote_sheetname
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from pricing.closed_form import compute as closed_form_compute
+
 
 class PricingNotAvailableError(Exception):
     """Raised when the run's model wasn't priceable, so there's nothing to export."""
@@ -161,26 +163,46 @@ def _build_pricing_sheet(wb, context):
     for row in range(23, 28):
         ws.cell(row=row, column=2).number_format = "0.0000"
 
-    ws["A29"] = "Cross-check (computed by QuantLib at run time)"
+    ws["A29"] = "Cross-check (independent benchmark: QuantLib, computed at run time)"
     ws["A29"].font = SECTION_FONT
     ws["A29"].fill = HEADER_FILL
-    ws["C29"] = "Compare to the live formula results above - they should agree."
+    ws["C29"] = "% Diff vs live formula"
 
     pricing = context.get("pricing_result") or {}
     greeks = pricing.get("greeks", {})
+    # (label, QuantLib value, live-formula result cell on this sheet)
     crosscheck_rows = [
-        ("Price", pricing.get("price")),
-        ("Delta", greeks.get("delta")),
-        ("Gamma", greeks.get("gamma")),
-        ("Vega", greeks.get("vega")),
-        ("Theta", greeks.get("theta")),
-        ("Rho", greeks.get("rho")),
+        ("Price", pricing.get("price"), "B22"),
+        ("Delta", greeks.get("delta"), "B23"),
+        ("Gamma", greeks.get("gamma"), "B24"),
+        ("Vega", greeks.get("vega"), "B25"),
+        ("Theta", greeks.get("theta"), "B26"),
+        ("Rho", greeks.get("rho"), "B27"),
     ]
-    for row_offset, (label, value) in enumerate(crosscheck_rows):
+    for row_offset, (label, value, live_cell) in enumerate(crosscheck_rows):
         row = 30 + row_offset
         ws.cell(row=row, column=1, value=label)
         cell = ws.cell(row=row, column=2, value=value)
         cell.number_format = "0.0000"
+
+        # Live-vs-QuantLib agreement, computed by Excel itself - not pasted,
+        # so it stays correct if a reviewer edits an input cell.
+        diff_cell = ws.cell(row=row, column=3, value=f'=IF(B{row}=0,"N/A",({live_cell}-B{row})/B{row})')
+        diff_cell.number_format = "0.000000%"
+
+    note_row = 30 + len(crosscheck_rows) + 1
+    ws.cell(
+        row=note_row,
+        column=1,
+        value=(
+            "Note: for maturities that are not a whole number of days, QuantLib resolves T via "
+            "calendar-date arithmetic (rounded to whole days, Actual365Fixed), while the live formulas "
+            "above use T as an exact fraction of a year - a small %Diff here is an expected day-count "
+            "convention difference, not a calculation error. If you edit an input, this %Diff recalculates."
+        ),
+    )
+    ws.cell(row=note_row, column=1).alignment = WRAP
+    ws.merge_cells(start_row=note_row, start_column=1, end_row=note_row, end_column=3)
 
 
 def _build_sensitivity_sheet(wb, context):
@@ -216,10 +238,16 @@ def _build_sensitivity_sheet(wb, context):
         chart.title = "Price vs Spot"
         chart.y_axis.title = "Option Price"
         chart.x_axis.title = "Spot Price"
+        # openpyxl defaults both axes to axPos="l" and never corrects it for
+        # LineChart, which makes Excel render the category (spot) axis
+        # vertically instead of along the bottom.
+        chart.x_axis.axPos = "b"
+        chart.y_axis.axPos = "l"
         data = Reference(ws, min_col=2, min_row=2, max_row=last_row)
         cats = Reference(ws, min_col=1, min_row=3, max_row=last_row)
         chart.add_data(data, titles_from_data=True)
         chart.set_categories(cats)
+        chart.legend.position = "b"
         ws.add_chart(chart, "D2")
 
 
@@ -304,6 +332,26 @@ def _build_audit_sheet(wb, context):
         row += 1
 
     row += 1
+    ws.cell(row=row, column=1, value="Governance & Validation Status").font = SECTION_FONT
+    ws.cell(row=row, column=1).fill = HEADER_FILL
+    ws.cell(row=row, column=2).fill = HEADER_FILL
+    row += 1
+
+    max_pct_diff = _max_benchmark_pct_diff(context)
+    governance_rows = [
+        ("Model", "ModDoc Vanilla Black-Scholes-Merton European Option Pricer"),
+        ("Independent benchmark", "QuantLib AnalyticEuropeanEngine vs. pricing/closed_form.py (pure Python)"),
+        ("Benchmark agreement", _format_pct(max_pct_diff)),
+        ("Validation status", "Feasibility demonstration - NOT formally validated (e.g. SR 11-7 or equivalent), no independent MRM review, no market backtesting performed"),
+        ("Recommended status", "Not suitable for production pricing decisions without further validation"),
+    ]
+    for label, value in governance_rows:
+        ws.cell(row=row, column=1, value=label).font = LABEL_FONT
+        cell = ws.cell(row=row, column=2, value=value)
+        cell.alignment = WRAP
+        row += 1
+
+    row += 1
     ws.cell(row=row, column=1, value="Input Values").font = SECTION_FONT
     ws.cell(row=row, column=1).fill = HEADER_FILL
     ws.cell(row=row, column=2).fill = HEADER_FILL
@@ -346,3 +394,47 @@ def _build_audit_sheet(wb, context):
         cell = ws.cell(row=row, column=2, value=details)
         cell.alignment = WRAP
         row += 1
+
+
+def _max_benchmark_pct_diff(context):
+    """Max % difference between QuantLib and the independent closed-form
+    replica, across price and all Greeks - used for the Governance
+    section's benchmark-agreement summary.
+    """
+
+    if not context.get("pricing_supported"):
+        return None
+
+    pricing = context.get("pricing_result") or {}
+    greeks = pricing.get("greeks", {})
+    values = context.get("input_values") or {}
+
+    try:
+        cf = closed_form_compute(
+            values.get("option_type", "call"),
+            float(values["S"]),
+            float(values["K"]),
+            float(values["r"]),
+            float(values.get("q", 0.0)),
+            float(values["sigma"]),
+            float(values["T"]),
+        )
+    except (KeyError, ValueError, TypeError):
+        return None
+
+    def pct_diff(a, b):
+        if a == 0:
+            return abs(b - a) * 100
+        return abs((b - a) / a) * 100
+
+    diffs = [pct_diff(pricing.get("price", 0), cf["price"])]
+    diffs += [pct_diff(greeks.get(g, 0), cf[g]) for g in ("delta", "gamma", "vega", "theta", "rho")]
+
+    return max(diffs)
+
+
+def _format_pct(pct):
+    if pct is None:
+        return "N/A"
+
+    return f"agree to within {pct:.8f}%"

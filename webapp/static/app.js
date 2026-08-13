@@ -144,14 +144,50 @@ function renderSensitivity(sensitivity) {
   `;
 }
 
+// CommonMark treats a backslash before ASCII punctuation as an escape and
+// strips it - so \( \) \[ \] (all backslash+punctuation) get silently
+// turned into plain ( ) [ ] by marked.parse(), before MathJax ever sees
+// them. Protect those exact sequences with placeholder tokens (letters
+// only, so markdown/backslash-escaping can't touch them), run markdown,
+// then restore them so MathJax gets intact delimiters to typeset.
+const MATH_DELIMITER_PLACEHOLDERS = [
+  ["\\(", "MATHJAXOPENPAREN"],
+  ["\\)", "MATHJAXCLOSEPAREN"],
+  ["\\[", "MATHJAXOPENBRACKET"],
+  ["\\]", "MATHJAXCLOSEBRACKET"],
+];
+
+function protectMathDelimiters(markdown) {
+  let protectedText = markdown;
+  for (const [delimiter, placeholder] of MATH_DELIMITER_PLACEHOLDERS) {
+    protectedText = protectedText.split(delimiter).join(placeholder);
+  }
+  return protectedText;
+}
+
+function restoreMathDelimiters(html) {
+  let restored = html;
+  for (const [delimiter, placeholder] of MATH_DELIMITER_PLACEHOLDERS) {
+    restored = restored.split(placeholder).join(delimiter);
+  }
+  return restored;
+}
+
 function renderDocumentation(markdown) {
   const container = el("documentation-output");
 
-  // Parse markdown to HTML first (headings/bold/tables/rules), then let
-  // MathJax typeset the \( \)/\[ \] (or $ $) math delimiters embedded in
-  // that HTML. Order matters: MathJax has to run on the final DOM, not on
+  // Parse markdown to HTML first (headings/bold/tables/rules), protecting
+  // \( \)/\[ \] math delimiters from markdown's backslash-escaping along
+  // the way, then let MathJax typeset the (now intact) delimiters in the
+  // final DOM. Order matters: MathJax has to run on the final DOM, not on
   // the raw markdown string.
-  container.innerHTML = window.marked ? marked.parse(markdown) : escapeHtml(markdown);
+  if (window.marked) {
+    const protectedMarkdown = protectMathDelimiters(markdown);
+    const html = marked.parse(protectedMarkdown);
+    container.innerHTML = restoreMathDelimiters(html);
+  } else {
+    container.innerHTML = escapeHtml(markdown);
+  }
 
   if (window.MathJax && MathJax.typesetPromise) {
     MathJax.typesetPromise([container]);
