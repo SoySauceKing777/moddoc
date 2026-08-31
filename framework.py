@@ -1,6 +1,7 @@
 from agents.product_agent import ProductAgent
 from agents.model_agent import ModelAgent
 from agents.input_agent import InputAgent
+from agents.market_data_agent import MarketDataAgent
 from agents.assumptions_agent import AssumptionAgent
 from agents.pricing_agent import PricingAgent
 from agents.sensitivity_agent import SensitivityAgent
@@ -15,10 +16,11 @@ from context import WorkflowContext
 class ModDocFramework:
     """Coordinate the multi-agent workflow from user input to documentation.
 
-    The pipeline pauses after the Input Agent so a human can supply the
-    actual numeric values for the inputs it named (the framework cannot
-    yet pull these from live market data), then resumes through pricing,
-    sensitivity analysis and documentation once those values are known.
+    The pipeline pauses after the Input Agent (and the Market Data Agent's
+    best-effort autonomous fetch of spot/dividend/volatility/risk-free-rate
+    values) so a human can review and, if needed, override the numeric
+    input values before resuming through pricing, sensitivity analysis and
+    documentation.
     """
 
     def __init__(self):
@@ -28,6 +30,7 @@ class ModDocFramework:
         self.retrieval_agent = RetrievalAgent()
         self.model_agent = ModelAgent()
         self.input_agent = InputAgent()
+        self.market_data_agent = MarketDataAgent()
         self.assumption_agent = AssumptionAgent()
         self.pricing_agent = PricingAgent()
         self.sensitivity_agent = SensitivityAgent()
@@ -50,6 +53,11 @@ class ModDocFramework:
 
         # Step 4: identify the inputs required by the chosen model.
         context = self.input_agent.run(context)
+
+        # Step 4b: attempt to autonomously fetch live market data for
+        # whichever of those inputs are fetchable (spot, dividend yield,
+        # volatility, risk-free rate), to pre-fill the human input step.
+        context = self.market_data_agent.run(context)
 
         context.status = "awaiting_input"
 

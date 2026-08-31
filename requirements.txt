@@ -1,6 +1,11 @@
 # LLM Communication
 requests>=2.32.0
 
+# Claude Agent SDK - used by Documentation Agent (agents/documentation_agent.py,
+# via llm.ask_claude), whose prompt is large enough to time out against local
+# Ollama. Billed against the account's Agent SDK subscription credit.
+claude-agent-sdk>=0.2.0
+
 # Data Handling
 numpy>=2.0.0
 scipy>=1.14.0
@@ -22,8 +27,17 @@ torch>=2.5.0
 # Environment Variables
 python-dotenv>=1.0.0
 
+# TLS verification against the OS certificate store (needed on networks
+# with a TLS-interception proxy, e.g. corporate networks - falling back to
+# certifi's bundled CA list alone causes outbound HTTPS calls like the
+# Consensus API to fail certificate verification).
+truststore>=0.9.0
+
 # Utility
 tqdm>=4.66.0
+
+# Autonomous market data fetch (spot price, dividend history, risk-free rate proxy, realized volatility)
+yfinance>=0.2.40
 
 # Deterministic pricing (vanilla Black-Scholes)
 QuantLib>=1.36

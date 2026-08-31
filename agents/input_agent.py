@@ -5,6 +5,11 @@ from pricing.blackscholes import (
     BLACK_SCHOLES_SYMBOLS,
     is_vanilla_black_scholes,
 )
+from pricing.irs import (
+    IRS_REQUIRED_INPUTS,
+    IRS_SYMBOLS,
+    is_vanilla_irs,
+)
 
 from .base_agent import BaseAgent
 
@@ -65,7 +70,7 @@ and description.
                 {
                     "agent": self.name,
                     "warning": "llm_inputs_overridden",
-                    "reason": "LLM-supplied inputs did not match the canonical Black-Scholes symbol set; replaced with canonical inputs.",
+                    "reason": "LLM-supplied inputs did not match the canonical symbol set for the identified model; replaced with canonical inputs.",
                 }
             )
 
@@ -77,13 +82,14 @@ def normalize_inputs(raw_inputs, model_name):
 
     Historically this shape drifted across runs (plain strings, partial
     dicts), which broke any downstream code trying to build a form or feed
-    values into the pricing tool. For the vanilla Black-Scholes case in
-    scope here, the canonical symbol set is deterministic (it's exactly
-    what pricing.blackscholes.price_european_option needs), so rather than
+    values into the pricing tool. For each model this framework's pricing
+    tools actually support, the canonical symbol set is deterministic (it's
+    exactly what the corresponding pricing module needs), so rather than
     trusting the LLM's shape we normalize it and, if it disagrees with the
-    canonical set, fall back to the canonical list outright.
+    canonical set for the identified model, fall back to the canonical list
+    outright.
 
-    Returns (inputs, overridden) where overridden is True if the canonical
+    Returns (inputs, overridden) where overridden is True if a canonical
     fallback was used.
     """
 
@@ -107,7 +113,14 @@ def normalize_inputs(raw_inputs, model_name):
 
     symbols = {item["symbol"] for item in normalized if item["symbol"]}
 
-    if not BLACK_SCHOLES_SYMBOLS.issubset(symbols) and is_vanilla_black_scholes(model_name):
-        return list(BLACK_SCHOLES_REQUIRED_INPUTS), True
+    if is_vanilla_irs(model_name):
+        if not IRS_SYMBOLS.issubset(symbols):
+            return list(IRS_REQUIRED_INPUTS), True
+        return normalized, False
+
+    if is_vanilla_black_scholes(model_name):
+        if not BLACK_SCHOLES_SYMBOLS.issubset(symbols):
+            return list(BLACK_SCHOLES_REQUIRED_INPUTS), True
+        return normalized, False
 
     return normalized, False

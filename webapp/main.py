@@ -1,7 +1,23 @@
 # webapp/main.py
 
 import json
+import sys
 
+import truststore
+
+from ssl_bootstrap import ensure_ca_bundle_for_curl_cffi
+
+truststore.inject_into_ssl()
+ensure_ca_bundle_for_curl_cffi()
+
+# See app.py for why: Windows' default console codepage can't encode every
+# character in retrieved academic abstracts/titles, so a print() of
+# retrieved context could otherwise crash the run over a console-display
+# concern, not a data problem.
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,6 +26,7 @@ from excel_export import PricingNotAvailableError, workbook_to_bytes
 from webapp.run_manager import run_manager
 from webapp.schemas import StartRunRequest, SubmitInputsRequest
 
+load_dotenv()
 
 app = FastAPI(title="ModDoc")
 

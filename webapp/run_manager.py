@@ -18,6 +18,7 @@ STAGE_FIELDS = {
     "retrieval": ["retrieved_context", "sources"],
     "model": ["model", "model_reason"],
     "input": ["inputs"],
+    "market_data": ["input_values", "autofetched_inputs"],
     "assumptions": ["assumptions"],
     "pricing": ["pricing_result", "pricing_supported", "pricing_error"],
     "sensitivity": ["sensitivity"],
@@ -118,6 +119,7 @@ class RunManager:
             ("retrieval", self._framework.retrieval_agent),
             ("model", self._framework.model_agent),
             ("input", self._framework.input_agent),
+            ("market_data", self._framework.market_data_agent),
         ]
 
         context = self._run_stages(run_id, context, stages)
@@ -129,7 +131,12 @@ class RunManager:
         self._runs[run_id]["context"] = context
 
         self._runs[run_id]["events"].put(
-            {"event": "awaiting_input", "data": self._trim(context, ["inputs", "product", "model"])}
+            {
+                "event": "awaiting_input",
+                "data": self._trim(
+                    context, ["inputs", "product", "model", "input_values", "autofetched_inputs"]
+                ),
+            }
         )
 
     def _resume(self, run_id, input_values):

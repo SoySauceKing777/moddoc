@@ -17,6 +17,8 @@ from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from pricing.closed_form import compute as closed_form_compute
+from pricing.irs import is_vanilla_irs
+from pricing.irs_closed_form import compute as irs_closed_form_compute
 
 
 class PricingNotAvailableError(Exception):
@@ -55,8 +57,13 @@ def build_workbook(context: dict) -> openpyxl.Workbook:
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
 
-    _build_pricing_sheet(wb, context)
-    _build_sensitivity_sheet(wb, context)
+    if is_vanilla_irs(context.get("model")):
+        _build_irs_pricing_sheet(wb, context)
+        _build_irs_sensitivity_sheet(wb, context)
+    else:
+        _build_pricing_sheet(wb, context)
+        _build_sensitivity_sheet(wb, context)
+
     _build_documentation_sheet(wb, context)
     _build_audit_sheet(wb, context)
 
@@ -251,6 +258,158 @@ def _build_sensitivity_sheet(wb, context):
         ws.add_chart(chart, "D2")
 
 
+def _build_irs_pricing_sheet(wb, context):
+    # Unlike the Black-Scholes sheet, this presents the deterministically
+    # computed values as static numbers rather than live Excel formulas:
+    # replicating QuantLib's full swap schedule/daily-SOFR-compounding
+    # valuation as native Excel formulas is a materially bigger undertaking
+    # than the closed-form Black-Scholes case and is out of scope for this
+    # build. The Independent Benchmark rows below still give a reviewer an
+    # in-sheet cross-check, computed from pricing/irs_closed_form.py.
+    ws = wb.create_sheet(PRICING_SHEET)
+    ws.column_dimensions["A"].width = 26
+    ws.column_dimensions["B"].width = 22
+    ws.column_dimensions["C"].width = 40
+
+    ws["A1"] = f"{context.get('product', 'Interest Rate Swap')} - Pricing Model"
+    ws["A1"].font = TITLE_FONT
+    ws["A2"] = f"Model: {context.get('model', '')}"
+
+    values = context.get("input_values", {}) or {}
+    pricing = context.get("pricing_result") or {}
+
+    ws["A3"] = "Trade Terms"
+    ws["A3"].font = SECTION_FONT
+    ws["A3"].fill = HEADER_FILL
+
+    term_rows = [
+        ("Notional", values.get("notional")),
+        ("Currency", values.get("currency")),
+        ("Trade Date", values.get("trade_date")),
+        ("Effective Date", values.get("effective_date")),
+        ("Termination Date", values.get("termination_date")),
+        ("Fixed Rate", values.get("fixed_rate")),
+        ("Fixed Payer", values.get("fixed_payer")),
+        ("Floating Index", values.get("floating_index")),
+        ("Payment Frequency", values.get("payment_frequency")),
+        ("Fixed Leg Day Count", values.get("fixed_day_count")),
+        ("Floating Leg Day Count", values.get("float_day_count")),
+        ("Business Day Convention", values.get("business_day_convention")),
+        ("Calendar", values.get("calendar")),
+    ]
+
+    row = 4
+    for label, value in term_rows:
+        ws.cell(row=row, column=1, value=label).font = LABEL_FONT
+        ws.cell(row=row, column=2, value=value)
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="SOFR Curve Points").font = SECTION_FONT
+    ws.cell(row=row, column=1).fill = HEADER_FILL
+    ws.cell(row=row, column=2).fill = HEADER_FILL
+    row += 1
+    ws.cell(row=row, column=1, value="Tenor").font = LABEL_FONT
+    ws.cell(row=row, column=2, value="Rate").font = LABEL_FONT
+    row += 1
+    for point in values.get("curve_points", []) or []:
+        ws.cell(row=row, column=1, value=point.get("tenor"))
+        ws.cell(row=row, column=2, value=point.get("rate")).number_format = "0.0000%"
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="Results (computed by pricing/irs.py at run time)").font = SECTION_FONT
+    ws.cell(row=row, column=1).fill = HEADER_FILL
+    ws.cell(row=row, column=2).fill = HEADER_FILL
+    row += 1
+
+    result_rows = [
+        ("NPV", pricing.get("npv")),
+        ("Fair/Par Rate", pricing.get("fair_rate")),
+        ("Fixed Leg NPV", pricing.get("fixed_leg_npv")),
+        ("Floating Leg NPV", pricing.get("floating_leg_npv")),
+        ("Fixed Leg BPS", pricing.get("fixed_leg_bps")),
+    ]
+    for label, value in result_rows:
+        ws.cell(row=row, column=1, value=label)
+        cell = ws.cell(row=row, column=2, value=value)
+        cell.fill = HIGHLIGHT_FILL
+        cell.number_format = "0.0000"
+        row += 1
+
+    row += 1
+    ws.cell(row=row, column=1, value="Independent Benchmark (pricing/irs_closed_form.py)").font = SECTION_FONT
+    ws.cell(row=row, column=1).fill = HEADER_FILL
+    ws.cell(row=row, column=2).fill = HEADER_FILL
+    row += 1
+
+    try:
+        cf = irs_closed_form_compute(
+            float(values["notional"]),
+            float(values["fixed_rate"]),
+            bool(values["fixed_payer"]),
+            values["curve_points"],
+        )
+        benchmark_rows = [("NPV", cf["npv"]), ("Fair/Par Rate", cf["par_rate"])]
+    except (KeyError, ValueError, TypeError, IndexError):
+        benchmark_rows = [("NPV", "N/A"), ("Fair/Par Rate", "N/A")]
+
+    for label, value in benchmark_rows:
+        ws.cell(row=row, column=1, value=label)
+        cell = ws.cell(row=row, column=2, value=value)
+        if isinstance(value, (int, float)):
+            cell.number_format = "0.0000"
+        row += 1
+
+    note_row = row + 1
+    ws.cell(
+        row=note_row,
+        column=1,
+        value=(
+            "Note: values on this sheet are computed once at run time by pricing/irs.py and "
+            "pricing/irs_closed_form.py, not live Excel formulas - unlike the Black-Scholes "
+            "sheet, replicating QuantLib's full swap schedule/daily-SOFR-compounding valuation "
+            "as native Excel formulas is out of scope for this build."
+        ),
+    )
+    ws.cell(row=note_row, column=1).alignment = WRAP
+    ws.merge_cells(start_row=note_row, start_column=1, end_row=note_row, end_column=3)
+
+
+def _build_irs_sensitivity_sheet(wb, context):
+    ws = wb.create_sheet("Sensitivity")
+    ws.column_dimensions["A"].width = 26
+    ws.column_dimensions["B"].width = 18
+
+    ws["A1"] = "Sensitivity - DV01 (Parallel Curve Shift)"
+    ws["A1"].font = TITLE_FONT
+
+    dv01 = ((context.get("sensitivity") or {}).get("dv01")) or {}
+
+    rows = [
+        ("Base NPV", dv01.get("base_npv")),
+        (f"Bumped NPV (+{dv01.get('bump_bps', 1):.0f}bp parallel shift)", dv01.get("bumped_npv")),
+        ("DV01 (NPV change)", dv01.get("dv01")),
+    ]
+
+    row = 3
+    for label, value in rows:
+        ws.cell(row=row, column=1, value=label).font = LABEL_FONT
+        cell = ws.cell(row=row, column=2, value=value)
+        cell.number_format = "0.0000"
+        row += 1
+
+    ws.cell(
+        row=row + 1,
+        column=1,
+        value=(
+            "Parallel shift only in this build - key-rate/bucketed durations (sensitivity to a "
+            "single curve tenor in isolation) are not computed."
+        ),
+    ).alignment = WRAP
+    ws.merge_cells(start_row=row + 1, start_column=1, end_row=row + 1, end_column=3)
+
+
 def _build_documentation_sheet(wb, context):
     ws = wb.create_sheet("Documentation")
     for col, width in zip("ABCDE", (28, 28, 28, 28, 28)):
@@ -338,9 +497,20 @@ def _build_audit_sheet(wb, context):
     row += 1
 
     max_pct_diff = _max_benchmark_pct_diff(context)
+    irs = is_vanilla_irs(context.get("model"))
     governance_rows = [
-        ("Model", "ModDoc Vanilla Black-Scholes-Merton European Option Pricer"),
-        ("Independent benchmark", "QuantLib AnalyticEuropeanEngine vs. pricing/closed_form.py (pure Python)"),
+        (
+            "Model",
+            "ModDoc Vanilla Fixed-vs-SOFR Interest Rate Swap Pricer"
+            if irs
+            else "ModDoc Vanilla Black-Scholes-Merton European Option Pricer",
+        ),
+        (
+            "Independent benchmark",
+            "QuantLib OvernightIndexedSwap vs. pricing/irs_closed_form.py (pure Python)"
+            if irs
+            else "QuantLib AnalyticEuropeanEngine vs. pricing/closed_form.py (pure Python)",
+        ),
         ("Benchmark agreement", _format_pct(max_pct_diff)),
         ("Validation status", "Feasibility demonstration - NOT formally validated (e.g. SR 11-7 or equivalent), no independent MRM review, no market backtesting performed"),
         ("Recommended status", "Not suitable for production pricing decisions without further validation"),
@@ -358,7 +528,12 @@ def _build_audit_sheet(wb, context):
     row += 1
     for symbol, value in (context.get("input_values") or {}).items():
         ws.cell(row=row, column=1, value=symbol)
-        ws.cell(row=row, column=2, value=value)
+        # openpyxl can't write list/dict cell values directly (e.g. IRS's
+        # curve_points, a list of {tenor, rate} dicts) - stringify anything
+        # that isn't a plain scalar.
+        cell_value = value if isinstance(value, (int, float, str, bool)) or value is None else str(value)
+        cell = ws.cell(row=row, column=2, value=cell_value)
+        cell.alignment = WRAP
         row += 1
 
     row += 1
@@ -379,7 +554,11 @@ def _build_audit_sheet(wb, context):
     row += 1
     for source in context.get("sources") or []:
         ws.cell(row=row, column=1, value=source.get("source"))
-        ws.cell(row=row, column=2, value=f"page {source.get('page')}")
+        if source.get("type") == "consensus":
+            detail = f"Consensus, {source.get('citations', 0)} citations"
+        else:
+            detail = f"page {source.get('page')}"
+        ws.cell(row=row, column=2, value=detail)
         row += 1
 
     row += 1
@@ -398,16 +577,40 @@ def _build_audit_sheet(wb, context):
 
 def _max_benchmark_pct_diff(context):
     """Max % difference between QuantLib and the independent closed-form
-    replica, across price and all Greeks - used for the Governance
-    section's benchmark-agreement summary.
+    replica - used for the Governance section's benchmark-agreement
+    summary. Branches on product type: Black-Scholes compares price and
+    all Greeks against pricing/closed_form.py; IRS compares NPV and the
+    fair/par rate against pricing/irs_closed_form.py.
     """
 
     if not context.get("pricing_supported"):
         return None
 
     pricing = context.get("pricing_result") or {}
-    greeks = pricing.get("greeks", {})
     values = context.get("input_values") or {}
+
+    def pct_diff(a, b):
+        if a == 0:
+            return abs(b - a) * 100
+        return abs((b - a) / a) * 100
+
+    if is_vanilla_irs(context.get("model")):
+        try:
+            cf = irs_closed_form_compute(
+                float(values["notional"]),
+                float(values["fixed_rate"]),
+                bool(values["fixed_payer"]),
+                values["curve_points"],
+            )
+        except (KeyError, ValueError, TypeError, IndexError):
+            return None
+
+        # Fair/par rate only, not NPV - a swap struck near par has an NPV
+        # close to zero by design, which makes a %-of-NPV comparison
+        # unstable (see agents/documentation_agent.py's IRS benchmark note).
+        return pct_diff(pricing.get("fair_rate", 0), cf["par_rate"])
+
+    greeks = pricing.get("greeks", {})
 
     try:
         cf = closed_form_compute(
@@ -421,11 +624,6 @@ def _max_benchmark_pct_diff(context):
         )
     except (KeyError, ValueError, TypeError):
         return None
-
-    def pct_diff(a, b):
-        if a == 0:
-            return abs(b - a) * 100
-        return abs((b - a) / a) * 100
 
     diffs = [pct_diff(pricing.get("price", 0), cf["price"])]
     diffs += [pct_diff(greeks.get(g, 0), cf[g]) for g in ("delta", "gamma", "vega", "theta", "rho")]

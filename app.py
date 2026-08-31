@@ -1,9 +1,30 @@
 import dataclasses
 import os
+import sys
 from datetime import datetime
+
+import truststore
+
+from ssl_bootstrap import ensure_ca_bundle_for_curl_cffi
+
+truststore.inject_into_ssl()
+ensure_ca_bundle_for_curl_cffi()
+
+# Windows' default console codepage (cp1252) can't encode every character
+# that shows up in retrieved academic abstracts/titles (e.g. Unicode
+# hyphens/dashes) - reconfigure stdout to UTF-8 so a print() of retrieved
+# context never crashes the run over what is purely a console-display
+# concern, not a data problem.
+if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+from dotenv import load_dotenv
 
 from excel_export import PricingNotAvailableError, workbook_to_bytes
 from framework import ModDocFramework
+from pricing.irs import is_vanilla_irs
+
+load_dotenv()
 
 
 # Create the main workflow orchestrator that runs the multi-agent pipeline.
@@ -24,23 +45,47 @@ print(f"Model: {context.model} ({context.model_reason})")
 print("=" * 60)
 
 # Collect actual numeric values for each required input from the terminal.
-# The framework cannot yet pull these from live market data, so a human
-# supplies them here (or via the web UI's generated form).
+# The Market Data Agent has already attempted to autofetch what it can
+# (spot price, dividend yield, historical volatility, risk-free rate);
+# those show up as defaults below - press Enter to accept one, or type a
+# value to override it.
 input_values = {}
+autofetched = context.autofetched_inputs or {}
 
 for item in context.inputs:
     symbol = item.get("symbol") or item.get("name")
     prompt_label = f"{item.get('name', symbol)} ({symbol})"
 
+    fetched = autofetched.get(symbol)
+    if fetched:
+        prompt_label += f" [autofetched {fetched['value']:.6g} via {fetched['source']}, Enter to accept]"
+
     if item.get("type") == "select":
         options = item.get("options", [])
         raw = input(f"{prompt_label} [{'/'.join(options)}]: ").strip().lower()
         input_values[symbol] = raw or (options[0] if options else "")
+    elif item.get("type") == "boolean":
+        raw = input(f"{prompt_label} [true/false]: ").strip().lower()
+        input_values[symbol] = raw in ("true", "t", "yes", "y", "1")
+    elif item.get("type") == "curve":
+        print(f"{prompt_label} - enter tenor/rate pairs, blank tenor to finish:")
+        points = []
+        while True:
+            tenor = input("  Tenor (e.g. 1Y, 3M) [blank to finish]: ").strip()
+            if not tenor:
+                break
+            rate = float(input(f"  Rate for {tenor} (decimal, e.g. 0.045): ").strip())
+            points.append({"tenor": tenor, "rate": rate})
+        input_values[symbol] = points
     else:
         raw = input(f"{prompt_label}: ").strip()
 
-        if raw == "" and not item.get("required", True):
-            continue
+        if raw == "":
+            if fetched:
+                input_values[symbol] = fetched["value"]
+                continue
+            if not item.get("required", True):
+                continue
 
         input_values[symbol] = raw
 
@@ -50,7 +95,10 @@ context = framework.resume_after_inputs(context, input_values)
 print("\n")
 print("=" * 60)
 
-if context.pricing_supported:
+if context.pricing_supported and is_vanilla_irs(context.model):
+    print(f"NPV: {context.pricing_result['npv']}")
+    print(f"Fair/par rate: {context.pricing_result['fair_rate']}")
+elif context.pricing_supported:
     print(f"Price: {context.pricing_result['price']}")
     print(f"Greeks: {context.pricing_result['greeks']}")
 else:

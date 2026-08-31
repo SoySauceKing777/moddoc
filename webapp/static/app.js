@@ -3,13 +3,14 @@ const STAGE_LABELS = {
   retrieval: "Retrieval Agent",
   model: "Model Agent",
   input: "Input Agent",
+  market_data: "Market Data Agent",
   assumptions: "Assumption Agent",
   pricing: "Pricing Agent",
   sensitivity: "Sensitivity Agent",
   documentation: "Documentation Agent",
 };
 
-const STAGE_ORDER = ["product", "retrieval", "model", "input", "assumptions", "pricing", "sensitivity", "documentation"];
+const STAGE_ORDER = ["product", "retrieval", "model", "input", "market_data", "assumptions", "pricing", "sensitivity", "documentation"];
 
 let runId = null;
 let sensitivityChart = null;
@@ -55,7 +56,12 @@ function renderStageData(stage, data) {
       setStageBody(stage, `<b>Product:</b> ${escapeHtml(data.product)}<br><b>Underlying:</b> ${escapeHtml(data.underlying)}`);
       break;
     case "retrieval": {
-      const sources = (data.sources || []).map((s) => `${escapeHtml(s.source)} p.${s.page}`).join(", ");
+      const sources = (data.sources || []).map((s) => {
+        if (s.type === "consensus") {
+          return `${escapeHtml(s.source)} (Consensus, ${s.citations} citations)`;
+        }
+        return `${escapeHtml(s.source)} p.${s.page}`;
+      }).join(", ");
       setStageBody(stage, `<b>Sources:</b> ${sources || "none"}`);
       break;
     }
@@ -65,19 +71,36 @@ function renderStageData(stage, data) {
     case "input":
       setStageBody(stage, `<b>Required inputs:</b> ${(data.inputs || []).map((i) => i.symbol || i.name).join(", ")}`);
       break;
+    case "market_data": {
+      const fetched = Object.entries(data.autofetched_inputs || {});
+      const summary = fetched.length
+        ? fetched.map(([symbol, info]) => `${symbol}=${Number(info.value).toFixed(4)} (${escapeHtml(info.source)})`).join(", ")
+        : "No inputs could be autofetched; all values require manual entry.";
+      setStageBody(stage, `<b>Autofetched:</b> ${summary}`);
+      break;
+    }
     case "assumptions":
       setStageBody(stage, (data.assumptions || []).map((a) => `- ${escapeHtml(a)}`).join("<br>"));
       break;
     case "pricing":
       if (data.pricing_supported) {
-        setStageBody(stage, `<b>Price:</b> ${data.pricing_result.price.toFixed(4)}`);
-        renderPricing(data.pricing_result);
+        const result = data.pricing_result;
+        if ("npv" in result) {
+          setStageBody(stage, `<b>NPV:</b> ${result.npv.toFixed(2)}`);
+          renderIrsPricing(result);
+        } else {
+          setStageBody(stage, `<b>Price:</b> ${result.price.toFixed(4)}`);
+          renderPricing(result);
+        }
       } else {
         setStageBody(stage, `<span class="error-text">${escapeHtml(data.pricing_error || "Not supported")}</span>`);
       }
       break;
     case "sensitivity":
-      if (data.sensitivity) {
+      if (data.sensitivity && data.sensitivity.dv01) {
+        setStageBody(stage, `DV01: ${data.sensitivity.dv01.dv01.toFixed(2)} per bp.`);
+        renderIrsSensitivity(data.sensitivity);
+      } else if (data.sensitivity) {
         setStageBody(stage, `Computed ${data.sensitivity.spot_curve.spots.length} spot scenarios.`);
         renderSensitivity(data.sensitivity);
       }
@@ -110,7 +133,44 @@ function renderPricing(result) {
   `;
 }
 
+function renderIrsPricing(result) {
+  show("results-section");
+
+  el("pricing-output").innerHTML = `
+    <table>
+      <tr><th>NPV</th><td>${result.npv.toFixed(2)}</td></tr>
+      <tr><th>Fair/Par Rate</th><td>${(result.fair_rate * 100).toFixed(4)}%</td></tr>
+      <tr><th>Fixed Leg NPV</th><td>${result.fixed_leg_npv.toFixed(2)}</td></tr>
+      <tr><th>Floating Leg NPV</th><td>${result.floating_leg_npv.toFixed(2)}</td></tr>
+      <tr><th>Engine</th><td>${escapeHtml(result.engine)}</td></tr>
+    </table>
+  `;
+}
+
+function renderIrsSensitivity(sensitivity) {
+  show("results-section");
+
+  // No spot-vs-price curve for a swap - hide the option chart canvas
+  // rather than leaving a stale/empty chart from a prior Black-Scholes run.
+  if (sensitivityChart) {
+    sensitivityChart.destroy();
+    sensitivityChart = null;
+  }
+  el("sensitivity-chart").classList.add("hidden");
+
+  const dv01 = sensitivity.dv01;
+  el("greeks-table").innerHTML = `
+    <table>
+      <tr><th>Base NPV</th><td>${dv01.base_npv.toFixed(2)}</td></tr>
+      <tr><th>Bumped NPV (+${dv01.bump_bps.toFixed(0)}bp parallel shift)</th><td>${dv01.bumped_npv.toFixed(2)}</td></tr>
+      <tr><th>DV01 (NPV change)</th><td>${dv01.dv01.toFixed(2)}</td></tr>
+    </table>
+    <p class="hint">Parallel shift only - key-rate/bucketed durations are not computed in this build.</p>
+  `;
+}
+
 function renderSensitivity(sensitivity) {
+  el("sensitivity-chart").classList.remove("hidden");
   show("results-section");
 
   const ctx = el("sensitivity-chart").getContext("2d");
@@ -194,29 +254,101 @@ function renderDocumentation(markdown) {
   }
 }
 
-function buildInputForm(inputs) {
+// Populated by buildInputForm with {symbol: rowsContainerElement} for
+// every "curve" type input, so the submit handler can read the rows back
+// out - a repeatable tenor/rate group can't be expressed as a single named
+// FormData field the way every other input type can.
+let curveFieldContainers = {};
+
+function buildCurveRow(container, tenor = "", rate = "") {
+  const row = document.createElement("div");
+  row.className = "curve-row";
+
+  const tenorInput = document.createElement("input");
+  tenorInput.type = "text";
+  tenorInput.placeholder = "Tenor (e.g. 1Y)";
+  tenorInput.className = "curve-tenor";
+  tenorInput.value = tenor;
+
+  const rateInput = document.createElement("input");
+  rateInput.type = "number";
+  rateInput.step = "any";
+  rateInput.placeholder = "Rate (e.g. 0.045)";
+  rateInput.className = "curve-rate";
+  rateInput.value = rate;
+
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "curve-remove";
+  removeBtn.textContent = "−";
+  removeBtn.addEventListener("click", () => row.remove());
+
+  row.appendChild(tenorInput);
+  row.appendChild(rateInput);
+  row.appendChild(removeBtn);
+  container.appendChild(row);
+}
+
+function buildInputForm(inputs, inputValues = {}, autofetchedInputs = {}) {
   const form = el("input-form");
   form.innerHTML = "";
+  curveFieldContainers = {};
 
   for (const item of inputs) {
     const wrapper = document.createElement("div");
-    wrapper.className = "field";
+    wrapper.className = item.type === "curve" ? "field field-wide" : "field";
 
     const label = document.createElement("label");
     label.textContent = `${item.name} (${item.symbol})`;
     label.setAttribute("for", `field-${item.symbol}`);
     wrapper.appendChild(label);
 
+    if (item.type === "curve") {
+      const rowsContainer = document.createElement("div");
+      rowsContainer.className = "curve-rows";
+      curveFieldContainers[item.symbol] = rowsContainer;
+
+      const existing = inputValues[item.symbol];
+      if (Array.isArray(existing) && existing.length) {
+        for (const point of existing) buildCurveRow(rowsContainer, point.tenor, point.rate);
+      } else {
+        for (let i = 0; i < 3; i++) buildCurveRow(rowsContainer);
+      }
+
+      wrapper.appendChild(rowsContainer);
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "curve-add";
+      addBtn.textContent = "+ Add curve point";
+      addBtn.addEventListener("click", () => buildCurveRow(rowsContainer));
+      wrapper.appendChild(addBtn);
+
+      if (item.description) {
+        const hint = document.createElement("div");
+        hint.className = "field-hint";
+        hint.textContent = item.description;
+        wrapper.appendChild(hint);
+      }
+
+      form.appendChild(wrapper);
+      continue;
+    }
+
     let control;
 
-    if (item.type === "select") {
+    if (item.type === "select" || item.type === "boolean") {
       control = document.createElement("select");
-      for (const opt of item.options || []) {
+      const options = item.type === "boolean" ? ["true", "false"] : (item.options || []);
+      for (const opt of options) {
         const o = document.createElement("option");
         o.value = opt;
         o.textContent = opt;
         control.appendChild(o);
       }
+    } else if (item.type === "date") {
+      control = document.createElement("input");
+      control.type = "date";
     } else {
       control = document.createElement("input");
       control.type = "number";
@@ -225,7 +357,14 @@ function buildInputForm(inputs) {
 
     control.id = `field-${item.symbol}`;
     control.name = item.symbol;
+    control.dataset.type = item.type || "number";
     control.required = !!item.required;
+
+    if (item.symbol in inputValues) {
+      const value = inputValues[item.symbol];
+      control.value = typeof value === "boolean" ? String(value) : value;
+    }
+
     wrapper.appendChild(control);
 
     if (item.description) {
@@ -233,6 +372,14 @@ function buildInputForm(inputs) {
       hint.className = "field-hint";
       hint.textContent = item.description;
       wrapper.appendChild(hint);
+    }
+
+    const fetched = autofetchedInputs[item.symbol];
+    if (fetched) {
+      const badge = document.createElement("div");
+      badge.className = "field-hint field-autofetched";
+      badge.textContent = `Autofetched: ${fetched.source}${fetched.ticker ? ` for ${fetched.ticker}` : ""} — review before submitting.`;
+      wrapper.appendChild(badge);
     }
 
     form.appendChild(wrapper);
@@ -272,7 +419,7 @@ function openStream(id, onDone) {
     // now-paused run - EventSource auto-reconnects on a closed stream by
     // default.
     es.close();
-    buildInputForm(data.inputs || []);
+    buildInputForm(data.inputs || [], data.input_values || {}, data.autofetched_inputs || {});
   });
 
   es.addEventListener("run_complete", (e) => {
@@ -320,8 +467,28 @@ el("input-form").addEventListener("submit", async (e) => {
 
   const formData = new FormData(e.target);
   const inputValues = {};
+
   for (const [key, value] of formData.entries()) {
-    inputValues[key] = isNaN(Number(value)) || value === "" ? value : Number(value);
+    const control = e.target.querySelector(`[name="${CSS.escape(key)}"]`);
+    const type = control ? control.dataset.type : undefined;
+
+    if (type === "boolean") {
+      inputValues[key] = value === "true";
+    } else if (type === "date" || type === "select") {
+      inputValues[key] = value;
+    } else {
+      inputValues[key] = isNaN(Number(value)) || value === "" ? value : Number(value);
+    }
+  }
+
+  for (const [symbol, container] of Object.entries(curveFieldContainers)) {
+    const points = [];
+    for (const row of container.querySelectorAll(".curve-row")) {
+      const tenor = row.querySelector(".curve-tenor").value.trim();
+      const rate = row.querySelector(".curve-rate").value.trim();
+      if (tenor && rate !== "") points.push({ tenor, rate: Number(rate) });
+    }
+    inputValues[symbol] = points;
   }
 
   e.target.querySelector("button[type=submit]").disabled = true;

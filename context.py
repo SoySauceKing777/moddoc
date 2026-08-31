@@ -34,6 +34,12 @@ class WorkflowContext:
     # User-submitted numeric values for the inputs named by the Input Agent.
     input_values: dict = field(default_factory=dict)
 
+    # Values the Market Data Agent was able to fetch autonomously (spot
+    # price, dividend yield, historical volatility, risk-free rate), keyed
+    # by symbol, with provenance - {"S": {"value": ..., "source": ..., "ticker": ...}}.
+    # These pre-fill input_values above but are always human-overridable.
+    autofetched_inputs: dict = field(default_factory=dict)
+
     # Deterministic QuantLib pricing output (price + Greeks), and whether
     # the identified model is currently supported by the pricing tool.
     pricing_result: dict = None

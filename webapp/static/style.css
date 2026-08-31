@@ -141,6 +141,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .field label { font-size: 0.9rem; }
 .field .field-hint { font-size: 0.78rem; color: var(--muted); }
+.field .field-autofetched { color: var(--accent, #5b8cff); font-style: italic; }
 
 .field input, .field select {
   padding: 0.5rem 0.6rem;
@@ -154,6 +155,43 @@ button:disabled { opacity: 0.5; cursor: default; }
   grid-column: 1 / -1;
   width: fit-content;
 }
+
+.field-wide { grid-column: 1 / -1; }
+
+.curve-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.curve-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.curve-row input {
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #0f1115;
+  color: var(--text);
+}
+
+.curve-add, .curve-remove {
+  width: fit-content;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.curve-remove {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--err);
+}
+
+.curve-add { margin-top: 0.3rem; background: transparent; border: 1px solid var(--border); color: var(--text); }
 
 table {
   border-collapse: collapse;
