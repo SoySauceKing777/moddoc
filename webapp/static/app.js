@@ -2,15 +2,17 @@ const STAGE_LABELS = {
   product: "Product Agent",
   retrieval: "Retrieval Agent",
   model: "Model Agent",
+  planner: "Planner Agent",
   input: "Input Agent",
   market_data: "Market Data Agent",
   assumptions: "Assumption Agent",
   pricing: "Pricing Agent",
   sensitivity: "Sensitivity Agent",
+  validation: "Validation Agent",
   documentation: "Documentation Agent",
 };
 
-const STAGE_ORDER = ["product", "retrieval", "model", "input", "market_data", "assumptions", "pricing", "sensitivity", "documentation"];
+const STAGE_ORDER = ["product", "retrieval", "model", "input", "market_data", "assumptions", "pricing", "sensitivity", "validation", "documentation"];
 
 let runId = null;
 let sensitivityChart = null;
@@ -19,26 +21,44 @@ const el = (id) => document.getElementById(id);
 
 function show(id) { el(id).classList.remove("hidden"); }
 
+function buildStageTile(stage) {
+  const li = document.createElement("li");
+  li.className = "stage pending";
+  li.id = `stage-${stage}`;
+  li.innerHTML = `
+    <div class="stage-header"><span class="stage-status"></span>${STAGE_LABELS[stage]}</div>
+    <div class="stage-body" id="stage-body-${stage}"></div>
+  `;
+  return li;
+}
+
 function ensureStageList() {
   const list = el("stage-list");
 
   if (list.dataset.built) return;
 
   for (const stage of STAGE_ORDER) {
-    const li = document.createElement("li");
-    li.className = "stage pending";
-    li.id = `stage-${stage}`;
-    li.innerHTML = `
-      <div class="stage-header"><span class="stage-status"></span>${STAGE_LABELS[stage]}</div>
-      <div class="stage-body" id="stage-body-${stage}"></div>
-    `;
-    list.appendChild(li);
+    list.appendChild(buildStageTile(stage));
   }
 
   list.dataset.built = "1";
 }
 
+// The Planner Agent only runs when Model Agent found no exact match, so
+// its tile isn't pre-built like STAGE_ORDER's - it's created on demand,
+// right before the Input Agent tile, the first time it actually starts.
+// That way a normal run (Model Agent matches directly) never shows an
+// always-pending, never-completing tile for a stage that didn't run.
+function ensurePlannerTile() {
+  if (el("stage-planner")) return;
+
+  const list = el("stage-list");
+  list.insertBefore(buildStageTile("planner"), el("stage-input"));
+}
+
 function setStage(stage, status) {
+  if (stage === "planner") ensurePlannerTile();
+
   const node = el(`stage-${stage}`);
   if (!node) return;
   node.classList.remove("pending", "running", "complete", "error");
@@ -60,6 +80,9 @@ function renderStageData(stage, data) {
         if (s.type === "consensus") {
           return `${escapeHtml(s.source)} (Consensus, ${s.citations} citations)`;
         }
+        if (s.type === "web") {
+          return `${escapeHtml(s.source)} (ORE web search)`;
+        }
         return `${escapeHtml(s.source)} p.${s.page}`;
       }).join(", ");
       setStageBody(stage, `<b>Sources:</b> ${sources || "none"}`);
@@ -68,6 +91,13 @@ function renderStageData(stage, data) {
     case "model":
       setStageBody(stage, `<b>Model:</b> ${escapeHtml(data.model)}<br><b>Reason:</b> ${escapeHtml(data.model_reason || "")}`);
       break;
+    case "planner": {
+      const body = data.engine_adaptation_note
+        ? `<b>Adapted to:</b> ${escapeHtml(data.model)}<br><b>Mapping:</b> ${escapeHtml(data.engine_adaptation_note)}`
+        : `<b>No adaptation found.</b><br>${escapeHtml(data.model_reason || "")}`;
+      setStageBody(stage, body);
+      break;
+    }
     case "input":
       setStageBody(stage, `<b>Required inputs:</b> ${(data.inputs || []).map((i) => i.symbol || i.name).join(", ")}`);
       break;
@@ -105,6 +135,28 @@ function renderStageData(stage, data) {
         renderSensitivity(data.sensitivity);
       }
       break;
+    case "validation": {
+      const results = data.validation_results || [];
+      const gating = results.filter((c) => c.status === "pass" || c.status === "fail" || c.status === "error");
+      const info = results.filter((c) => c.status === "info");
+      const passed = gating.filter((c) => c.status === "pass").length;
+      const failed = gating.filter((c) => c.status !== "pass");
+
+      let summary = gating.length
+        ? `<b>${passed}/${gating.length} checks passed.</b>`
+        : "No gating checks defined for this model.";
+
+      if (failed.length) {
+        summary += `<br><span class="error-text">Did not pass: ${failed.map((c) => escapeHtml(`${c.name} (${c.status})`)).join(", ")}</span>`;
+      }
+
+      if (info.length) {
+        summary += `<br>${info.length} informational check${info.length === 1 ? "" : "s"} (see documentation below).`;
+      }
+
+      setStageBody(stage, summary);
+      break;
+    }
     case "documentation":
       setStageBody(stage, "Documentation generated below.");
       break;
@@ -349,6 +401,9 @@ function buildInputForm(inputs, inputValues = {}, autofetchedInputs = {}) {
     } else if (item.type === "date") {
       control = document.createElement("input");
       control.type = "date";
+    } else if (item.type === "text") {
+      control = document.createElement("input");
+      control.type = "text";
     } else {
       control = document.createElement("input");
       control.type = "number";
@@ -420,6 +475,16 @@ function openStream(id, onDone) {
     // default.
     es.close();
     buildInputForm(data.inputs || [], data.input_values || {}, data.autofetched_inputs || {});
+  });
+
+  es.addEventListener("unsupported", (e) => {
+    const data = JSON.parse(e.data);
+    es.close();
+    el("unsupported-message").innerHTML =
+      `<b>Product:</b> ${escapeHtml(data.product)}<br>` +
+      `<b>Model:</b> ${escapeHtml(data.model)}<br><br>` +
+      `${escapeHtml(data.model_reason || "No pricing engine is available for this product.")}`;
+    show("unsupported-section");
   });
 
   es.addEventListener("run_complete", (e) => {

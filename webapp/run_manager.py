@@ -17,11 +17,13 @@ STAGE_FIELDS = {
     "product": ["product", "underlying"],
     "retrieval": ["retrieved_context", "sources"],
     "model": ["model", "model_reason"],
+    "planner": ["model", "model_reason", "engine_adaptation_note"],
     "input": ["inputs"],
     "market_data": ["input_values", "autofetched_inputs"],
     "assumptions": ["assumptions"],
     "pricing": ["pricing_result", "pricing_supported", "pricing_error"],
     "sensitivity": ["sensitivity"],
+    "validation": ["validation_results"],
     "documentation": ["documentation"],
 }
 
@@ -67,8 +69,9 @@ class RunManager:
     def events(self, run_id: str):
         """Generator yielding {"event":..., "data":...} dicts for a run, in order.
 
-        Stops after a terminal event (awaiting_input / run_complete / run_error)
-        so each SSE connection corresponds to one phase of the run.
+        Stops after a terminal event (awaiting_input / unsupported /
+        run_complete / run_error) so each SSE connection corresponds to one
+        phase of the run.
         """
 
         run = self._runs.get(run_id)
@@ -83,7 +86,7 @@ class RunManager:
             item = q.get()
             yield item
 
-            if item["event"] in ("awaiting_input", "run_complete", "run_error"):
+            if item["event"] in ("awaiting_input", "unsupported", "run_complete", "run_error"):
                 return
 
     def _run_stages(self, run_id, context, stages_with_agents):
@@ -114,15 +117,46 @@ class RunManager:
         context = WorkflowContext(user_query=query, run_id=run_id, status="running")
         self._runs[run_id]["context"] = context
 
-        stages = [
-            ("product", self._framework.product_agent),
-            ("retrieval", self._framework.retrieval_agent),
-            ("model", self._framework.model_agent),
-            ("input", self._framework.input_agent),
-            ("market_data", self._framework.market_data_agent),
-        ]
+        context = self._run_stages(
+            run_id,
+            context,
+            [
+                ("product", self._framework.product_agent),
+                ("retrieval", self._framework.retrieval_agent),
+                ("model", self._framework.model_agent),
+            ],
+        )
 
-        context = self._run_stages(run_id, context, stages)
+        if context is None:
+            return
+
+        if context.model == "UNKNOWN":
+            context = self._run_stages(run_id, context, [("planner", self._framework.planner_agent)])
+
+            if context is None:
+                return
+
+        if context.model == "UNKNOWN":
+            context.status = "unsupported"
+            self._runs[run_id]["context"] = context
+
+            self._runs[run_id]["events"].put(
+                {
+                    "event": "unsupported",
+                    "data": self._trim(context, ["product", "underlying", "model", "model_reason"]),
+                }
+            )
+
+            return
+
+        context = self._run_stages(
+            run_id,
+            context,
+            [
+                ("input", self._framework.input_agent),
+                ("market_data", self._framework.market_data_agent),
+            ],
+        )
 
         if context is None:
             return
@@ -150,6 +184,7 @@ class RunManager:
             ("assumptions", self._framework.assumption_agent),
             ("pricing", self._framework.pricing_agent),
             ("sensitivity", self._framework.sensitivity_agent),
+            ("validation", self._framework.validation_agent),
             ("documentation", self._framework.documentation_agent),
         ]
 

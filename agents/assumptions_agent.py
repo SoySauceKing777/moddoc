@@ -7,7 +7,9 @@ from .base_agent import BaseAgent
 class AssumptionAgent(BaseAgent):
 
     def __init__(self):
-        super().__init__("Assumption Agent")
+        # Small prompt (model name only), simple listing - a cheap model at
+        # low effort is sufficient.
+        super().__init__("Assumption Agent", model="claude-haiku-4-5", effort="low", max_budget_usd=0.05)
 
     def run(self, context):
 
@@ -39,5 +41,7 @@ Respond only as JSON.
                 "assumptions": context.assumptions,
             }
         )
+
+        context.audit_trail.append({"agent": self.name, "usage": self.last_usage})
 
         return context

@@ -17,6 +17,15 @@ class WorkflowContext:
     model: str = None
     model_reason: str = None
 
+    # Set by PlannerAgent when ModelAgent found no exact match but an
+    # already-wired engine can be legitimately adapted (e.g. an FX option
+    # priced via Black-Scholes using the Garman-Kohlhagen reinterpretation).
+    # Holds the input relabeling explanation; None when no adaptation was
+    # needed or found. InputAgent/DocumentationAgent read this to label
+    # fields and explain the equivalence in the product's own terms instead
+    # of silently presenting the adapted engine as if purpose-built.
+    engine_adaptation_note: str = None
+
     # Inputs and assumptions needed for the model.
     inputs: list = field(default_factory=list)
     assumptions: list = field(default_factory=list)
@@ -48,6 +57,16 @@ class WorkflowContext:
 
     # Sensitivity analysis output (price-vs-spot curve, vol-bump Greeks table).
     sensitivity: dict = None
+
+    # Structured, falsifiable validation check results (put-call parity,
+    # limiting cases, cross-engine reconciliation, curve-bootstrap
+    # consistency, economics-derived invariants, independent-benchmark
+    # cross-checks) - computed once by ValidationAgent
+    # (agents/validation_agent.py, pricing/validation.py) and consumed by
+    # DocumentationAgent's benchmark/scorecard/governance rendering instead
+    # of each of those recomputing the challenger models themselves.
+    # List[pricing.validation.ValidationCheck].
+    validation_results: list = field(default_factory=list)
 
     # Web-layer run tracking.
     run_id: str = None

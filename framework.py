@@ -1,10 +1,12 @@
 from agents.product_agent import ProductAgent
 from agents.model_agent import ModelAgent
+from agents.planner_agent import PlannerAgent
 from agents.input_agent import InputAgent
 from agents.market_data_agent import MarketDataAgent
 from agents.assumptions_agent import AssumptionAgent
 from agents.pricing_agent import PricingAgent
 from agents.sensitivity_agent import SensitivityAgent
+from agents.validation_agent import ValidationAgent
 from agents.documentation_agent import DocumentationAgent
 from agents.audit_agent import AuditAgent, build_audit_record
 from agents.retrieval_agent import RetrievalAgent
@@ -21,6 +23,15 @@ class ModDocFramework:
     values) so a human can review and, if needed, override the numeric
     input values before resuming through pricing, sensitivity analysis and
     documentation.
+
+    It can also end earlier than that pause: if the Model Agent can't match
+    the product to any real, executable pricing engine (context.model ==
+    "UNKNOWN"), the Planner Agent gets one chance to check whether an
+    already-wired engine can be legitimately adapted to it (see
+    agents/planner_agent.py and skills.md) before the run stops with
+    status "unsupported" - Input/Assumption/etc. never run, rather than
+    asking for numeric inputs or listing assumptions for a product that
+    can never actually be priced.
     """
 
     def __init__(self):
@@ -29,11 +40,13 @@ class ModDocFramework:
         self.product_agent = ProductAgent()
         self.retrieval_agent = RetrievalAgent()
         self.model_agent = ModelAgent()
+        self.planner_agent = PlannerAgent()
         self.input_agent = InputAgent()
         self.market_data_agent = MarketDataAgent()
         self.assumption_agent = AssumptionAgent()
         self.pricing_agent = PricingAgent()
         self.sensitivity_agent = SensitivityAgent()
+        self.validation_agent = ValidationAgent()
         self.documentation_agent = DocumentationAgent()
         self.audit_agent = AuditAgent()
 
@@ -50,6 +63,20 @@ class ModDocFramework:
 
         # Step 3: choose the most relevant pricing or valuation model.
         context = self.model_agent.run(context)
+
+        # Step 3b: if no real engine matched by name/description, give the
+        # Planner Agent one chance to check whether an already-wired engine
+        # can be legitimately adapted (e.g. an FX option via Black-Scholes'
+        # Garman-Kohlhagen equivalence) before giving up.
+        if context.model == "UNKNOWN":
+            context = self.planner_agent.run(context)
+
+        # If still nothing matches, stop here rather than asking for
+        # inputs (or, later, assumptions/documentation) for a product that
+        # can never actually be priced.
+        if context.model == "UNKNOWN":
+            context.status = "unsupported"
+            return context
 
         # Step 4: identify the inputs required by the chosen model.
         context = self.input_agent.run(context)
@@ -78,6 +105,12 @@ class ModDocFramework:
         # Step 7: run a sensitivity analysis over the priced option.
         context = self.sensitivity_agent.run(context)
 
+        # Step 7b: run structured, falsifiable validation checks against
+        # the pricing result. Must come after SensitivityAgent - the
+        # Black-Scholes bump-vs-analytic Greeks checks read
+        # context.sensitivity, which doesn't exist until that stage runs.
+        context = self.validation_agent.run(context)
+
         # Step 8: generate the final documentation narrative.
         context = self.documentation_agent.run(context)
 
@@ -96,5 +129,8 @@ class ModDocFramework:
         """
 
         context = self.run_until_inputs(query)
+
+        if context.status == "unsupported":
+            return context
 
         return self.resume_after_inputs(context, input_values or {})

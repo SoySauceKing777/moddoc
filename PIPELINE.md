@@ -81,8 +81,9 @@ produced.
 
 ### 1. Product Agent (`agents/product_agent.py`)
 
-**Type:** LLM call, via `BaseAgent.invoke()` → `llm.ask_llm()` (local
-Ollama, model `gemma4`, temperature 0).
+**Type:** LLM call, via `BaseAgent.invoke()` → `llm.ask_claude()` (Claude
+Agent SDK, model `claude-haiku-4-5`, `effort="low"` — small prompt, simple
+classification, so a cheap model at low effort is sufficient).
 
 **Input:** `context.user_query` — the raw natural-language request.
 
@@ -323,9 +324,13 @@ layer can run concurrent runs against the same file.
 ## Supporting subsystems
 
 - **`llm.py`** — the single point where every LLM-calling agent talks to
-  the model: an HTTP POST to a local Ollama server
-  (`http://localhost:11434/api/generate`, model `gemma4`, temperature 0,
-  8192-token context window).
+  the model. `ask_claude()`/`ask_claude_with_tools()` (Claude Agent SDK,
+  `tools=[]` so the CLI's default built-in toolset isn't paid for on a
+  pure prompt-in/text-out call) drive every text-generating agent
+  (Product, Model, Input, Assumption, Documentation), each right-sized
+  per agent via `model`/`effort`/`max_budget_usd` — see each agent's
+  `__init__`. `ask_llm()` (an HTTP POST to a local Ollama server) is kept
+  but no longer used by any agent's default path.
 - **`utils/json_parser.py`** — tolerant JSON extraction from LLM
   responses (strips markdown fences, recovers the first well-formed JSON
   object from surrounding text).
@@ -354,11 +359,15 @@ Worth noting explicitly for a report on the system's maturity:
 - Only vanilla European (Black-Scholes-Merton) options are supported by
   the deterministic pricing engine; other identified models fall through
   to `pricing_supported = False`.
-- The LLM is a locally-hosted `gemma4` model via Ollama — there is no
-  cloud LLM dependency for the language stages.
+- Every text-generating stage (Product, Model, Input, Assumption,
+  Documentation) depends on Claude via the Claude Agent SDK — there is no
+  local/offline fallback for language generation. Ollama remains a
+  dependency only for embeddings (`rag/ollama_embeddings.py`, used by
+  Retrieval Agent's vector search).
 - Consensus enrichment and market-data autofetch are both optional,
-  best-effort additions on top of a system that otherwise works fully
-  offline; either can be absent without breaking a run.
+  best-effort additions; either can be absent without breaking a run, but
+  the pipeline as a whole is not usable fully offline given the Claude
+  dependency above.
 - The risk-free rate is a short-term T-bill proxy (`^IRX`), not a full
   maturity-matched yield curve; volatility is historical/realized, not
   implied from listed option prices — both are noted as such in the

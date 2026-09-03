@@ -13,9 +13,12 @@
 # textbook worked example, e.g. a 1Y deposit + 2Y/3Y/... par swap rates)
 # rather than QuantLib's full schedule/day-count/daily-SOFR-compounding
 # machinery - it checks the bootstrap ALGEBRA, not a bit-for-bit replica of
-# the production engine. A small discrepancy against pricing/irs.py's NPV
-# is therefore expected, the same way pricing/closed_form.py's discrepancy
-# against QuantLib's option engine is expected and explained.
+# the production engine. Once compared correctly (see compute_swap_npv), the
+# residual discrepancy against pricing/irs.py's NPV is small (~17bps of
+# notional / ~1.5% of fixed-leg PV on a realistic 3Y swap) and consistent
+# with this simplification - see pricing/validation.py's convention
+# sensitivity checks, which independently measure a comparably-sized effect
+# from the day-count convention alone.
 
 from math import isclose
 
@@ -78,6 +81,13 @@ def compute_swap_npv(notional, fixed_rate, fixed_payer, discount_factors: dict) 
     used for both discounting and forwarding, as in this SOFR-only build),
     avoiding the need to replicate QuantLib's per-period compounded-SOFR
     cashflow projection here.
+
+    fixed_leg_pv and floating_leg_pv above are both unsigned magnitudes. A
+    fixed-rate payer pays the fixed leg and receives the floating leg, so
+    their NPV is floating_leg_pv - fixed_leg_pv (receiver: the mirror
+    image). Verified independently of pricing/irs.py by the
+    irs_direction_of_risk check in pricing/validation.py: a payer's NPV
+    must fall as fixed_rate rises, which only holds for this sign.
     """
 
     years = sorted(discount_factors.keys())
@@ -86,7 +96,7 @@ def compute_swap_npv(notional, fixed_rate, fixed_payer, discount_factors: dict) 
     fixed_leg_pv = notional * fixed_rate * sum(discount_factors.values())
     floating_leg_pv = notional * (1.0 - discount_factors[final_year])
 
-    npv = fixed_leg_pv - floating_leg_pv if fixed_payer else floating_leg_pv - fixed_leg_pv
+    npv = floating_leg_pv - fixed_leg_pv if fixed_payer else fixed_leg_pv - floating_leg_pv
 
     return {
         "fixed_leg_pv": fixed_leg_pv,

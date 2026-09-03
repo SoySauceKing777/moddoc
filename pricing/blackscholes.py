@@ -4,97 +4,32 @@
 # the model/product agents decide WHAT to price, this module does the
 # arithmetic via QuantLib's analytic European engine.
 
+from typing import Literal
+
 import QuantLib as ql
 
-
-# Canonical input schema for vanilla Black-Scholes European options.
-# InputAgent normalizes/validates its LLM output against this list so
-# the web UI can always build a correct form and this module always
-# receives the keys it expects.
-BLACK_SCHOLES_REQUIRED_INPUTS = [
-    {
-        "name": "Spot Price",
-        "symbol": "S",
-        "type": "number",
-        "required": True,
-        "description": "Current market price of the underlying asset.",
-    },
-    {
-        "name": "Strike Price",
-        "symbol": "K",
-        "type": "number",
-        "required": True,
-        "description": "Exercise price of the option.",
-    },
-    {
-        "name": "Time to Maturity",
-        "symbol": "T",
-        "type": "number",
-        "required": True,
-        "description": "Years until expiration, e.g. 0.5 for six months.",
-    },
-    {
-        "name": "Volatility",
-        "symbol": "sigma",
-        "type": "number",
-        "required": True,
-        "description": "Annualized volatility of the underlying's returns, e.g. 0.2 for 20%.",
-    },
-    {
-        "name": "Risk-Free Rate",
-        "symbol": "r",
-        "type": "number",
-        "required": True,
-        "description": "Continuously compounded annualized risk-free interest rate.",
-    },
-    {
-        "name": "Dividend Yield",
-        "symbol": "q",
-        "type": "number",
-        "required": False,
-        "description": "Continuous annualized dividend yield of the underlying, 0 if none.",
-    },
-    {
-        "name": "Option Type",
-        "symbol": "option_type",
-        "type": "select",
-        "required": True,
-        "options": ["call", "put"],
-        "description": "Whether the option is a call or a put.",
-    },
-]
-
-BLACK_SCHOLES_SYMBOLS = {item["symbol"] for item in BLACK_SCHOLES_REQUIRED_INPUTS}
+from pricing.engine import PricingEngine
 
 
-def is_vanilla_black_scholes(model_name: str) -> bool:
-    """Whether the identified model is one this pricing tool supports."""
-
-    if not model_name or not isinstance(model_name, str):
-        return False
-
-    normalized = model_name.strip().lower()
-
-    return any(
-        keyword in normalized
-        for keyword in ("black-scholes", "black scholes", "bsm", "european")
-    )
-
-
-def price_european_option(
+def build_vanilla_option_and_process(
     option_type,
-    spot,
-    strike,
-    risk_free_rate,
-    dividend_yield,
-    volatility,
-    maturity_years,
+    S,
+    K,
+    r,
+    q,
+    sigma,
+    T,
     calc_date=None,
 ):
-    """Price a vanilla European option and return its price and Greeks.
+    """Construct (but do not price) a VanillaOption and its
+    BlackScholesMertonProcess, without setting a pricing engine.
 
-    Uses QuantLib's closed-form AnalyticEuropeanEngine over a
-    BlackScholesMertonProcess - no numerical approximation involved.
+    Shared by price_european_option (below, which sets
+    AnalyticEuropeanEngine) and pricing/validation.py's cross-engine
+    reconciliation checks (FD grid, binomial tree, Monte Carlo), so
+    production pricing and cross-checking always price the exact same
+    option/process construction - no drift between what's priced and what's
+    validated.
     """
 
     calc_date = calc_date or ql.Date.todaysDate()
@@ -102,26 +37,60 @@ def price_european_option(
 
     calendar = ql.NullCalendar()
     day_count = ql.Actual365Fixed()
-    maturity_date = calc_date + int(round(maturity_years * 365))
+    maturity_date = calc_date + int(round(T * 365))
 
     ql_option_type = ql.Option.Call if option_type.lower() == "call" else ql.Option.Put
-    payoff = ql.PlainVanillaPayoff(ql_option_type, strike)
+    payoff = ql.PlainVanillaPayoff(ql_option_type, K)
     exercise = ql.EuropeanExercise(maturity_date)
     option = ql.VanillaOption(payoff, exercise)
 
-    spot_handle = ql.QuoteHandle(ql.SimpleQuote(spot))
+    spot_handle = ql.QuoteHandle(ql.SimpleQuote(S))
     rate_curve = ql.YieldTermStructureHandle(
-        ql.FlatForward(calc_date, risk_free_rate, day_count)
+        ql.FlatForward(calc_date, r, day_count)
     )
     dividend_curve = ql.YieldTermStructureHandle(
-        ql.FlatForward(calc_date, dividend_yield, day_count)
+        ql.FlatForward(calc_date, q, day_count)
     )
     vol_curve = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(calc_date, calendar, volatility, day_count)
+        ql.BlackConstantVol(calc_date, calendar, sigma, day_count)
     )
 
     process = ql.BlackScholesMertonProcess(
         spot_handle, dividend_curve, rate_curve, vol_curve
+    )
+
+    return option, process, calc_date, maturity_date
+
+
+def price_european_option(
+    option_type: Literal["call", "put"],
+    S: float,
+    K: float,
+    r: float,
+    q: float,
+    sigma: float,
+    T: float,
+    calc_date=None,
+):
+    """Price a vanilla European option and return its price and Greeks.
+
+    Uses QuantLib's closed-form AnalyticEuropeanEngine over a
+    BlackScholesMertonProcess - no numerical approximation involved.
+
+    Parameters are named after the canonical Black-Scholes symbols
+    (S, K, r, q, sigma, T - see docs/options_methodology.txt) rather than
+    spelled-out names, matching price_irs's convention, so that a
+    parameter's own name is a self-describing schema: agents/input_agent.py
+    introspects this signature directly (inspect.signature) to determine
+    which fields are required, instead of maintaining a separate hardcoded
+    list that could drift out of sync with it. The type annotations are
+    part of that same schema - agents/input_agent.py reads them to decide
+    how each field renders in the web input form (option_type as a
+    call/put select, not a numeric field).
+    """
+
+    option, process, calc_date, maturity_date = build_vanilla_option_and_process(
+        option_type, S, K, r, q, sigma, T, calc_date
     )
     option.setPricingEngine(ql.AnalyticEuropeanEngine(process))
 
@@ -139,12 +108,12 @@ def price_european_option(
         "maturity_date": maturity_date.ISO(),
         "inputs_used": {
             "option_type": option_type,
-            "S": spot,
-            "K": strike,
-            "r": risk_free_rate,
-            "q": dividend_yield,
-            "sigma": volatility,
-            "T": maturity_years,
+            "S": S,
+            "K": K,
+            "r": r,
+            "q": q,
+            "sigma": sigma,
+            "T": T,
         },
     }
 
@@ -198,3 +167,33 @@ def compute_greeks_table(base_inputs: dict, vol_bumps=(-0.05, 0.0, 0.05)) -> dic
         rows.append({"vol_bump": bump, "volatility": bumped_vol, "price": result["price"], **result["greeks"]})
 
     return {"vol_scenarios": rows}
+
+
+def bs_kwargs(values: dict) -> dict:
+    """Cast context.input_values (untyped - it may arrive as raw JSON/form
+    strings) into properly-typed keyword arguments for price_european_option.
+    Mirrors swap_kwargs() in pricing/irs.py.
+    """
+
+    return {
+        "option_type": values.get("option_type", "call"),
+        "S": float(values["S"]),
+        "K": float(values["K"]),
+        "r": float(values["r"]),
+        "q": float(values.get("q", 0.0)),
+        "sigma": float(values["sigma"]),
+        "T": float(values["T"]),
+    }
+
+
+ENGINE = PricingEngine(
+    name="Black-Scholes",
+    description=(
+        "Vanilla European call/put option, priced via QuantLib's closed-form "
+        "AnalyticEuropeanEngine over a BlackScholesMertonProcess. Needs spot, "
+        "strike, time to maturity, volatility, risk-free rate, dividend yield, "
+        "and option type."
+    ),
+    price_fn=price_european_option,
+    kwargs_fn=bs_kwargs,
+)

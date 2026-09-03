@@ -1,9 +1,11 @@
-# LLM Communication
+# Ollama communication (rag/ollama_embeddings.py) - embeddings only; no
+# agent's text generation depends on this anymore.
 requests>=2.32.0
 
-# Claude Agent SDK - used by Documentation Agent (agents/documentation_agent.py,
-# via llm.ask_claude), whose prompt is large enough to time out against local
-# Ollama. Billed against the account's Agent SDK subscription credit.
+# Claude Agent SDK - drives every text-generating agent (Product, Model,
+# Input, Assumption, Documentation via llm.ask_claude/ask_claude_with_tools).
+# Billed against the account's Agent SDK subscription credit, not a
+# pay-as-you-go API key.
 claude-agent-sdk>=0.2.0
 
 # Data Handling
@@ -48,3 +50,9 @@ openpyxl>=3.1.0
 # Web UI backend
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
+
+# Engine-selection ontology (ontology/): RDF graph storage/SPARQL, plus
+# RDFS/OWL-RL inference over it (domain/range typing, disjoint/functional
+# property constraints) - see ontology/build_graph.py.
+rdflib>=7.0.0
+owlrl>=7.0.0

@@ -44,6 +44,10 @@ print(f"Product: {context.product}")
 print(f"Model: {context.model} ({context.model_reason})")
 print("=" * 60)
 
+if context.status == "unsupported":
+    print("\nNo pricing engine is available for this product - stopping here.")
+    sys.exit(0)
+
 # Collect actual numeric values for each required input from the terminal.
 # The Market Data Agent has already attempted to autofetch what it can
 # (spot price, dividend yield, historical volatility, risk-free rate);

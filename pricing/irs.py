@@ -6,132 +6,12 @@
 # curve bootstrapped by pricing/curves.py.
 
 from datetime import date, datetime
+from typing import Literal
 
 import QuantLib as ql
 
 from pricing.curves import build_dual_curve
-
-# Canonical input schema for vanilla fixed-vs-SOFR IRS. InputAgent
-# normalizes/validates its LLM output against this list, the same way it
-# already does for BLACK_SCHOLES_REQUIRED_INPUTS, so the web UI can always
-# build a correct form and this module always receives the keys it
-# expects. Split into trade-level contractual terms (never autofetched)
-# and the market curve_points input (never a contract term) - see
-# docs/irs_methodology.txt section 4.
-IRS_REQUIRED_INPUTS = [
-    {
-        "name": "Notional",
-        "symbol": "notional",
-        "type": "number",
-        "required": True,
-        "description": "Reference principal amount used to size interest payments. Never physically exchanged.",
-    },
-    {
-        "name": "Currency",
-        "symbol": "currency",
-        "type": "select",
-        "required": True,
-        "options": ["USD"],
-        "description": "Currency of the notional and both legs' cash flows. SOFR is a USD rate, so v1 supports USD only.",
-    },
-    {
-        "name": "Trade Date",
-        "symbol": "trade_date",
-        "type": "date",
-        "required": True,
-        "description": "Date the swap was agreed, e.g. 2026-08-26.",
-    },
-    {
-        "name": "Effective Date",
-        "symbol": "effective_date",
-        "type": "date",
-        "required": True,
-        "description": "Date the swap begins accruing interest, e.g. 2026-08-28.",
-    },
-    {
-        "name": "Termination Date",
-        "symbol": "termination_date",
-        "type": "date",
-        "required": True,
-        "description": "Maturity date on which the swap ends, e.g. 2031-08-28.",
-    },
-    {
-        "name": "Fixed Rate",
-        "symbol": "fixed_rate",
-        "type": "number",
-        "required": True,
-        "description": "Constant contractual rate paid by the Fixed Rate Payer, as a decimal, e.g. 0.045 for 4.50%.",
-    },
-    {
-        "name": "Fixed Payer",
-        "symbol": "fixed_payer",
-        "type": "boolean",
-        "required": True,
-        "description": "True if the framework's counterparty pays the fixed leg; False if it pays floating (SOFR).",
-    },
-    {
-        "name": "Floating Index",
-        "symbol": "floating_index",
-        "type": "select",
-        "required": True,
-        "options": ["SOFR"],
-        "description": "Benchmark index referenced by the floating leg. This build supports SOFR only.",
-    },
-    {
-        "name": "Payment Frequency",
-        "symbol": "payment_frequency",
-        "type": "select",
-        "required": True,
-        "options": ["Annual", "Semiannual", "Quarterly", "Monthly"],
-        "description": "Interval at which both legs settle interest payments.",
-    },
-    {
-        "name": "Fixed Leg Day Count",
-        "symbol": "fixed_day_count",
-        "type": "select",
-        "required": True,
-        "options": ["30/360", "Actual/360", "Actual/365Fixed"],
-        "description": "Year-fraction convention applied to the fixed leg.",
-    },
-    {
-        "name": "Floating Leg Day Count",
-        "symbol": "float_day_count",
-        "type": "select",
-        "required": True,
-        "options": ["Actual/360", "Actual/365Fixed", "30/360"],
-        "description": "Year-fraction convention applied to the SOFR leg.",
-    },
-    {
-        "name": "Business Day Convention",
-        "symbol": "business_day_convention",
-        "type": "select",
-        "required": True,
-        "options": ["ModifiedFollowing", "Following", "Preceding", "Unadjusted"],
-        "description": "Rule for adjusting a scheduled date that falls on a non-business day.",
-    },
-    {
-        "name": "Calendar",
-        "symbol": "calendar",
-        "type": "select",
-        "required": True,
-        "options": ["UnitedStates"],
-        "description": "Business centre/holiday calendar used to determine valid business days.",
-    },
-    {
-        "name": "SOFR Curve Points",
-        "symbol": "curve_points",
-        "type": "curve",
-        "required": True,
-        "description": (
-            "Market par SOFR rate quotes used to bootstrap the discount/forwarding curve - "
-            "a list of {tenor, rate} pairs, e.g. "
-            '[{"tenor": "1M", "rate": 0.0525}, {"tenor": "1Y", "rate": 0.045}, {"tenor": "2Y", "rate": 0.045}]. '
-            "Market-observable, not a term of the specific trade being valued."
-        ),
-    },
-]
-
-IRS_SYMBOLS = {item["symbol"] for item in IRS_REQUIRED_INPUTS}
+from pricing.engine import CurvePoints, PricingEngine
 
 _DAY_COUNTS = {
     "30/360": ql.Thirty360(ql.Thirty360.BondBasis),
@@ -185,20 +65,20 @@ def _to_ql_date(value) -> ql.Date:
 
 
 def price_irs(
-    notional,
-    trade_date,
-    effective_date,
-    termination_date,
-    fixed_rate,
-    fixed_payer,
-    payment_frequency,
-    fixed_day_count,
-    float_day_count,
-    business_day_convention,
-    calendar,
-    curve_points,
-    currency="USD",
-    floating_index="SOFR",
+    notional: float,
+    trade_date: str,
+    effective_date: str,
+    termination_date: str,
+    fixed_rate: float,
+    fixed_payer: bool,
+    payment_frequency: Literal["Annual", "Semiannual", "Quarterly", "Monthly"],
+    fixed_day_count: Literal["30/360", "Actual/360", "Actual/365Fixed"],
+    float_day_count: Literal["30/360", "Actual/360", "Actual/365Fixed"],
+    business_day_convention: Literal["ModifiedFollowing", "Following", "Preceding", "Unadjusted"],
+    calendar: Literal["UnitedStates"],
+    curve_points: CurvePoints,
+    currency: str = "USD",
+    floating_index: str = "SOFR",
     calc_date=None,
 ):
     """Price a vanilla fixed-vs-SOFR IRS and return its NPV, fair rate, and leg detail.
@@ -208,6 +88,15 @@ def price_irs(
     term-rate Libor/Euribor-style floating legs) over a
     DiscountingSwapEngine driven by the dual curve built in
     pricing/curves.py.
+
+    The Literal annotations above are kept in sync with (and must match)
+    _PAYMENT_TENORS/_DAY_COUNTS/_BUSINESS_DAY_CONVENTIONS/_CALENDARS'
+    keys - agents/input_agent.py reads them to render each field as a
+    select with the right options in the web input form, rather than
+    guessing from an LLM-proposed "type". curve_points is annotated
+    CurvePoints for the same reason: it's a list of {tenor, rate} dicts
+    with its own dedicated "curve" UI (repeatable tenor/rate rows), not a
+    plain number/text field.
     """
 
     if floating_index != "SOFR":
@@ -324,3 +213,18 @@ def swap_kwargs(values: dict) -> dict:
         "currency": values.get("currency", "USD"),
         "floating_index": values.get("floating_index", "SOFR"),
     }
+
+
+ENGINE = PricingEngine(
+    name="Vanilla Fixed-vs-SOFR Interest Rate Swap model",
+    description=(
+        "Vanilla fixed-vs-SOFR Interest Rate Swap (Overnight Indexed Swap), "
+        "priced by discounting both legs over a curve bootstrapped from "
+        "market SOFR quotes. Needs notional, currency, trade/effective/"
+        "termination dates, fixed rate, payer direction, floating index, "
+        "payment frequency, day count conventions, business day convention, "
+        "calendar, and a set of SOFR curve points."
+    ),
+    price_fn=price_irs,
+    kwargs_fn=swap_kwargs,
+)

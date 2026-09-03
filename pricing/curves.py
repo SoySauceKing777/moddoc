@@ -13,18 +13,8 @@ import QuantLib as ql
 SOFR_SETTLEMENT_DAYS = 2
 
 
-def bootstrap_sofr_curve(curve_points, calc_date=None) -> ql.YieldTermStructureHandle:
-    """Bootstrap a SOFR discount curve from a list of {"tenor", "rate"} par quotes.
-
-    `curve_points` example: [{"tenor": "1M", "rate": 0.0525}, {"tenor": "1Y", "rate": 0.045}, ...]
-    """
-
-    calc_date = calc_date or ql.Date.todaysDate()
-    ql.Settings.instance().evaluationDate = calc_date
-
-    index = ql.Sofr()
-
-    helpers = [
+def _build_ois_helpers(curve_points, index):
+    return [
         ql.OISRateHelper(
             SOFR_SETTLEMENT_DAYS,
             ql.Period(point["tenor"]),
@@ -34,6 +24,20 @@ def bootstrap_sofr_curve(curve_points, calc_date=None) -> ql.YieldTermStructureH
         for point in curve_points
     ]
 
+
+def bootstrap_sofr_curve_with_helpers(curve_points, calc_date=None):
+    """Same as bootstrap_sofr_curve, but also returns the OISRateHelper
+    objects used to build the curve - needed by
+    pricing/validation.py's curve-bootstrap-consistency check, which
+    compares each helper's impliedQuote() against its input quote.
+    """
+
+    calc_date = calc_date or ql.Date.todaysDate()
+    ql.Settings.instance().evaluationDate = calc_date
+
+    index = ql.Sofr()
+    helpers = _build_ois_helpers(curve_points, index)
+
     try:
         curve = ql.PiecewiseLogCubicDiscount(calc_date, helpers, ql.Actual365Fixed())
     except RuntimeError:
@@ -41,7 +45,18 @@ def bootstrap_sofr_curve(curve_points, calc_date=None) -> ql.YieldTermStructureH
 
     curve.enableExtrapolation()
 
-    return ql.YieldTermStructureHandle(curve)
+    return ql.YieldTermStructureHandle(curve), helpers
+
+
+def bootstrap_sofr_curve(curve_points, calc_date=None) -> ql.YieldTermStructureHandle:
+    """Bootstrap a SOFR discount curve from a list of {"tenor", "rate"} par quotes.
+
+    `curve_points` example: [{"tenor": "1M", "rate": 0.0525}, {"tenor": "1Y", "rate": 0.045}, ...]
+    """
+
+    handle, _ = bootstrap_sofr_curve_with_helpers(curve_points, calc_date)
+
+    return handle
 
 
 def build_dual_curve(curve_points, calc_date=None):

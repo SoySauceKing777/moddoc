@@ -10,12 +10,12 @@ from pricing.blackscholes import price_european_option, compute_price_vs_spot_cu
 def test_atm_european_call_matches_textbook_value():
     result = price_european_option(
         option_type="call",
-        spot=100,
-        strike=100,
-        risk_free_rate=0.05,
-        dividend_yield=0.0,
-        volatility=0.2,
-        maturity_years=1.0,
+        S=100,
+        K=100,
+        r=0.05,
+        q=0.0,
+        sigma=0.2,
+        T=1.0,
     )
 
     print("ATM European call:", result)

@@ -7,7 +7,9 @@ from .base_agent import BaseAgent
 class ProductAgent(BaseAgent):
 
     def __init__(self):
-        super().__init__("Product Agent")
+        # Small prompt (user_query only), simple classification - a cheap
+        # model at low effort is sufficient.
+        super().__init__("Product Agent", model="claude-haiku-4-5", effort="low", max_budget_usd=0.05)
 
     def run(self, context):
 
@@ -47,5 +49,7 @@ Example:
                 "product": context.product,
             }
         )
+
+        context.audit_trail.append({"agent": self.name, "usage": self.last_usage})
 
         return context

@@ -1,5 +1,6 @@
 # agents/audit_agent.py
 
+import dataclasses
 import json
 import threading
 from datetime import datetime
@@ -53,6 +54,9 @@ def build_audit_record(context):
         "pricing_supported": context.pricing_supported,
         "pricing_error": context.pricing_error,
         "sensitivity": context.sensitivity,
+        # ValidationCheck dataclass instances -> plain dicts, so json.dumps
+        # in AuditAgent.log doesn't choke on them.
+        "validation_results": [dataclasses.asdict(check) for check in (context.validation_results or [])],
         "documentation": context.documentation,
         "status": context.status,
         "errors": context.errors,
