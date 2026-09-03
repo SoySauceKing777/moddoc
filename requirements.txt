@@ -1,5 +1,5 @@
-# Ollama communication (rag/ollama_embeddings.py) - embeddings only; no
-# agent's text generation depends on this anymore.
+# HTTP client - used by llm.py (Claude Agent SDK helpers) and
+# rag/consensus_client.py (Consensus.app API).
 requests>=2.32.0
 
 # Claude Agent SDK - drives every text-generating agent (Product, Model,
@@ -12,19 +12,6 @@ claude-agent-sdk>=0.2.0
 numpy>=2.0.0
 scipy>=1.14.0
 pandas>=2.2.0
-
-# PDF Processing (for ORE documentation)
-pypdf>=5.0.0
-
-# RAG Components
-langchain>=0.3.0
-langchain-community>=0.3.0
-chromadb>=0.5.0
-sentence-transformers>=3.0.0
-
-# Embeddings
-transformers>=4.50.0
-torch>=2.5.0
 
 # Environment Variables
 python-dotenv>=1.0.0

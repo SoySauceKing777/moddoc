@@ -3,34 +3,47 @@
 Sweep run: 2026-09-03. Baseline commit: `845b8b2` (checkpoint commit made
 immediately before this sweep to give it a clean git state to work from).
 
-Nothing was deleted. Every entry below is a `git mv`; restoring is a second
-`git mv` back to the original path.
+The sweep itself never deletes — every entry below started as a `git mv`. The
+superseded local-RAG stack was subsequently **permanently deleted** at the
+user's explicit request (same day), rather than kept restorable. It remains
+recoverable only via git history, not via a restore command in this file —
+see the note at the end of this section.
 
-## Dead modules — superseded local-RAG stack (`rag/`)
+## Deleted — superseded local-RAG stack (`rag/`)
 
-`agents/retrieval_agent.py` no longer imports any of these. Its retrieval
-strategy moved to a live ORE-domain web search (`llm.ask_claude_with_tools`)
-plus `rag/consensus_client.py` (Consensus.app API) — no local vector store is
-queried anywhere in the current pipeline. `README.md` and `PIPELINE.md` still
-describe the old "local vectordb + Consensus" design; see the stale-docs note
-below.
+`agents/retrieval_agent.py` no longer imported any of these as of the sweep;
+its retrieval strategy had moved to a live ORE-domain web search
+(`llm.ask_claude_with_tools`) plus `rag/consensus_client.py` (Consensus.app
+API) — no local vector store was queried anywhere in the pipeline. The sweep
+archived them to `_archive/rag/`; on explicit user instruction they were then
+deleted outright with `git rm`, along with the `vectordb/` data directory
+those modules read/wrote and the now-unused `langchain`/`langchain-community`/
+`chromadb`/`sentence-transformers`/`transformers`/`torch`/`pypdf` entries in
+`requirements.txt`.
 
-| Original path | Reason | Restore |
+| Original path | Reason it was dead | Recovery |
 |---|---|---|
-| `rag/retriever.py` | Zero import references from any live module; only referenced by the ad-hoc `test_retrieval.py` (also archived) and by stale prose in README.md/PIPELINE.md. | `git mv _archive/rag/retriever.py rag/retriever.py` |
-| `rag/chroma_embeddings.py` | Imported only by `rag/retriever.py` and `rag/ingest.py`, both dead. | `git mv _archive/rag/chroma_embeddings.py rag/chroma_embeddings.py` |
-| `rag/ollama_embeddings.py` | Imported only by `rag/chroma_embeddings.py` (dead) and the ad-hoc `test_embeddings.py` (also archived). | `git mv _archive/rag/ollama_embeddings.py rag/ollama_embeddings.py` |
-| `rag/ingest.py` | Offline corpus-ingestion script for the local vectordb; not imported by any live module or invoked by any live entry point. | `git mv _archive/rag/ingest.py rag/ingest.py` |
+| `rag/retriever.py` | Zero import references from any live module; only referenced by the ad-hoc `test_retrieval.py` (also deleted). | `git show <pre-deletion-sha>:_archive/rag/retriever.py` |
+| `rag/chroma_embeddings.py` | Imported only by `rag/retriever.py` and `rag/ingest.py`, both dead. | `git show <pre-deletion-sha>:_archive/rag/chroma_embeddings.py` |
+| `rag/ollama_embeddings.py` | Imported only by `rag/chroma_embeddings.py` (dead) and the ad-hoc `test_embeddings.py` (also deleted). | `git show <pre-deletion-sha>:_archive/rag/ollama_embeddings.py` |
+| `rag/ingest.py` | Offline corpus-ingestion script for the local vectordb; not imported by any live module or invoked by any live entry point. | `git show <pre-deletion-sha>:_archive/rag/ingest.py` |
+| `vectordb/` (data dir) | Chroma persistent store written only by the two files above; nothing else read or wrote it. | `git show <pre-deletion-sha>:vectordb/...` per file |
+
+`<pre-deletion-sha>` is the commit before the deletion commit that removed
+these paths — `git log --diff-filter=D -- _archive/rag` to find it, since a
+plain `git log` on the deleted path stops there.
 
 `rag/__init__.py` and `rag/consensus_client.py` stay in place — `consensus_client`
 is imported live by `agents/retrieval_agent.py`.
 
-## Ad-hoc scratch scripts targeting archived modules
+## Ad-hoc scratch scripts targeting the deleted modules
 
-| Original path | Reason | Restore |
-|---|---|---|
-| `test_retrieval.py` | No assertions — prints retrieved chunks for eyeballing. Targets `rag.retriever`, now archived above. | `git mv _archive/tests/test_retrieval.py test_retrieval.py` |
-| `test_embeddings.py` | No assertions — prints an embedding vector for eyeballing. Targets `rag.ollama_embeddings`, now archived above. | `git mv _archive/tests/test_embeddings.py test_embeddings.py` |
+Also deleted (not restorable via this manifest, same as above):
+
+| Original path | Reason it was dead |
+|---|---|
+| `test_retrieval.py` | No assertions — prints retrieved chunks for eyeballing. Targeted `rag.retriever`. |
+| `test_embeddings.py` | No assertions — prints an embedding vector for eyeballing. Targeted `rag.ollama_embeddings`. |
 
 ## Relocated (not archived) — real pytest suites for live code
 

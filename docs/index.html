@@ -1,0 +1,2005 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ModDoc — Technical Documentation</title>
+<style>
+:root {
+  --bg: #fbfaf8;
+  --bg-raised: #ffffff;
+  --bg-code: #f2f0ec;
+  --bg-sidebar: #f6f4f1;
+  --text: #22201d;
+  --text-muted: #6b6660;
+  --text-faint: #8d8781;
+  --rule: #e0dcd6;
+  --rule-strong: #cbc5bd;
+  --link: #8c4a2f;
+  --link-hover: #6d3721;
+  --accent: #8c4a2f;
+  --accent-soft: #f0e4dd;
+  --warn-bg: #fdf4e7;
+  --warn-border: #e0b877;
+  --warn-text: #6b4a17;
+  --diagram-fill: #ffffff;
+  --diagram-stroke: #b4aca2;
+  --diagram-text: #22201d;
+  --diagram-branch: #8c4a2f;
+  --diagram-branch-fill: #f7ede8;
+  --diagram-pause: #f5efe2;
+  --diagram-pause-stroke: #c9a961;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513;
+    --bg-raised: #1d1c19;
+    --bg-code: #232120;
+    --bg-sidebar: #1b1a17;
+    --text: #e6e2db;
+    --text-muted: #a29c93;
+    --text-faint: #837d74;
+    --rule: #33302c;
+    --rule-strong: #46423c;
+    --link: #d9936b;
+    --link-hover: #eaad8b;
+    --accent: #d9936b;
+    --accent-soft: #2e2622;
+    --warn-bg: #2b2418;
+    --warn-border: #7a5f2c;
+    --warn-text: #e2c489;
+    --diagram-fill: #1d1c19;
+    --diagram-stroke: #56514a;
+    --diagram-text: #e6e2db;
+    --diagram-branch: #d9936b;
+    --diagram-branch-fill: #2e2622;
+    --diagram-pause: #2b2418;
+    --diagram-pause-stroke: #7a5f2c;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.72;
+  -webkit-font-smoothing: antialiased;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 16.5rem minmax(0, 1fr);
+  max-width: 78rem;
+  margin: 0 auto;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 2.6rem 1.4rem 3rem 1.6rem;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--rule);
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.sidebar-title {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.2rem;
+  color: var(--text);
+}
+
+.sidebar-sub {
+  margin: 0 0 1.5rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.toc { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0; }
+
+.toc a {
+  display: block;
+  padding: 0.28rem 0.6rem;
+  margin-left: -0.6rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 3px 3px 0;
+}
+
+.toc a:hover { color: var(--text); background: var(--accent-soft); }
+
+.toc a.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.toc .sub a { padding-left: 1.5rem; font-size: 0.78125rem; }
+
+.content { padding: 3.2rem 3rem 8rem; min-width: 0; }
+
+h1 {
+  font-family: var(--sans);
+  font-size: 2.1rem;
+  line-height: 1.18;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  margin: 0 0 0.5rem;
+}
+
+.deck {
+  font-size: 1.0625rem;
+  color: var(--text-muted);
+  margin: 0 0 0.9rem;
+  max-width: 38rem;
+}
+
+.meta {
+  font-family: var(--sans);
+  font-size: 0.78125rem;
+  color: var(--text-faint);
+  border-top: 1px solid var(--rule);
+  padding-top: 0.8rem;
+  margin: 0 0 3.2rem;
+  max-width: 38rem;
+}
+
+h2 {
+  font-family: var(--sans);
+  font-size: 1.5rem;
+  font-weight: 660;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  margin: 3.6rem 0 1.1rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid var(--rule-strong);
+  max-width: 44rem;
+}
+
+h3 {
+  font-family: var(--sans);
+  font-size: 1.125rem;
+  font-weight: 640;
+  letter-spacing: -0.011em;
+  margin: 2.4rem 0 0.7rem;
+}
+
+h4 {
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 640;
+  margin: 1.7rem 0 0.5rem;
+  color: var(--text);
+}
+
+p { margin: 0 0 1.05rem; max-width: 38rem; }
+
+ul, ol { max-width: 38rem; padding-left: 1.3rem; margin: 0 0 1.05rem; }
+li { margin-bottom: 0.4rem; }
+li > ul, li > ol { margin-top: 0.4rem; margin-bottom: 0.4rem; }
+
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:hover { color: var(--link-hover); }
+
+strong { font-weight: 640; }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.855em;
+  background: var(--bg-code);
+  padding: 0.1em 0.34em;
+  border-radius: 3px;
+  border: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+pre {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.62;
+  background: var(--bg-code);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0.9rem 1.05rem;
+  overflow-x: auto;
+  max-width: 50rem;
+  margin: 0 0 1.2rem;
+}
+
+pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 1.4rem;
+  max-width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  background: var(--bg-raised);
+}
+
+th, td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+th {
+  font-weight: 640;
+  color: var(--text);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--rule-strong);
+  white-space: nowrap;
+}
+
+tbody tr:last-child td { border-bottom: none; }
+
+td code, th code { font-size: 0.9em; white-space: nowrap; }
+
+.note {
+  border-left: 3px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  padding: 0.85rem 1.1rem;
+  margin: 0 0 1.3rem;
+  max-width: 38rem;
+  border-radius: 0 4px 4px 0;
+  font-size: 0.9375rem;
+}
+
+.note p { margin: 0 0 0.6rem; max-width: none; }
+.note p:last-child { margin-bottom: 0; }
+.note strong { color: var(--warn-text); }
+
+.lede {
+  font-size: 1.0625rem;
+  color: var(--text-muted);
+  border-left: 2px solid var(--rule-strong);
+  padding-left: 1.1rem;
+  margin: 0 0 1.6rem;
+  max-width: 37rem;
+}
+
+.figure { margin: 1.8rem 0 2.2rem; max-width: 52rem; }
+.figure-scroll { overflow-x: auto; }
+.figure svg { display: block; height: auto; min-width: 660px; max-width: 100%; }
+
+figcaption {
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+  margin-top: 0.8rem;
+  max-width: 38rem;
+  line-height: 1.55;
+}
+
+.d-box { fill: var(--diagram-fill); stroke: var(--diagram-stroke); stroke-width: 1.25; }
+.d-box-branch { fill: var(--diagram-branch-fill); stroke: var(--diagram-branch); stroke-width: 1.25; }
+.d-box-pause { fill: var(--diagram-pause); stroke: var(--diagram-pause-stroke); stroke-width: 1.5; }
+.d-t { fill: var(--diagram-text); font-family: var(--sans); font-size: 12.5px; font-weight: 600; }
+.d-s { fill: var(--text-muted); font-family: var(--mono); font-size: 10px; font-weight: 400; }
+.d-lbl { fill: var(--diagram-branch); font-family: var(--sans); font-size: 10.5px; font-weight: 650; }
+.d-phase { fill: var(--text-faint); font-family: var(--sans); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; }
+.d-line { stroke: var(--diagram-stroke); stroke-width: 1.25; fill: none; }
+.d-line-branch { stroke: var(--diagram-branch); stroke-width: 1.25; fill: none; }
+.d-dash { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 3 3; fill: none; }
+
+.footer {
+  margin-top: 5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+  max-width: 38rem;
+}
+
+@media (max-width: 62rem) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+    padding: 1.5rem 1.6rem;
+  }
+  .toc { columns: 2; column-gap: 1.6rem; }
+  .toc li { break-inside: avoid; }
+  .content { padding: 2.2rem 1.6rem 5rem; }
+  h2 { margin-top: 2.8rem; }
+}
+
+@media (max-width: 34rem) {
+  body { font-size: 16px; }
+  .toc { columns: 1; }
+  h1 { font-size: 1.7rem; }
+  h2 { font-size: 1.3rem; }
+  .content { padding: 1.8rem 1.1rem 4rem; }
+}
+
+@media print {
+  :root {
+    --bg: #fff; --bg-raised: #fff; --bg-code: #f5f5f5; --bg-sidebar: #fff;
+    --text: #000; --text-muted: #333; --text-faint: #555;
+    --rule: #ccc; --rule-strong: #999; --link: #000; --accent: #000;
+    --accent-soft: #fff;
+    --diagram-fill: #fff; --diagram-stroke: #666; --diagram-text: #000;
+    --diagram-branch: #000; --diagram-branch-fill: #f0f0f0;
+    --diagram-pause: #f5f5f5; --diagram-pause-stroke: #666;
+  }
+  .sidebar { display: none; }
+  .layout { display: block; max-width: none; }
+  .content { padding: 0; }
+  body { font-size: 11pt; line-height: 1.5; }
+  h2 { page-break-after: avoid; margin-top: 1.6rem; }
+  h3, h4 { page-break-after: avoid; }
+  pre, .table-wrap, .figure, .note { page-break-inside: avoid; }
+  a { text-decoration: none; }
+  p, ul, ol, .lede, figcaption, .note { max-width: none; }
+  table { font-size: 8.5pt; }
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+<nav class="sidebar" aria-label="Table of contents">
+  <p class="sidebar-title">ModDoc</p>
+  <p class="sidebar-sub">Technical documentation</p>
+  <ul class="toc" id="toc">
+    <li><a href="#overview">1. What this project is</a></li>
+    <li><a href="#pipeline">2. The agent pipeline</a></li>
+    <li class="sub"><a href="#why-agents">2.1 Why agents at all</a></li>
+    <li class="sub"><a href="#context">2.2 WorkflowContext</a></li>
+    <li class="sub"><a href="#flow">2.3 Flow diagram</a></li>
+    <li class="sub"><a href="#stages">2.4 Stage by stage</a></li>
+    <li class="sub"><a href="#awaiting-input">2.5 The pause</a></li>
+    <li class="sub"><a href="#unknown-path">2.6 The UNKNOWN path</a></li>
+    <li class="sub"><a href="#two-drivers">2.7 Two drivers, one pipeline</a></li>
+    <li><a href="#downstream">3. Downstream mechanics</a></li>
+    <li class="sub"><a href="#assumptions">3.1 Assumptions</a></li>
+    <li class="sub"><a href="#pricing">3.2 Pricing</a></li>
+    <li class="sub"><a href="#sensitivity">3.3 Sensitivity</a></li>
+    <li class="sub"><a href="#validation">3.4 Validation</a></li>
+    <li class="sub"><a href="#documentation">3.5 Documentation</a></li>
+    <li class="sub"><a href="#audit">3.6 Audit logging</a></li>
+    <li class="sub"><a href="#excel">3.7 Excel export</a></li>
+    <li><a href="#reference">4. Extension points</a></li>
+    <li class="sub"><a href="#ext-product">4.1 New product type</a></li>
+    <li class="sub"><a href="#ext-engine">4.2 New pricing engine</a></li>
+    <li class="sub"><a href="#ext-llm">4.3 LLM model / provider</a></li>
+    <li class="sub"><a href="#ext-prompts">4.4 Agent prompts</a></li>
+    <li class="sub"><a href="#ext-inputs">4.5 Required inputs</a></li>
+    <li class="sub"><a href="#ext-marketdata">4.6 Market data</a></li>
+    <li class="sub"><a href="#ext-validation">4.7 Validation checks</a></li>
+    <li class="sub"><a href="#ext-excel">4.8 Workbook layout</a></li>
+    <li class="sub"><a href="#ext-api">4.9 API endpoints</a></li>
+    <li class="sub"><a href="#ext-stages">4.10 Pipeline stages</a></li>
+    <li><a href="#directory">5. Directory tour</a></li>
+    <li class="sub"><a href="#dir-root">5.1 Root-level files</a></li>
+    <li class="sub"><a href="#dir-packages">5.2 Packages</a></li>
+    <li class="sub"><a href="#dir-artifacts">5.3 Safe to delete</a></li>
+    <li><a href="#running">6. Running it</a></li>
+    <li class="sub"><a href="#run-setup">6.1 First-time setup</a></li>
+    <li class="sub"><a href="#run-env">6.2 Environment variables</a></li>
+    <li class="sub"><a href="#run-cli">6.3 The CLI</a></li>
+    <li class="sub"><a href="#run-web">6.4 The web app</a></li>
+    <li class="sub"><a href="#run-failures">6.5 Failure modes</a></li>
+    <li><a href="#gaps">7. Known gaps</a></li>
+    <li class="sub"><a href="#gap-dead">7.1 Dead code</a></li>
+    <li class="sub"><a href="#gap-stale">7.2 Stale comments</a></li>
+    <li class="sub"><a href="#gap-robustness">7.3 Robustness limits</a></li>
+    <li class="sub"><a href="#gap-unknown">7.4 Undetermined</a></li>
+  </ul>
+</nav>
+
+<main class="content">
+
+<h1>ModDoc</h1>
+<p class="deck">A multi-agent pipeline that turns a plain-English request about a
+derivative into a priced, validated, auditable model document — plus a
+self-recalculating Excel workbook.</p>
+<p class="meta">Written against the working tree at commit <code>a42e15f</code>.
+Every symbol named here was confirmed in the source.</p>
+
+<h2 id="overview">1. What this project is</h2>
+
+<p>Someone types a sentence — <em>"Price a European call option on Apple"</em> —
+and ModDoc produces the paperwork that normally takes an analyst a day: what the
+product is, which valuation model applies and why, what numbers it needs, what it
+is worth, how sensitive that value is to the inputs, a battery of automated
+correctness checks, a written narrative citing its sources, and a spreadsheet the
+reader can poke at. Along the way it stops once and asks a human to confirm the
+numbers it will price with.</p>
+
+<p>The audience is a model-risk or quantitative analyst who has to <em>justify</em>
+a valuation, not merely compute one. The pricing itself is the easy part — it is a
+few lines of QuantLib. The expensive part is everything around it: naming the
+model, defending the choice, documenting the assumptions, evidencing that the
+implementation is right, and leaving a trail somebody can audit six months later.
+That surrounding work is what this codebase automates.</p>
+
+<p>A finished run produces four things: a Markdown model document (part
+deterministic boilerplate computed from real numbers, part LLM-written narrative);
+a set of structured validation checks with explicit tolerances; a line appended to
+an append-only JSON audit log capturing the entire run; and a four-sheet
+<code>.xlsx</code> workbook whose Black-Scholes pricing sheet contains live Excel
+formulas rather than pasted numbers, so a reviewer can change the spot price and
+watch the option reprice in Excel's own engine.</p>
+
+<div class="note">
+<p><strong>Scope is deliberately narrow.</strong> Two products are actually
+priceable: a vanilla European equity option (Black-Scholes-Merton) and a vanilla
+fixed-vs-SOFR interest rate swap (an overnight indexed swap). Everything else the
+LLM can name will be identified, researched, and then honestly refused — see
+<a href="#unknown-path">§2.6</a>. The generated documents say so themselves: every
+run is stamped <em>"feasibility demonstration — NOT formally validated"</em>.</p>
+</div>
+
+<h2 id="pipeline">2. The agent pipeline</h2>
+
+<h3 id="why-agents">2.1 Why the work is split across agents</h3>
+
+<p>The pipeline could be one function. It is eleven stages instead, and the split
+buys three specific things.</p>
+
+<p><strong>Different stages need different capabilities, and paying for the most
+expensive one everywhere is wasteful.</strong> Classifying "is this an option or a
+swap" is a one-line judgment; choosing a pricing engine requires tool access to a
+QuantLib API index and an RDF ontology; pricing requires no language model at all.
+Each agent declares its own model, effort and spend ceiling in its constructor —
+<code>ProductAgent</code> runs on <code>claude-haiku-4-5</code> at
+<code>effort="low"</code> with a $0.05 cap, while <code>DocumentationAgent</code>
+runs on the default <code>claude-sonnet-5</code> with $0.75.</p>
+
+<p><strong>Five of the eleven stages involve no LLM whatsoever.</strong>
+<code>MarketDataAgent</code>, <code>PricingAgent</code>,
+<code>SensitivityAgent</code>, <code>ValidationAgent</code> and
+<code>AuditAgent</code> are plain Python classes that do not subclass
+<code>BaseAgent</code>. Keeping them as named stages rather than folding them into
+their neighbours is what makes the boundary between "a model decided this" and "a
+deterministic calculation produced this" visible in the audit trail and in the web
+UI — which for a model-governance tool is the whole point.</p>
+
+<p><strong>Stage boundaries are where the pipeline can pause and where failures can
+be caught.</strong> The run stops between <code>MarketDataAgent</code> and
+<code>AssumptionAgent</code> to collect human input; it stops after
+<code>ModelAgent</code>/<code>PlannerAgent</code> when nothing can price the
+product. Both are cheap to express as "return early from the stage runner" and
+awkward to express inside a monolith.</p>
+
+<h3 id="context">2.2 WorkflowContext — the spine</h3>
+
+<p>Every stage takes a <code>WorkflowContext</code> and returns it, enriched. There
+is no other channel between stages: no globals, no return values, no side tables.
+Reading <a href="#context-table">the field table below</a> is the fastest way to
+understand the whole system, because "which stage writes this field" is the same
+question as "what does that stage do".</p>
+
+<p>It is a plain <code>@dataclass</code> in <code>context.py</code> with no
+methods. The web layer serialises it wholesale with
+<code>dataclasses.asdict()</code>, which is why every field must stay
+JSON-friendly — and why <code>build_audit_record()</code> has to convert
+<code>validation_results</code> (a list of <code>ValidationCheck</code> dataclass
+instances) into dicts by hand before <code>json.dumps</code> sees it.</p>
+
+<div class="table-wrap" id="context-table">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Written by</th><th>Read by</th></tr>
+</thead>
+<tbody>
+<tr><td><code>user_query</code></td><td><code>str</code></td><td>Constructor (entry point)</td><td>ProductAgent, DocumentationAgent, audit record</td></tr>
+<tr><td><code>product</code></td><td><code>str</code></td><td>ProductAgent</td><td>Retrieval, Model, Planner, Input, Documentation, Excel</td></tr>
+<tr><td><code>underlying</code></td><td><code>str</code></td><td>ProductAgent</td><td>RetrievalAgent, MarketDataAgent (ticker resolution)</td></tr>
+<tr><td><code>model</code></td><td><code>str</code></td><td>ModelAgent, PlannerAgent</td><td>framework (branch), Input, Pricing, Sensitivity, Validation, Documentation, Excel</td></tr>
+<tr><td><code>model_reason</code></td><td><code>str</code></td><td>ModelAgent, PlannerAgent (appends)</td><td>Documentation, Excel audit sheet, CLI output</td></tr>
+<tr><td><code>engine_adaptation_note</code></td><td><code>str</code></td><td>PlannerAgent only</td><td>InputAgent (labelling hint), DocumentationAgent (rationale)</td></tr>
+<tr><td><code>inputs</code></td><td><code>list[dict]</code></td><td>InputAgent (via <code>normalize_inputs</code>)</td><td>MarketDataAgent, both entry points (form/prompt), Documentation</td></tr>
+<tr><td><code>assumptions</code></td><td><code>list</code></td><td>AssumptionAgent</td><td>DocumentationAgent, Excel audit sheet</td></tr>
+<tr><td><code>retrieved_context</code></td><td><code>str</code></td><td>RetrievalAgent</td><td>Model, Planner, Input, Documentation prompts</td></tr>
+<tr><td><code>sources</code></td><td><code>list[dict]</code></td><td>RetrievalAgent</td><td>DocumentationAgent, Excel audit sheet, frontend</td></tr>
+<tr><td><code>documentation</code></td><td><code>str</code></td><td>DocumentationAgent</td><td>Excel documentation sheet, frontend, CLI</td></tr>
+<tr><td><code>audit_trail</code></td><td><code>list[dict]</code></td><td>Every agent, appended</td><td>Findings table, Excel audit sheet, calibration block</td></tr>
+<tr><td><code>input_values</code></td><td><code>dict</code></td><td>MarketDataAgent (pre-fill), then the human</td><td>Pricing, Sensitivity, Validation, Documentation, Excel</td></tr>
+<tr><td><code>autofetched_inputs</code></td><td><code>dict</code></td><td>MarketDataAgent</td><td>Both entry points (defaults), Documentation provenance tables</td></tr>
+<tr><td><code>pricing_result</code></td><td><code>dict</code></td><td>PricingAgent</td><td>Sensitivity, Validation, Documentation, Excel</td></tr>
+<tr><td><code>pricing_supported</code></td><td><code>bool</code></td><td>PricingAgent</td><td>Sensitivity/Validation guards, Excel export gate</td></tr>
+<tr><td><code>pricing_error</code></td><td><code>str</code></td><td>PricingAgent</td><td>Documentation, frontend, <code>PricingNotAvailableError</code></td></tr>
+<tr><td><code>sensitivity</code></td><td><code>dict</code></td><td>SensitivityAgent</td><td>ValidationAgent (bump checks), Documentation, Excel, chart</td></tr>
+<tr><td><code>validation_results</code></td><td><code>list[ValidationCheck]</code></td><td>ValidationAgent</td><td>DocumentationAgent (four separate tables), frontend</td></tr>
+<tr><td><code>run_id</code></td><td><code>str</code></td><td>RunManager (uuid4); <code>None</code> on CLI</td><td>Audit record, Excel filename, export URL</td></tr>
+<tr><td><code>status</code></td><td><code>str</code></td><td>framework / RunManager</td><td>Branching, export gate, frontend</td></tr>
+<tr><td><code>errors</code></td><td><code>list[dict]</code></td><td><code>RunManager._run_stages</code> only</td><td>Findings table, audit record</td></tr>
+</tbody>
+</table>
+</div>
+
+<h4>Status values</h4>
+
+<p><code>status</code> takes exactly six values across the codebase. Do not confuse
+them with the <code>status</code> field on a <code>ValidationCheck</code>, which is
+an unrelated <code>pass</code>/<code>fail</code>/<code>error</code>/<code>info</code>:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Value</th><th>Set where</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>"pending"</code></td><td><code>context.py</code> field default</td><td>Never observed in practice — both entry points pass <code>status="running"</code> to the constructor.</td></tr>
+<tr><td><code>"running"</code></td><td>Constructor call; <code>resume_after_inputs</code>; <code>RunManager._resume</code></td><td>A stage is executing.</td></tr>
+<tr><td><code>"awaiting_input"</code></td><td><code>framework.py:89</code>; <code>run_manager.py:164</code></td><td>Paused for the human. Terminal for phase one.</td></tr>
+<tr><td><code>"unsupported"</code></td><td><code>framework.py:78</code>; <code>run_manager.py:140</code></td><td>No engine can price this. Terminal — nothing downstream runs.</td></tr>
+<tr><td><code>"completed"</code></td><td><code>framework.py:117</code>; <code>run_manager.py:196</code></td><td>Full pipeline finished. Required by the Excel export endpoint.</td></tr>
+<tr><td><code>"error"</code></td><td><code>RunManager._run_stages</code> only</td><td>A stage raised. <strong>The CLI never sets this</strong> — an exception there propagates and kills the process.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="flow">2.3 The flow, including both branch points</h3>
+<figure class="figure">
+<div class="figure-scroll">
+<svg viewBox="0 0 700 1190" role="img" aria-labelledby="flow-title flow-desc">
+  <title id="flow-title">ModDoc pipeline flow</title>
+  <desc id="flow-desc">Eleven pipeline stages in two phases. After the Model Agent
+  a decision branches right to the Planner Agent when the model is UNKNOWN; the
+  Planner either adapts an existing engine and rejoins the main flow, or the run
+  terminates with status unsupported. The main flow then reaches a deliberate
+  pause at awaiting_input before resuming through assumptions, pricing,
+  sensitivity, validation, documentation and the audit record.</desc>
+
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--diagram-stroke)"/>
+    </marker>
+    <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--diagram-branch)"/>
+    </marker>
+  </defs>
+
+  <path class="d-dash" d="M 48 60 V 708"/>
+  <text class="d-phase" transform="translate(40 384) rotate(-90)" text-anchor="middle">PHASE 1 — run_until_inputs</text>
+  <path class="d-dash" d="M 48 770 V 1148"/>
+  <text class="d-phase" transform="translate(40 959) rotate(-90)" text-anchor="middle">PHASE 2 — resume_after_inputs</text>
+
+  <rect class="d-box" x="110" y="60" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="77" text-anchor="middle">1. Product Agent</text>
+  <text class="d-s" x="215" y="91" text-anchor="middle">product_agent.py — haiku</text>
+  <path class="d-line" d="M 215 100 V 120" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="126" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="143" text-anchor="middle">2. Retrieval Agent</text>
+  <text class="d-s" x="215" y="157" text-anchor="middle">ORE web search + Consensus</text>
+  <path class="d-line" d="M 215 166 V 186" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="192" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="209" text-anchor="middle">3. Model Agent</text>
+  <text class="d-s" x="215" y="223" text-anchor="middle">choosing = calling a tool</text>
+  <path class="d-line" d="M 215 232 V 248" marker-end="url(#ah)"/>
+
+  <path class="d-box-branch" d="M 215 252 L 322 288 L 215 324 L 108 288 Z"/>
+  <text class="d-t" x="215" y="285" text-anchor="middle">model ==</text>
+  <text class="d-t" x="215" y="299" text-anchor="middle">&quot;UNKNOWN&quot;?</text>
+
+  <text class="d-lbl" x="371" y="281" text-anchor="middle">yes</text>
+  <path class="d-line-branch" d="M 322 288 H 414" marker-end="url(#ahb)"/>
+
+  <rect class="d-box-branch" x="420" y="268" width="225" height="40" rx="4"/>
+  <text class="d-t" x="532" y="285" text-anchor="middle">3b. Planner Agent</text>
+  <text class="d-s" x="532" y="299" text-anchor="middle">one retry — adapt a wired engine?</text>
+  <path class="d-line-branch" d="M 532 308 V 341" marker-end="url(#ahb)"/>
+
+  <path class="d-box-branch" d="M 532 345 L 632 375 L 532 405 L 432 375 Z"/>
+  <text class="d-t" x="532" y="379" text-anchor="middle">exact equivalence?</text>
+
+  <text class="d-lbl" x="322" y="368" text-anchor="middle">yes — rejoin</text>
+  <path class="d-line-branch" d="M 432 375 H 219" marker-end="url(#ahb)"/>
+
+  <text class="d-lbl" x="566" y="424" text-anchor="start">no</text>
+  <path class="d-line-branch" d="M 532 405 V 436" marker-end="url(#ahb)"/>
+
+  <rect class="d-box-branch" x="420" y="440" width="225" height="48" rx="4"/>
+  <text class="d-t" x="532" y="460" text-anchor="middle">status = &quot;unsupported&quot;</text>
+  <text class="d-s" x="532" y="475" text-anchor="middle">run ends — no inputs are ever asked for</text>
+
+  <text class="d-lbl" x="228" y="345" text-anchor="start">no</text>
+  <path class="d-line" d="M 215 324 V 514" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="520" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="537" text-anchor="middle">4. Input Agent</text>
+  <text class="d-s" x="215" y="551" text-anchor="middle">signature is the schema</text>
+  <path class="d-line" d="M 215 560 V 580" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="586" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="603" text-anchor="middle">4b. Market Data Agent</text>
+  <text class="d-s" x="215" y="617" text-anchor="middle">yfinance — best effort</text>
+  <path class="d-line" d="M 215 626 V 646" marker-end="url(#ah)"/>
+
+  <rect class="d-box-pause" x="98" y="652" width="234" height="56" rx="4"/>
+  <text class="d-t" x="215" y="672" text-anchor="middle">PAUSE — status =</text>
+  <text class="d-t" x="215" y="687" text-anchor="middle">&quot;awaiting_input&quot;</text>
+  <text class="d-s" x="215" y="701" text-anchor="middle">context held in memory; thread exits</text>
+
+  <path class="d-dash" d="M 420 680 H 336" marker-end="url(#ah)"/>
+  <rect class="d-box" x="420" y="656" width="225" height="48" rx="4" stroke-dasharray="4 3"/>
+  <text class="d-t" x="532" y="676" text-anchor="middle">Human reviews the values</text>
+  <text class="d-s" x="532" y="691" text-anchor="middle">accepts or overrides every autofetch</text>
+
+  <path class="d-line" d="M 215 708 V 764" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="770" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="787" text-anchor="middle">5. Assumption Agent</text>
+  <text class="d-s" x="215" y="801" text-anchor="middle">assumptions_agent.py — haiku</text>
+  <path class="d-line" d="M 215 810 V 830" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="836" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="853" text-anchor="middle">6. Pricing Agent</text>
+  <text class="d-s" x="215" y="867" text-anchor="middle">QuantLib — no LLM</text>
+  <path class="d-line" d="M 215 876 V 896" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="902" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="919" text-anchor="middle">7. Sensitivity Agent</text>
+  <text class="d-s" x="215" y="933" text-anchor="middle">writes context.sensitivity</text>
+  <path class="d-line" d="M 215 942 V 962" marker-end="url(#ah)"/>
+  <text class="d-s" x="332" y="956" text-anchor="start">must precede validation</text>
+
+  <rect class="d-box" x="110" y="968" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="985" text-anchor="middle">7b. Validation Agent</text>
+  <text class="d-s" x="215" y="999" text-anchor="middle">reads context.sensitivity</text>
+  <path class="d-line" d="M 215 1008 V 1028" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="110" y="1034" width="210" height="40" rx="4"/>
+  <text class="d-t" x="215" y="1051" text-anchor="middle">8. Documentation Agent</text>
+  <text class="d-s" x="215" y="1065" text-anchor="middle">deterministic + one LLM call</text>
+  <path class="d-line" d="M 215 1074 V 1094" marker-end="url(#ah)"/>
+
+  <rect class="d-box" x="98" y="1100" width="234" height="48" rx="4"/>
+  <text class="d-t" x="215" y="1120" text-anchor="middle">status = &quot;completed&quot;</text>
+  <text class="d-s" x="215" y="1135" text-anchor="middle">9. Audit Agent appends the record</text>
+</svg>
+</div>
+<figcaption>The two branch points are the whole shape of this pipeline. The
+<code>UNKNOWN</code> exit on the right terminates the run before any input is
+requested; the pause in the middle is where a human confirms the numbers. Stage
+numbers match the comments in <code>framework.py</code>.</figcaption>
+</figure>
+
+<h3 id="stages">2.4 Stage by stage</h3>
+
+<p>Stage order is defined twice — in <code>ModDocFramework.run_until_inputs</code>
+/ <code>resume_after_inputs</code> for the CLI, and again in
+<code>RunManager._run_until_input</code> / <code>_resume</code> for the web layer.
+See <a href="#two-drivers">§2.7</a>, because that duplication matters when you add
+a stage.</p>
+
+<div class="table-wrap">
+<table>
+<thead>
+<tr><th>#</th><th>Stage</th><th>Consumes</th><th>Produces</th><th>LLM</th><th>Soft-fails?</th></tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td><td><code>ProductAgent</code></td>
+<td><code>user_query</code></td>
+<td><code>product</code>, <code>underlying</code></td>
+<td>haiku-4-5, low, $0.05</td>
+<td>No — unparseable JSON raises</td>
+</tr>
+<tr>
+<td>2</td><td><code>RetrievalAgent</code></td>
+<td><code>product</code>, <code>underlying</code></td>
+<td><code>retrieved_context</code>, <code>sources</code></td>
+<td>sonnet-5 + WebSearch/WebFetch, $0.30</td>
+<td>Yes — Consensus half returns <code>[]</code> on any failure</td>
+</tr>
+<tr>
+<td>3</td><td><code>ModelAgent</code></td>
+<td><code>product</code>, <code>retrieved_context</code></td>
+<td><code>model</code>, <code>model_reason</code></td>
+<td>sonnet-5 + MCP tools, $0.50</td>
+<td>Yes — falls back to a plain JSON prompt</td>
+</tr>
+<tr>
+<td>3b</td><td><code>PlannerAgent</code></td>
+<td><code>product</code>, <code>model_reason</code>, <code>retrieved_context</code></td>
+<td><code>model</code>, <code>engine_adaptation_note</code></td>
+<td>sonnet-5 + MCP tools, $0.35</td>
+<td>Yes — any exception leaves <code>model</code> as <code>UNKNOWN</code></td>
+</tr>
+<tr>
+<td>4</td><td><code>InputAgent</code></td>
+<td><code>product</code>, <code>model</code>, <code>retrieved_context</code></td>
+<td><code>inputs</code></td>
+<td>sonnet-5, $0.20</td>
+<td>Partially — missing required fields are synthesised</td>
+</tr>
+<tr>
+<td>4b</td><td><code>MarketDataAgent</code></td>
+<td><code>underlying</code>, <code>inputs</code>, <code>model</code></td>
+<td><code>autofetched_inputs</code>, pre-filled <code>input_values</code></td>
+<td>None</td>
+<td>Yes — every failure becomes an audit-trail warning</td>
+</tr>
+<tr>
+<td>5</td><td><code>AssumptionAgent</code></td>
+<td><code>model</code></td>
+<td><code>assumptions</code></td>
+<td>haiku-4-5, low, $0.05</td>
+<td>No — unparseable JSON raises</td>
+</tr>
+<tr>
+<td>6</td><td><code>PricingAgent</code></td>
+<td><code>model</code>, <code>input_values</code></td>
+<td><code>pricing_result</code>, <code>pricing_supported</code>, <code>pricing_error</code></td>
+<td>None</td>
+<td>Yes — catches <code>KeyError/ValueError/TypeError</code></td>
+</tr>
+<tr>
+<td>7</td><td><code>SensitivityAgent</code></td>
+<td><code>pricing_supported</code>, <code>input_values</code>, <code>model</code></td>
+<td><code>sensitivity</code></td>
+<td>None</td>
+<td>Skips cleanly if pricing failed; otherwise raises</td>
+</tr>
+<tr>
+<td>7b</td><td><code>ValidationAgent</code></td>
+<td><code>pricing_result</code>, <code>input_values</code>, <code>sensitivity</code></td>
+<td><code>validation_results</code></td>
+<td>None</td>
+<td>Yes — blanket <code>except Exception</code></td>
+</tr>
+<tr>
+<td>8</td><td><code>DocumentationAgent</code></td>
+<td>Almost the entire context</td>
+<td><code>documentation</code></td>
+<td>sonnet-5, $0.75</td>
+<td>Deterministic sections degrade individually</td>
+</tr>
+<tr>
+<td>9</td><td><code>AuditAgent</code></td>
+<td>The whole context</td>
+<td>A line in <code>audit_logs/audit_log.json</code></td>
+<td>None</td>
+<td>No — not a stage; called directly after the loop</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h4>1. Product Agent — <code>agents/product_agent.py</code></h4>
+<p>Classifies the free-text query into <code>{product, underlying}</code> JSON. It
+exists separately from model selection because the product is what gets
+<em>researched</em>, and the research feeds the model choice. Note the underlying
+is expected in the shape <code>"Apple Inc (AAPL)"</code> — the parenthesised ticker
+at the end is what <code>market_data.fetch.resolve_ticker</code> later regexes out.
+Nothing enforces that shape; it is a convention carried only by the prompt's
+worked example.</p>
+
+<h4>2. Retrieval Agent — <code>agents/retrieval_agent.py</code></h4>
+<p>Not a <code>BaseAgent</code> subclass's usual single prompt: it calls
+<code>ask_claude_with_tools</code> with <code>builtin_tools=["WebSearch",
+"WebFetch"]</code> and a <code>can_use_tool</code> guard,
+<code>_ore_domain_guard</code>, that <strong>force-sets</strong>
+<code>allowed_domains</code> on every WebSearch to <code>opensourcerisk.org</code>
+and <code>github.com</code>, and denies any WebFetch outside them. The restriction
+is enforced server-side on the way in, not merely requested in the prompt.</p>
+<p>It then optionally queries Consensus.app for peer-reviewed corroboration, gated
+on <code>CONSENSUS_API_KEY</code>. That half is strictly best-effort:
+<code>search_consensus</code> returns <code>[]</code> rather than raising on a
+missing key or any request failure, and the absence of a key is recorded as a
+<code>consensus_search_skipped</code> warning in the audit trail. Journal quality
+is filtered by SJR quartile and field-of-study domain; citation count is
+deliberately <em>not</em> used as a gate, only displayed.</p>
+
+<h4>3. Model Agent — <code>agents/model_agent.py</code></h4>
+<p>The most interesting design decision in the codebase. Rather than asking the
+LLM to emit an engine name as text and then validating it,
+<code>_run_via_tools</code> generates one MCP tool per discovered engine —
+<code>select_black_scholes</code>,
+<code>select_vanilla_fixed_vs_sofr_interest_rate_swap_model</code> — so that
+<em>choosing is calling a tool</em>. A hallucinated engine name is not merely
+rejected; it is unrepresentable. Two grounding tools,
+<code>search_quantlib_api</code> and <code>search_engine_ontology</code>, are
+offered alongside.</p>
+<p>If anything at all raises on that path, <code>run</code> catches it, logs a
+<code>claude_tool_selection_unavailable</code> warning, and degrades to
+<code>_run_via_claude_fallback</code> — a plain prompt/JSON call with the engine
+catalogue and a pre-computed ontology hint inlined. Both paths clamp the result:
+<code>context.model = chosen if chosen in engines else "UNKNOWN"</code>.</p>
+
+<h4>4. Input Agent — <code>agents/input_agent.py</code></h4>
+<p>Asks the LLM which inputs the model needs, then refuses to trust the answer
+about which ones are <em>required</em>. <code>_required_symbols(pricing_fn)</code>
+introspects the pricing function's signature — any parameter without a default is
+required — and <code>normalize_inputs</code> appends a placeholder for anything the
+LLM missed, flagging it as <code>llm_inputs_incomplete</code>. The function
+signature is the schema, so the two cannot drift apart.</p>
+<p>Type annotations drive the web form control too, via
+<code>_field_type_and_options</code>: <code>Literal[...]</code> becomes a
+<code>select</code>, <code>bool</code> a true/false select, and the marker class
+<code>CurvePoints</code> a repeatable tenor/rate grid. Only those three unambiguous
+cases override whatever type the LLM proposed — a bare <code>str</code> or
+<code>float</code> does not, so an LLM-proposed <code>"date"</code> type survives.
+<code>_SYMBOL_ALIASES</code> canonicalises the one known Greek-letter slip,
+<code>σ → sigma</code>.</p>
+
+<h4>4b. Market Data Agent — <code>agents/market_data_agent.py</code></h4>
+<p>A plain class, no LLM. For non-swap runs it resolves a ticker from
+<code>context.underlying</code> and attempts the four symbols in
+<code>FETCHERS</code>: <code>S</code> (spot), <code>q</code> (trailing 12-month
+dividend yield), <code>sigma</code> (90-day realised volatility annualised by
+√252), and <code>r</code> (the <code>^IRX</code> 13-week T-bill yield ÷ 100).
+Strike and maturity are contract terms, never fetched.</p>
+<p>Every failure mode is soft and separately labelled in the audit trail:
+<code>ticker_not_resolved</code>, <code>rate_limited</code>,
+<code>autofetch_failed</code>. For a vanilla IRS it short-circuits immediately with
+<code>curve_data_unavailable</code> — there is no free source for SOFR OIS curve
+quotes, so <code>curve_points</code> is always manual.</p>
+
+<h3 id="awaiting-input">2.5 The deliberate pause at <code>awaiting_input</code></h3>
+
+<p>The pipeline stops after the Market Data Agent and will not resume until a human
+posts values back. This is a governance decision, not a technical limitation: every
+number that reaches the pricing engine has been seen and accepted by a person. The
+Market Data Agent's autofetch exists to make that review fast, not to skip it —
+<code>autofetched_inputs</code> records the value, its source description and the
+ticker for each symbol, and the documentation's Input Data Review table later
+reports, per input, whether the human accepted the fetched value or overrode it
+(<code>_values_match</code>, tolerance <code>1e-9</code>).</p>
+
+<p><strong>What is held while it waits</strong> differs sharply between the two
+entry points, and this is the single most important operational fact about the web
+layer:</p>
+
+<ul>
+<li><strong>CLI</strong> (<code>app.py</code>): nothing special. The
+<code>WorkflowContext</code> is a local variable; the process blocks on
+<code>input()</code> inside a <code>for</code> loop over
+<code>context.inputs</code>.</li>
+<li><strong>Web</strong> (<code>webapp/run_manager.py</code>): the context lives in
+<code>RunManager._runs[run_id]["context"]</code> — a plain dict in the FastAPI
+process's memory. The worker thread that ran phase one <em>exits</em>. A second
+daemon thread starts later when <code>POST /inputs</code> arrives. There is no
+persistence and no eviction: <strong>restart the server and every paused run is
+gone</strong>, and <code>_runs</code> grows for the lifetime of the process.</li>
+</ul>
+
+<p>The events queue behaves the same way. <code>RunManager.events</code> pops from
+a <code>queue.Queue</code> and returns after any of four terminal events, so each
+SSE connection covers exactly one phase. The frontend closes the stream on
+<code>awaiting_input</code> and opens a fresh one after submitting. Because items
+are <em>popped</em>, a browser refresh mid-run cannot re-attach — the already-drained
+events are unrecoverable, and two simultaneous stream connections to one run would
+steal each other's events.</p>
+
+<h3 id="unknown-path">2.6 The <code>UNKNOWN</code> path and why the run just stops</h3>
+
+<p>When <code>ModelAgent</code> matches nothing, <code>context.model</code> is the
+literal string <code>"UNKNOWN"</code>. The framework then gives
+<code>PlannerAgent</code> exactly one chance — there is no loop, no retry counter,
+just a single <code>if</code> in <code>framework.py:71-72</code> and the
+matching block in <code>run_manager.py:133-137</code>.</p>
+
+<p>The Planner asks a narrower question than the Model Agent did. Not "does an
+engine match this product?" but "is this product a <em>textbook-exact
+equivalence</em> to a wired engine once the inputs are relabelled?" The canonical
+case is an FX option priced through Black-Scholes via the Garman-Kohlhagen
+reinterpretation: same process, same payoff, different labels on
+<code>r</code> and <code>q</code>. It mirrors the Model Agent's tool design
+exactly — one <code>adapt_&lt;engine&gt;</code> tool per real engine, plus an
+explicit <code>no_valid_adaptation</code> tool that takes a
+<code>recommended_new_engine</code> so a refusal is still actionable.</p>
+
+<p>If an adaptation is found, <code>model</code> is overwritten,
+<code>engine_adaptation_note</code> carries the input mapping, and
+<code>model_reason</code> is appended to rather than replaced. Downstream, both
+<code>InputAgent</code> and <code>DocumentationAgent</code> read that note and are
+instructed to present the equivalence honestly rather than pass the adapted engine
+off as purpose-built.</p>
+
+<p>If not, <code>status</code> becomes <code>"unsupported"</code> and the run
+<em>ends</em>. It does not ask for inputs. That restraint is the point: collecting
+a spot price, a strike and a volatility for a product no engine can price would
+produce a form the user fills in for nothing, and — worse — a document that looks
+like a valuation. The <code>PlannerAgent</code>'s safe default on any internal
+failure is likewise to leave <code>model</code> as <code>UNKNOWN</code>, never to
+force a match.</p>
+
+<h3 id="two-drivers">2.7 Two drivers, one pipeline</h3>
+
+<div class="note">
+<p><strong>The stage order is implemented twice.</strong>
+<code>ModDocFramework</code> holds the agent instances and the CLI's sequencing;
+<code>RunManager</code> holds its own copies of both sequences so it can emit an
+event around each stage. <code>RunManager</code> never calls
+<code>run_until_inputs</code> or <code>resume_after_inputs</code> — it builds its
+own <code>WorkflowContext</code> and drives the same agent objects directly.
+Change one sequence and you must change the other.</p>
+</div>
+
+<p>A third sequencing path, <code>ModDocFramework.run()</code>
+(<code>framework.py:124</code>), is <strong>unreachable</strong>. Its docstring
+offers it for "scripted/test usage", but nothing in <code>app.py</code>,
+<code>webapp/</code> or <code>tests/</code> calls it.</p>
+
+<p>The web layer's per-stage event payload is trimmed by
+<code>STAGE_FIELDS</code> (<code>run_manager.py:16-28</code>) so each
+<code>stage_complete</code> carries only that stage's new fields rather than the
+whole growing context. Only the terminal <code>run_complete</code> sends
+everything.</p>
+
+<h4>SSE events: server versus browser</h4>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Event</th><th>Emitted by server</th><th>Handled by <code>app.js</code></th><th>Terminal?</th></tr></thead>
+<tbody>
+<tr><td><code>stage_start</code></td><td>Yes — <code>_run_stages</code></td><td>Yes — marks tile running</td><td>No</td></tr>
+<tr><td><code>stage_complete</code></td><td>Yes — <code>_run_stages</code></td><td>Yes — marks complete, renders</td><td>No</td></tr>
+<tr><td><code>awaiting_input</code></td><td>Yes — <code>_run_until_input</code></td><td>Yes — closes stream, builds form</td><td>Yes</td></tr>
+<tr><td><code>unsupported</code></td><td>Yes — <code>_run_until_input</code></td><td>Yes — shows the refusal panel</td><td>Yes</td></tr>
+<tr><td><code>run_complete</code></td><td>Yes — <code>_resume</code></td><td>Yes — renders doc, shows download</td><td>Yes</td></tr>
+<tr><td><code>run_error</code></td><td>Yes — <code>_run_stages</code>, and for an unknown <code>run_id</code></td><td>Yes — <code>alert()</code> only</td><td>Yes</td></tr>
+<tr><td><code>stage_error</code></td><td><strong>Never</strong></td><td>Yes — <code>app.js:465</code></td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="note">
+<p><strong>Bug: the <code>stage_error</code> listener is dead.</strong>
+<code>webapp/static/app.js:465</code> registers a handler that marks the failing
+stage tile red and prints the error into it. No server code path ever emits that
+event name — <code>_run_stages</code> emits <code>run_error</code> with exactly the
+<code>{stage, error}</code> payload the dead handler expects. The consequence is
+visible: when a stage raises, the user gets a bare
+<code>alert("Run failed: …")</code> and the failing tile is left spinning in the
+<code>running</code> state forever. Fixing it is a one-line change — either emit
+<code>stage_error</code> before the terminal <code>run_error</code>, or move the
+tile-marking logic into the <code>run_error</code> handler, which already receives
+<code>data.stage</code>.</p>
+</div>
+<h2 id="downstream">3. Downstream mechanics</h2>
+
+<p class="lede">Everything from here on runs after the human has posted values
+back. Five stages, then two artefacts.</p>
+
+<h3 id="assumptions">3.1 Assumptions</h3>
+
+<p><code>AssumptionAgent</code> has the smallest prompt in the codebase: the model
+name and the words <em>"List assumptions."</em> It receives no pricing result, no
+inputs, no retrieved context — the assumptions it returns are generic properties of
+the named model, not of this trade. That is why <code>DocumentationAgent</code>'s
+prompt instructs the LLM to <em>present</em> the listed assumptions organised into
+categories and explicitly <em>not</em> to invent additional ones: the narrative
+section is a re-presentation of this list, not an independent analysis.</p>
+
+<h3 id="pricing">3.2 Pricing</h3>
+
+<p><code>PricingAgent</code> is fifteen lines of dispatch. It looks
+<code>context.model</code> up in <code>discover_engines()</code> and calls
+<code>engine.price_fn(**engine.kwargs_fn(context.input_values))</code>. The
+<code>kwargs_fn</code> indirection exists because <code>input_values</code> arrives
+untyped — JSON from a form, or raw strings from a terminal prompt — so
+<code>bs_kwargs</code> / <code>swap_kwargs</code> do the <code>float()</code> and
+<code>bool()</code> casting in one place.</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th></th><th>Black-Scholes</th><th>Vanilla Fixed-vs-SOFR IRS</th></tr></thead>
+<tbody>
+<tr><td>Engine name</td><td><code>"Black-Scholes"</code></td><td><code>"Vanilla Fixed-vs-SOFR Interest Rate Swap model"</code></td></tr>
+<tr><td>Module</td><td><code>pricing/blackscholes.py</code></td><td><code>pricing/irs.py</code></td></tr>
+<tr><td>Pricing function</td><td><code>price_european_option</code></td><td><code>price_irs</code></td></tr>
+<tr><td>QuantLib engine</td><td><code>AnalyticEuropeanEngine</code> over <code>BlackScholesMertonProcess</code></td><td><code>DiscountingSwapEngine</code> over <code>OvernightIndexedSwap</code></td></tr>
+<tr><td>Required inputs</td><td><code>option_type, S, K, r, q, sigma, T</code></td><td>12 fields incl. <code>curve_points</code>, dates, conventions</td></tr>
+<tr><td>Returns</td><td><code>price</code>, five <code>greeks</code>, dates, <code>inputs_used</code></td><td><code>npv</code>, <code>fair_rate</code>, per-leg NPVs, <code>fixed_leg_bps</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p><strong>"Closed-form vs QuantLib" means something specific here.</strong>
+Both engines <em>are</em> QuantLib. The distinction is that
+<code>pricing/closed_form.py</code> and <code>pricing/irs_closed_form.py</code> are
+pure-Python re-implementations of the same mathematics, written deliberately as
+<em>independent challengers</em>. They exist to be disagreed with. They also expose
+intermediates QuantLib hides — <code>d1</code>, <code>d2</code>,
+<code>N(d1)</code>, and for the swap the running discount-factor sum at each
+bootstrap step — which is what the documentation's step-by-step walkthrough
+prints.</p>
+
+<p>Neither challenger exports an <code>ENGINE</code>, so
+<code>discover_engines()</code> skips them automatically. That is also true of
+<code>pricing/curves.py</code>. No exclusion list is needed: opting in is the
+positive act.</p>
+
+<p>How the IRS branch is detected is worth knowing because it is used in six
+places: <code>is_vanilla_irs(model_name)</code> does a substring test against
+<code>"interest rate swap"</code>, <code>"irs"</code>, <code>"sofr swap"</code>,
+<code>"overnight indexed swap"</code>, <code>"ois swap"</code>. It matches on the
+<em>name string</em>, not on the engine object — so a future third engine whose
+name happens to contain "IRS" would be misrouted.</p>
+
+<h3 id="sensitivity">3.3 Sensitivity</h3>
+
+<p>Skips with an audit note if <code>pricing_supported</code> is false. Otherwise it
+branches on <code>is_vanilla_irs</code>:</p>
+
+<ul>
+<li><strong>Options</strong> — <code>compute_price_vs_spot_curve</code> reprices at
+21 evenly-spaced spots spanning ±30% of the base spot, and
+<code>compute_greeks_table</code> reprices at volatility bumps of
+<code>-0.05, 0.0, +0.05</code>. Both call the full
+<code>price_european_option</code> each time; there is no analytic shortcut.</li>
+<li><strong>Swaps</strong> — <code>compute_dv01</code> adds 1bp
+(<code>bump=0.0001</code>) to <em>every</em> quoted curve point, re-bootstraps, and
+reprices. Parallel shift only; key-rate durations are explicitly out of scope.</li>
+</ul>
+
+<h3 id="validation">3.4 Validation, and why it must run after sensitivity</h3>
+
+<p>This is the ordering constraint the pipeline comments call out twice, and it is a
+genuine functional dependency rather than a preference. Two of the sixteen
+Black-Scholes checks — <code>bump_vs_analytic_delta</code> and
+<code>bump_vs_analytic_vega</code> — compare QuantLib's analytic Greeks against
+finite differences taken <em>from the sensitivity data itself</em>: delta from the
+central difference across the middle three points of
+<code>sensitivity["spot_curve"]</code>, vega from the outer two rows of
+<code>sensitivity["greeks_table"]["vol_scenarios"]</code>. Run validation first and
+those two checks do not fail — they return <code>status="error"</code> with
+<em>"No sensitivity data available to cross-check Greeks against"</em>. You would
+lose two real checks silently.</p>
+
+<p>The reuse runs the other way too. <code>DocumentationAgent</code> renders four
+separate tables from <code>context.validation_results</code> rather than
+recomputing challenger models itself, so the numbers in the document and the numbers
+in the scorecard are guaranteed to be the same numbers.</p>
+
+<p><code>ValidationAgent</code> wraps <code>run_validation</code> in a blanket
+<code>except Exception</code>. Validation is diagnostic, not a gate: a bug in the
+validation layer must never destroy a run that already priced successfully. The
+cost is that an unexpected failure collapses into a single
+<code>validation_internal_error</code> check.</p>
+
+<h4>Black-Scholes — 16 checks</h4>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Check(s)</th><th>Category</th><th>Compares</th><th>Tolerance</th></tr></thead>
+<tbody>
+<tr><td><code>put_call_parity</code></td><td>invariant</td><td>C − P against S·e<sup>−qT</sup> − K·e<sup>−rT</sup>, at QuantLib's day-rounded T</td><td><code>1e-6</code> absolute</td></tr>
+<tr><td>4 × <code>limiting_case_*</code></td><td>limiting_case</td><td>Deep ITM/OTM and near-zero-vol against discounted intrinsic, on fixed synthetic inputs</td><td><code>1e-6</code> absolute</td></tr>
+<tr><td><code>cross_engine_FdBlackScholesVanillaEngine</code>, <code>…BinomialCRRVanillaEngine</code></td><td>cross_engine</td><td>Analytic price against an FD grid (100×100) and a 200-step CRR tree</td><td><code>0.25</code>%</td></tr>
+<tr><td><code>cross_engine_MCEuropeanEngine</code></td><td>cross_engine</td><td>Analytic price against a 3-seed Monte Carlo aggregate (seeds 42/43/44, 32767 samples each)</td><td><code>3.0</code> combined standard errors</td></tr>
+<tr><td><code>bump_vs_analytic_delta</code>, <code>…_vega</code></td><td>cross_engine</td><td>Analytic Greeks against finite differences from <code>context.sensitivity</code></td><td><code>0.5</code>%</td></tr>
+<tr><td>6 × <code>benchmark_bs_*</code></td><td>independent_benchmark</td><td>QuantLib price + five Greeks against <code>pricing/closed_form.py</code></td><td>Self-calibrated — see below</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The benchmark tolerance is the cleverest piece. Rather than a fixed magic
+percentage, <code>_independent_benchmark_checks</code> evaluates the pure-Python
+challenger twice — once at the raw <code>T</code> and once at QuantLib's
+<em>realised</em> T (<code>round(T * 365) / 365</code>, because QuantLib works in
+whole calendar days). The difference between those two isolates the exact size of
+the date-rounding effect for this particular run, with no engine involved. The
+tolerance is five times that, floored per-metric by
+<code>_BENCHMARK_ABS_FLOOR</code>. A short-dated trade automatically gets a wider
+band; a one-year trade gets a tight one.</p>
+
+<h4>IRS — 9 checks</h4>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Check</th><th>Category</th><th>What it establishes</th><th>Tolerance</th></tr></thead>
+<tbody>
+<tr><td><code>irs_par_rate_npv_invariant</code></td><td>invariant</td><td>Repricing at the engine's own <code>fair_rate</code> gives ≈ zero NPV. Carries the primary NPV-correctness claim.</td><td><code>0.01</code> bps of notional</td></tr>
+<tr><td><code>curve_reprices_input_instruments</code></td><td>invariant</td><td>Each <code>OISRateHelper.impliedQuote()</code> recovers its own input quote. Uncorrelated with the swap layer.</td><td><code>1e-8</code> rate units</td></tr>
+<tr><td><code>irs_benchmark_sign_agreement</code></td><td>invariant</td><td>Production and challenger NPV share a sign. Tolerance-free by construction; downgrades to <code>info</code> within 0.5 bps of par.</td><td>None — sign only</td></tr>
+<tr><td><code>irs_direction_of_risk</code></td><td>invariant</td><td>A payer's NPV must fall under a +10bp fixed-rate bump. Pure economics, no challenger.</td><td>Floor of 1.0 NPV unit to be measurable</td></tr>
+<tr><td>3 × <code>benchmark_irs_*</code></td><td>independent_benchmark</td><td>NPV, fair rate and fixed-leg PV against <code>irs_closed_form.py</code></td><td><strong>None — always <code>info</code></strong></td></tr>
+<tr><td>2 × <code>convention_sensitivity_fixed_day_count_*</code></td><td>convention_sensitivity</td><td>What the NPV and fair rate would be under each other day count</td><td><strong>None — always <code>info</code></strong></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The IRS benchmark comparisons are deliberately not gates. The pure-Python
+challenger simplifies to whole-year annual-pay periods with a single-curve OIS
+telescoping identity, while <code>price_irs</code> uses a real schedule, day counts
+and business-day conventions. The residual is structural, so a fixed magnitude
+threshold would be either vacuous or would trip every run. What is gated instead is
+the <em>sign</em>. The convention-sensitivity checks then measure a comparably sized
+effect from the day-count convention alone, which is the evidence that the residual
+is what it is claimed to be.</p>
+
+<p><code>ValidationAgent</code> excludes <code>info</code> checks from its pass/fail
+tally — an informational check was never claiming to pass. The gating tally counts
+only <code>pass</code>, <code>fail</code> and <code>error</code>.</p>
+
+<div class="note">
+<p><strong>Extension hazard, flagged in the source itself.</strong>
+<code>run_validation</code> dispatches on <code>is_vanilla_irs</code> and falls
+through to the Black-Scholes checks for <em>everything else</em>. A third engine
+would get option checks run against swap-shaped inputs; they would not crash the run
+(the agent's blanket handler catches it) but would silently collapse into one
+<code>validation_internal_error</code>. Add a branch when you add an engine.</p>
+</div>
+
+<h3 id="documentation">3.5 Documentation generation</h3>
+
+<p>The output is assembled from three parts, in this order, joined by
+<code>---</code> horizontal rules:</p>
+
+<pre><code>front_matter          # deterministic, computed from real numbers
+---
+llm_response          # one LLM call — the contextual narrative
+---
+appendix              # deterministic, computed from validation_results</code></pre>
+
+<p>The split is the design. Anything a reviewer might rely on for a governance
+claim is code-generated so it is identical every run; only the prose is authored by
+the model.</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Part</th><th>Sections</th><th>Built by</th></tr></thead>
+<tbody>
+<tr><td rowspan="6">Front matter</td><td>Model Governance &amp; Validation Status</td><td><code>_governance_block</code></td></tr>
+<tr><td>Governance &amp; Sign-off</td><td><code>_sign_off_table</code></td></tr>
+<tr><td>Model Risk Scorecard</td><td><code>_risk_scorecard</code></td></tr>
+<tr><td>Notation</td><td><code>_notation_table</code></td></tr>
+<tr><td>Parameter Calibration Methodology</td><td><code>_calibration_methodology_block</code></td></tr>
+<tr><td>Input Data Review</td><td><code>_input_review_table</code></td></tr>
+<tr><td>LLM narrative</td><td>Product Overview; Model Selection Rationale; Required Inputs; Assumptions; Expected Outputs; Limitations; References</td><td>The prompt at <code>documentation_agent.py:80-145</code></td></tr>
+<tr><td rowspan="5">Appendix</td><td>Model Invariants, Limiting-Case &amp; Cross-Engine Checks</td><td><code>_validation_checks_table</code></td></tr>
+<tr><td>Convention Sensitivity</td><td><code>_convention_sensitivity_table</code></td></tr>
+<tr><td>Independent Benchmark</td><td><code>_independent_benchmark_table</code></td></tr>
+<tr><td>Detailed Calculation Walkthrough</td><td><code>_calculation_walkthrough</code> → <code>_irs_calculation_walkthrough</code></td></tr>
+<tr><td>Findings</td><td><code>_findings_table</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The LLM is handed the pricing and sensitivity results already formatted as text
+(<code>format_pricing</code>, <code>format_sensitivity</code>) and told, in the
+prompt, <em>"Do not recompute or alter these numbers."</em> It is also instructed to
+write formulas as LaTeX using <code>\( \)</code> and <code>\[ \]</code> so MathJax
+can typeset them in the browser.</p>
+
+<p><code>_findings_table</code> is the honesty mechanism: it sweeps
+<code>context.audit_trail</code> for any entry carrying a <code>warning</code> key
+or a <code>status</code> of <code>error</code>/<code>skipped</code>, plus everything
+in <code>context.errors</code>, and tabulates them. Every soft failure elsewhere in
+the pipeline — a missing Consensus key, an unresolvable ticker, an LLM that omitted
+a required input — surfaces here rather than vanishing.</p>
+
+<h3 id="audit">3.6 Audit logging</h3>
+
+<p><code>build_audit_record(context)</code> flattens 20 context fields into a dict,
+converting <code>ValidationCheck</code> instances to plain dicts so
+<code>json.dumps</code> can handle them. <code>AuditAgent.log</code> stamps a
+<code>timestamp</code> and appends one JSON line to
+<code>audit_logs/audit_log.json</code>, guarded by a module-level
+<code>threading.Lock</code> because the web layer can run concurrent requests
+against the same append-mode file.</p>
+
+<p>The path is <strong>hard-coded and relative</strong>. Both entry points must be
+started from the repository root or the open will fail. The record includes the full
+retrieved context, sources, documentation, pricing and sensitivity — it is a
+complete replay of the run, and at 36 records the committed log is already ~1 MB.</p>
+
+<h3 id="excel">3.7 Excel export</h3>
+
+<p>Four sheets, built by <code>build_workbook</code> in the order below. The whole
+export raises <code>PricingNotAvailableError</code> up front if
+<code>pricing_supported</code> is false.</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Sheet</th><th>Content</th><th>Live formulas?</th></tr></thead>
+<tbody>
+<tr><td><code>"Pricing Model"</code> (options)</td><td>Inputs, intermediates, price and Greeks, QuantLib cross-check</td><td><strong>Yes — mostly</strong></td></tr>
+<tr><td><code>"Pricing Model"</code> (IRS)</td><td>Trade terms, curve points, engine results, closed-form benchmark</td><td><strong>No — all baked</strong></td></tr>
+<tr><td><code>"Sensitivity"</code> (options)</td><td>21 spot rows + a <code>LineChart</code></td><td><strong>Yes</strong> — prices are formulas</td></tr>
+<tr><td><code>"Sensitivity"</code> (IRS)</td><td>Base NPV, bumped NPV, DV01</td><td>No</td></tr>
+<tr><td><code>"Documentation"</code></td><td>The Markdown narrative, crudely parsed into styled rows</td><td>No</td></tr>
+<tr><td><code>"Audit Trail"</code></td><td>Run metadata, governance rows, inputs, assumptions, sources, full audit trail</td><td>No</td></tr>
+</tbody>
+</table>
+</div>
+
+<h4>Which option cells are actually live</h4>
+
+<p>Seven named cells drive everything else. <code>NAME_CELLS</code> maps them to
+workbook-level defined names — note <code>T</code> is deliberately called
+<code>Texp</code> because <code>T()</code> is a built-in Excel text function:</p>
+
+<pre><code>S → B4   K → B5   Texp → B6   Vol → B7
+Rate → B8   DivYield → B9   OptType → B10   (a Call/Put dropdown)</code></pre>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Cells</th><th>What they hold</th><th>Live?</th></tr></thead>
+<tbody>
+<tr><td><code>B4:B10</code></td><td>The seven inputs, as values</td><td>Editable inputs</td></tr>
+<tr><td><code>B13:B19</code></td><td>d1, d2, N(d1), N(d2), N(−d1), N(−d2), n(d1)</td><td><strong>Formula</strong></td></tr>
+<tr><td><code>B22:B27</code></td><td>Price, delta, gamma, vega, theta, rho</td><td><strong>Formula</strong> — full Black-Scholes, branching on <code>OptType</code></td></tr>
+<tr><td><code>B30:B35</code></td><td>QuantLib's price and Greeks from this run</td><td>Baked constants</td></tr>
+<tr><td><code>C30:C35</code></td><td>% difference between the live formula and QuantLib</td><td><strong>Formula</strong> — recomputes as you edit</td></tr>
+<tr><td>Sensitivity <code>B3:B23</code></td><td>Price at each spot in column A</td><td><strong>Formula</strong> — inlines the whole BSM expression per row</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>So editing <code>B4</code> reprices the option, all five Greeks, the entire
+21-point sensitivity curve and its chart, and updates the % agreement against the
+frozen QuantLib figures — which is exactly the review workflow the sheet is built
+for. The formulas use <code>_xlfn.NORM.S.DIST</code> and
+<code>_xlfn.NORM.DIST</code>, openpyxl's required spelling for modern Excel
+functions.</p>
+
+<p>The IRS sheet is entirely static, and says so in a note cell: replicating
+QuantLib's schedule generation and daily SOFR compounding in native Excel formulas
+was judged out of scope. Its reviewer cross-check is the
+<code>irs_closed_form.py</code> benchmark rows, computed once at export time.</p>
+<h2 id="reference">4. Technical reference and extension points</h2>
+
+<p class="lede">Where to reach into the code for the ten changes you are most
+likely to need. Each is written as the change, not as a description of the current
+behaviour.</p>
+
+<h3 id="ext-product">4.1 To support a new product type</h3>
+
+<p>There is no product registry. A "product" is whatever
+<code>ProductAgent</code> puts in <code>context.product</code>, and support for it
+follows entirely from whether an engine claims it. So:</p>
+
+<ol>
+<li><strong>To make the product priceable</strong>, add an engine —
+<a href="#ext-engine">§4.2</a>. That is the whole of it for the pipeline.</li>
+<li><strong>To teach the selection agents about it without writing an engine</strong>,
+add a <code>ProductCharacteristic</code> to <code>ontology/vocab.ttl</code>. Give it
+<code>mdx:equivalentTo</code> plus <code>mdx:inputMapping</code> if a wired engine
+covers it exactly, or <code>mdx:requiresEngine</code> naming the real QuantLib class
+if it does not. The two are declared disjoint and functional, so a reasoner rejects
+authoring both. <code>ontology/build_graph.py</code> caches the graph in a module
+global <code>_graph</code> — restart the process after editing the TTL.</li>
+<li><strong>To add validation for it</strong>, extend the dispatcher in
+<code>run_validation</code> (<code>pricing/validation.py:58</code>). Without a
+branch it silently receives the Black-Scholes checks.</li>
+<li><strong>To give it a workbook</strong>, add a branch in
+<code>build_workbook</code> (<code>excel_export.py:60</code>).</li>
+</ol>
+
+<p>Beware that the branching everywhere downstream keys off
+<code>is_vanilla_irs(model_name)</code> — a <em>substring test on the engine's
+name</em>. A third engine falls into the Black-Scholes branch by default in
+<code>run_validation</code>, <code>SensitivityAgent</code>,
+<code>build_workbook</code>, <code>format_pricing</code>,
+<code>format_sensitivity</code> and <code>_max_benchmark_pct_diff</code>. Replacing
+that helper with a capability flag on <code>PricingEngine</code> would be the
+cleaner fix.</p>
+
+<h3 id="ext-engine">4.2 To wire in a new pricing engine</h3>
+
+<p>Create <code>pricing/&lt;name&gt;.py</code> and export a module-level constant
+named <code>ENGINE</code>:</p>
+
+<pre><code>from pricing.engine import PricingEngine
+
+def price_my_product(option_type: Literal["call", "put"], S: float, ...):
+    ...
+    return {"price": ..., "greeks": {...}, "engine": "..."}
+
+def my_kwargs(values: dict) -> dict:
+    return {"S": float(values["S"]), ...}
+
+ENGINE = PricingEngine(
+    name="My Engine",
+    description="Shown verbatim to the LLM as the tool description.",
+    price_fn=price_my_product,
+    kwargs_fn=my_kwargs,
+)</code></pre>
+
+<p><code>discover_engines()</code> (<code>pricing/engine.py:46</code>) walks the
+package with <code>pkgutil.iter_modules</code> and picks up anything whose
+<code>ENGINE</code> is a <code>PricingEngine</code> instance. <strong>Nothing else
+needs to change</strong> for selection, input collection or pricing:
+<code>ModelAgent</code> generates a <code>select_&lt;slug&gt;</code> tool from it,
+<code>PlannerAgent</code> an <code>adapt_&lt;slug&gt;</code> tool,
+<code>InputAgent</code> reads <code>price_fn</code>'s signature for the form, and
+<code>PricingAgent</code> dispatches on the name.</p>
+
+<p>Two things to get right. First, <code>description</code> is the only thing the
+model sees when deciding — write it as selection criteria, not as marketing.
+Second, every parameter without a default becomes a required form field, so give
+optional parameters real defaults. Annotate with <code>Literal[...]</code> for
+dropdowns, <code>bool</code> for true/false, and
+<code>pricing.engine.CurvePoints</code> for a tenor/rate grid.</p>
+
+<p>Then add branches in <code>run_validation</code> and
+<code>build_workbook</code> as noted above, or the run will produce misleading
+validation output.</p>
+
+<h3 id="ext-llm">4.3 To change the LLM model or provider</h3>
+
+<p><strong>For one agent</strong>, change the <code>super().__init__</code> call in
+that agent's constructor — e.g.
+<code>super().__init__("Product Agent", model="claude-haiku-4-5", effort="low",
+max_budget_usd=0.05)</code> in <code>agents/product_agent.py:12</code>. The same
+constructor takes <code>effort</code> and <code>max_budget_usd</code>.</p>
+
+<p><strong>For every agent at once</strong>, change the default in
+<code>BaseAgent.__init__</code> (<code>agents/base_agent.py:10</code>) <em>and</em>
+the two defaults in <code>llm.py</code> — <code>ask_claude</code>
+(<code>llm.py:41</code>) and <code>ask_claude_with_tools</code>
+(<code>llm.py:82</code>). All three currently read
+<code>model="claude-sonnet-5"</code>.</p>
+
+<div class="note">
+<p><strong>Both defaults are load-bearing, because two agents drop their own
+model.</strong> <code>ModelAgent._run_via_tools</code>
+(<code>model_agent.py:125</code>) and <code>PlannerAgent._run_via_tools</code>
+(<code>planner_agent.py:110</code>) call <code>ask_claude_with_tools</code>
+<em>without</em> passing <code>model=self.model</code> —
+<code>RetrievalAgent</code> (<code>retrieval_agent.py:83</code>) does pass it.
+Setting <code>self.model</code> on either of those two agents therefore has no
+effect on the tool-calling path, only on the fallback path that routes through
+<code>BaseAgent.invoke</code>. Pass <code>model=self.model</code> at both call
+sites to make them behave like the others.</p>
+</div>
+
+<p><strong>To change provider entirely</strong>, replace the bodies of
+<code>ask_claude</code> and <code>ask_claude_with_tools</code>. They are the only
+outbound LLM calls in the codebase; every agent reaches them through
+<code>BaseAgent.invoke</code>. Preserve the return shapes —
+<code>(text, usage)</code> and <code>(tool_calls, text, usage)</code>, where
+<code>tool_calls</code> is an ordered list of <code>(name, input)</code> pairs —
+because <code>ModelAgent</code> and <code>PlannerAgent</code> scan that list in
+reverse to find the selected engine. Note that a provider without tool-calling
+would break the "choosing is calling a tool" guarantee; you would be relying on
+each agent's JSON fallback path instead.</p>
+
+<p>There is a second, unused helper: <code>ask_llm</code>
+(<code>llm.py:19</code>) posts to a local Ollama at
+<code>http://localhost:11434</code> with <code>model: "gemma4"</code>. It is called
+from nowhere — see <a href="#gaps">§7</a>.</p>
+
+<h3 id="ext-prompts">4.4 To edit what an agent asks the model</h3>
+
+<p>Every prompt is an inline f-string in the agent that uses it. There is no
+template directory and no prompt registry.</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Prompt</th><th>Location</th></tr></thead>
+<tbody>
+<tr><td>Product classification</td><td><code>agents/product_agent.py:17-30</code></td></tr>
+<tr><td>ORE retrieval brief</td><td><code>agents/retrieval_agent.py:60-80</code></td></tr>
+<tr><td>Engine selection (tool path)</td><td><code>agents/model_agent.py:110-123</code></td></tr>
+<tr><td>Engine selection (JSON fallback)</td><td><code>agents/model_agent.py:168-195</code></td></tr>
+<tr><td><code>search_quantlib_api</code> / <code>search_engine_ontology</code> tool descriptions</td><td><code>agents/model_agent.py:18-45</code></td></tr>
+<tr><td><code>select_&lt;engine&gt;</code> tool description</td><td><code>agents/model_agent.py:101-105</code> (interpolates <code>engine.description</code>)</td></tr>
+<tr><td>Adaptation check</td><td><code>agents/planner_agent.py:84-108</code></td></tr>
+<tr><td><code>no_valid_adaptation</code> / <code>adapt_&lt;engine&gt;</code> descriptions</td><td><code>agents/planner_agent.py:12-19</code>, <code>73-79</code></td></tr>
+<tr><td>Required-inputs identification</td><td><code>agents/input_agent.py:123-148</code></td></tr>
+<tr><td>… plus the two conditional hint blocks</td><td><code>agents/input_agent.py:99-103</code> (required symbols), <code>112-118</code> (adaptation labelling)</td></tr>
+<tr><td>Assumptions</td><td><code>agents/assumptions_agent.py:17-29</code></td></tr>
+<tr><td>Documentation narrative</td><td><code>agents/documentation_agent.py:80-145</code></td></tr>
+<tr><td>… plus the two swappable instruction strings</td><td><code>agents/documentation_agent.py:54-63</code>, and the adaptation variant at <code>73-78</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Changing the <em>shape</em> of a JSON response means changing the parse too:
+<code>extract_json</code> (<code>utils/json_parser.py:7</code>) strips Markdown
+fences and falls back to <code>raw_decode</code> from the first <code>{</code>, and
+accepts a <code>required_keys</code> list — currently no caller passes one.</p>
+
+<h3 id="ext-inputs">4.5 To add or change a required input</h3>
+
+<p><strong>Do not edit a list of inputs — there isn't one.</strong> Add a parameter
+without a default to the engine's <code>price_fn</code>, and add the matching key to
+its <code>kwargs_fn</code>. <code>_required_symbols</code>
+(<code>agents/input_agent.py:32</code>) derives the required set from the signature
+at runtime; <code>normalize_inputs</code> synthesises a field for it if the LLM
+omits it, and the prompt is given the exact parameter names verbatim so it does not
+invent notation.</p>
+
+<p><strong>To make an input optional</strong>, give the parameter a default. It then
+drops out of <code>_required_symbols</code> and the CLI will let the user press
+Enter past it.</p>
+
+<p><strong>For non-scalar and constrained types</strong>, the annotation is the
+control:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Annotation</th><th>Field <code>type</code></th><th>Rendered as</th></tr></thead>
+<tbody>
+<tr><td><code>Literal["a", "b"]</code></td><td><code>"select"</code></td><td><code>&lt;select&gt;</code> with exactly those options</td></tr>
+<tr><td><code>bool</code></td><td><code>"boolean"</code></td><td>true/false select; CLI accepts <code>true/t/yes/y/1</code></td></tr>
+<tr><td><code>CurvePoints</code></td><td><code>"curve"</code></td><td>Repeatable tenor/rate rows, 3 blank by default, "+ Add curve point"</td></tr>
+<tr><td><code>str</code></td><td><code>"text"</code></td><td>Text input — but only when synthesised; see below</td></tr>
+<tr><td>anything else / none</td><td><code>"number"</code></td><td>Numeric input, <code>step="any"</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Only the first three <em>override</em> a type the LLM already proposed
+(<code>agents/input_agent.py:243-250</code>). <code>str</code> and <code>float</code>
+are deliberately left alone so that an LLM-proposed <code>"date"</code> — which the
+frontend renders as a native date picker (<code>app.js</code>) and the CLI treats as
+free text — is not downgraded to a generic box. That means <strong>the
+<code>"date"</code> type can only ever originate from the LLM</strong>; no
+annotation produces it. If you need a guaranteed date control, add a marker class
+next to <code>CurvePoints</code> in <code>pricing/engine.py:32</code> and a branch
+in <code>_field_type_and_options</code>.</p>
+
+<p>To add a new control type end to end you must touch four places:
+<code>_field_type_and_options</code>, the override list in
+<code>normalize_inputs</code>, <code>buildInputForm</code> in
+<code>webapp/static/app.js:344</code>, and the CLI's collection loop in
+<code>app.py:59-94</code>. The web submit handler also needs a coercion rule in
+<code>app.js:540-546</code>.</p>
+
+<h3 id="ext-marketdata">4.6 To change which market data is auto-fetched</h3>
+
+<p>Add an entry to <code>FETCHERS</code>
+(<code>agents/market_data_agent.py:19-24</code>), keyed by the pricing function's
+parameter name, valued as <code>(description, lambda ticker: ...)</code>. The
+description string is shown to the user as the provenance label and lands in the
+documentation's calibration section verbatim, so make it precise — the existing
+ones read like <code>"fetch_historical_volatility(ticker, 90d)"</code>. A symbol is
+only attempted if it appears in <code>context.inputs</code>.</p>
+
+<p>The fetchers themselves live in <code>market_data/fetch.py</code>, all backed by
+<strong>yfinance</strong>:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Symbol</th><th>Function</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td><code>S</code></td><td><code>fetch_spot_price</code></td><td><code>yf.Ticker(t).fast_info["last_price"]</code></td></tr>
+<tr><td><code>q</code></td><td><code>fetch_dividend_yield</code></td><td>Sum of actual dividends in the trailing 365 days ÷ spot; <code>0.0</code> if none</td></tr>
+<tr><td><code>sigma</code></td><td><code>fetch_historical_volatility</code></td><td>Std-dev of daily log returns over 90 days × √252</td></tr>
+<tr><td><code>r</code></td><td><code>fetch_risk_free_rate</code></td><td><code>^IRX</code> 13-week T-bill, last close ÷ 100</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>To change the volatility window, pass <code>lookback_days</code> in the lambda —
+the default <code>90</code> is a keyword argument. To change the risk-free proxy,
+edit <code>RISK_FREE_RATE_TICKER</code> (<code>market_data/fetch.py:27</code>);
+mind that the ÷100 assumes a percentage-point quote. To change annualisation, edit
+<code>TRADING_DAYS_PER_YEAR</code>.</p>
+
+<p>New fetchers should wear the <code>@_resilient()</code> decorator, which adds a
+60-second TTL cache, a 1.5-second minimum spacing between outbound calls, and three
+attempts with exponential backoff — but <em>only</em> retrying
+<code>YFRateLimitError</code>. Every fetcher must raise rather than return a
+placeholder; the agent converts the exception into an audit warning and leaves the
+field for the human.</p>
+
+<p>To source curve data (the current gap for swaps), remove the early return at
+<code>agents/market_data_agent.py:42-57</code> and supply
+<code>curve_points</code> as a list of <code>{"tenor", "rate"}</code> dicts.</p>
+
+<h3 id="ext-validation">4.7 To adjust validation checks and tolerances</h3>
+
+<p>Every tolerance is a module-level constant in <code>pricing/validation.py</code>,
+directly above the function that uses it:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Constant</th><th>Line</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td><code>_PUT_CALL_PARITY_TOLERANCE</code></td><td>79</td><td><code>1e-6</code></td></tr>
+<tr><td><code>_LIMITING_CASE_TOLERANCE</code> / <code>_LIMITING_CASE_BASE</code></td><td>123-124</td><td><code>1e-6</code> / the synthetic scenario inputs</td></tr>
+<tr><td><code>_CROSS_ENGINE_BUILDERS</code></td><td>171-174</td><td>FD grid 100×100, CRR 200 steps</td></tr>
+<tr><td><code>_CROSS_ENGINE_PRICE_TOLERANCE_PCT</code></td><td>175</td><td><code>0.25</code></td></tr>
+<tr><td><code>_MC_SEEDS</code> / <code>_MC_SAMPLES</code> / <code>_MC_SIGMA_TOLERANCE</code></td><td>176-178</td><td><code>(42,43,44)</code> / <code>32767</code> / <code>3.0</code></td></tr>
+<tr><td><code>_BUMP_TOLERANCE_PCT</code></td><td>271</td><td><code>0.5</code></td></tr>
+<tr><td><code>_BENCHMARK_ABS_FLOOR</code> / <code>_BENCHMARK_TOLERANCE_MULTIPLIER</code></td><td>319-320</td><td>per-metric floors / <code>5.0</code></td></tr>
+<tr><td><code>_PAR_RATE_INVARIANT_TOLERANCE_BPS</code></td><td>398</td><td><code>0.01</code></td></tr>
+<tr><td><code>_CURVE_CONSISTENCY_TOLERANCE</code></td><td>429</td><td><code>1e-8</code></td></tr>
+<tr><td><code>_SIGN_AGREEMENT_NEAR_PAR_FLOOR_BPS</code></td><td>471</td><td><code>0.5</code></td></tr>
+<tr><td><code>_DIRECTION_OF_RISK_BUMP</code> / <code>_DIRECTION_OF_RISK_FLOOR</code></td><td>516-517</td><td><code>0.001</code> / <code>1.0</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<p><strong>To add a check</strong>, write a function returning a
+<code>ValidationCheck</code> and append it to <code>_black_scholes_checks</code>
+(<code>:384</code>) or <code>_irs_checks</code> (<code>:681</code>). Set
+<code>category</code> to one of <code>invariant</code>,
+<code>limiting_case</code>, <code>cross_engine</code>,
+<code>independent_benchmark</code>, <code>convention_sensitivity</code> — the
+category determines which documentation table it appears in and whether the risk
+scorecard counts it under invariants or benchmarking. Set <code>status</code> to
+<code>"info"</code> to report a materiality figure that is explicitly not a
+pass/fail claim; <code>info</code> checks are excluded from every gating tally.
+Catch your own exceptions and return a check with
+<code>status="error"</code> rather than raising, so one broken check does not
+collapse the whole suite into the agent's single fallback check.</p>
+
+<p><strong>To add a cross-engine comparison</strong> for options, add an entry to
+<code>_CROSS_ENGINE_BUILDERS</code> — a name mapped to a lambda taking the process
+and returning a QuantLib engine. It is picked up automatically, including in the
+error path's placeholder list.</p>
+
+<h3 id="ext-excel">4.8 To change the workbook's layout or formulas</h3>
+
+<p>All in <code>excel_export.py</code>. The option sheet is
+<strong>hard-coded by row number</strong>, so inserting a row means renumbering
+everything below it:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>To change…</th><th>Edit</th></tr></thead>
+<tbody>
+<tr><td>Which inputs appear, and their order</td><td><code>inputs_rows</code>, <code>excel_export.py:104-112</code> — and <code>NAME_CELLS</code> at <code>:39-47</code>, which must agree</td></tr>
+<tr><td>The intermediate calculations</td><td><code>ws["B13"]</code>–<code>ws["B19"]</code>, <code>:128-141</code></td></tr>
+<tr><td>The price and Greek formulas</td><td><code>ws["B22"]</code>–<code>ws["B27"]</code>, <code>:147-168</code></td></tr>
+<tr><td>The QuantLib cross-check rows</td><td><code>crosscheck_rows</code>, <code>:181-188</code>; the % diff formula at <code>:197</code></td></tr>
+<tr><td>The sensitivity formula or its chart</td><td><code>price_formula</code>, <code>:233-239</code>; chart at <code>:242-258</code></td></tr>
+<tr><td>The IRS sheet</td><td><code>term_rows</code> <code>:285-299</code>, <code>result_rows</code> <code>:326-332</code> — these use a running <code>row</code> counter, so insertion is safe</td></tr>
+<tr><td>The governance rows</td><td><code>governance_rows</code>, <code>:501-517</code></td></tr>
+<tr><td>The benchmark-agreement summary</td><td><code>_max_benchmark_pct_diff</code>, <code>:578</code></td></tr>
+<tr><td>Markdown → cell rendering</td><td><code>_build_documentation_sheet</code>, <code>:413</code> — handles <code>#</code>/<code>##</code>/<code>###</code>, pipe tables (first 5 columns), and rules</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Use <code>_xlfn.</code>-prefixed names for modern Excel functions, and remember
+that a value written into a defined-name cell must stay a value — writing a formula
+into <code>B4</code> would break every downstream reference.</p>
+
+<h3 id="ext-api">4.9 To add an API endpoint and surface it in the frontend</h3>
+
+<p>Add the route to <code>webapp/main.py</code>. <strong>It must be declared above
+line 102</strong>, where <code>app.mount("/", StaticFiles(...))</code> catches
+everything else — a route added after that line is shadowed. Keep the
+<code>/api/</code> prefix.</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Method &amp; path</th><th>Body / returns</th><th>Errors</th></tr></thead>
+<tbody>
+<tr><td><code>POST /api/runs</code></td><td><code>StartRunRequest{query}</code> → <code>{run_id}</code></td><td>—</td></tr>
+<tr><td><code>GET /api/runs/{id}/stream</code></td><td>SSE, one phase per connection</td><td>Emits <code>run_error</code> for an unknown id</td></tr>
+<tr><td><code>POST /api/runs/{id}/inputs</code></td><td><code>SubmitInputsRequest{input_values}</code> → 202</td><td>404 unknown id</td></tr>
+<tr><td><code>GET /api/runs/{id}</code></td><td>Full context dict</td><td>404 unknown id</td></tr>
+<tr><td><code>GET /api/runs/{id}/export.xlsx</code></td><td>Workbook bytes</td><td>404 unknown; 409 not completed; 422 unpriceable</td></tr>
+<tr><td><code>GET /api/health</code></td><td><code>{"status": "ok"}</code></td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>Request bodies are Pydantic models in <code>webapp/schemas.py</code> — add yours
+there. On the frontend, <code>app.js</code> uses bare <code>fetch</code> with no
+wrapper: follow the pattern at <code>app.js:519</code> (start) or
+<code>app.js:561</code> (submit). For a new <em>SSE</em> event, register a listener
+inside <code>openStream</code> (<code>app.js:451</code>) and — if it should end the
+phase — add its name to the terminal-event tuple in
+<code>RunManager.events</code> (<code>run_manager.py:89</code>), or the generator
+will block forever.</p>
+
+<p>Note that <code>submit_inputs</code> checks only that the run exists, not that
+its status is <code>awaiting_input</code>. Posting inputs twice starts two
+<code>_resume</code> threads over one shared context. Add a status guard in
+<code>webapp/main.py:53-62</code> if that matters to you.</p>
+
+<h3 id="ext-stages">4.10 To reorder or insert a pipeline stage</h3>
+
+<p>Four edits, and missing any one of them produces a partly-working pipeline:</p>
+
+<ol>
+<li><strong>Instantiate</strong> the agent in
+<code>ModDocFramework.__init__</code> (<code>framework.py:37-51</code>).</li>
+<li><strong>Sequence it for the CLI</strong> in <code>run_until_inputs</code> or
+<code>resume_after_inputs</code> (<code>framework.py:53-122</code>).</li>
+<li><strong>Sequence it for the web</strong> in the stage list inside
+<code>RunManager._run_until_input</code> (<code>run_manager.py:120-159</code>) or
+<code>_resume</code> (<code>run_manager.py:183-189</code>). This is a separate
+list; the framework methods are not called here.</li>
+<li><strong>Declare its event payload</strong> in <code>STAGE_FIELDS</code>
+(<code>run_manager.py:16-28</code>). Omitting the key raises a
+<code>KeyError</code> inside <code>_run_stages</code> the moment the stage
+completes, which surfaces as a <code>run_error</code>.</li>
+</ol>
+
+<p>Then, for the UI: add a label to <code>STAGE_LABELS</code>
+(<code>app.js:1-13</code>), add the key to <code>STAGE_ORDER</code>
+(<code>app.js:15</code>) so a tile is pre-built, and add a
+<code>case</code> to <code>renderStageData</code> (<code>app.js:73</code>) if it
+should display anything. A stage that runs conditionally should be left out of
+<code>STAGE_ORDER</code> and given an on-demand builder like
+<code>ensurePlannerTile</code> (<code>app.js:52</code>), so a normal run does not
+show a tile that never completes.</p>
+
+<p>Ordering constraints that are real, not stylistic:
+<code>RetrievalAgent</code> must precede <code>ModelAgent</code> (the prompt embeds
+<code>retrieved_context</code>); <code>InputAgent</code> must precede
+<code>MarketDataAgent</code> (which filters on <code>context.inputs</code>);
+<code>PricingAgent</code> must precede <code>SensitivityAgent</code> and
+<code>ValidationAgent</code> (both check <code>pricing_supported</code>); and
+<code>SensitivityAgent</code> must precede <code>ValidationAgent</code> — see
+<a href="#validation">§3.4</a>.</p>
+<h2 id="directory">5. Directory tour</h2>
+
+<p><code>.git/</code>, <code>.venv/</code> and <code>__pycache__/</code> are the
+usual things and are not discussed further. Everything else follows.</p>
+
+<h3 id="dir-root">5.1 Root-level files</h3>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Path</th><th>What it is</th><th>Depended on by</th><th>Kind</th></tr></thead>
+<tbody>
+<tr><td><code>app.py</code></td><td>CLI entry point. Prompts, collects inputs by type, prints results, writes a workbook to <code>output/</code>.</td><td>Nothing — it is a leaf</td><td>Source</td></tr>
+<tr><td><code>framework.py</code></td><td><code>ModDocFramework</code>: owns the agent instances and the CLI's stage order.</td><td><code>app.py</code>, <code>webapp/run_manager.py</code></td><td>Source</td></tr>
+<tr><td><code>context.py</code></td><td><code>WorkflowContext</code> dataclass — the only inter-stage channel.</td><td>Every agent, both drivers</td><td>Source</td></tr>
+<tr><td><code>llm.py</code></td><td><code>ask_claude</code>, <code>ask_claude_with_tools</code> (Claude Agent SDK), and the unused <code>ask_llm</code>.</td><td><code>base_agent</code>, <code>model_agent</code>, <code>planner_agent</code>, <code>retrieval_agent</code></td><td>Source</td></tr>
+<tr><td><code>excel_export.py</code></td><td>Builds the four-sheet workbook. No LLM, no QuantLib.</td><td><code>app.py</code>, <code>webapp/main.py</code></td><td>Source</td></tr>
+<tr><td><code>ssl_bootstrap.py</code></td><td>Exports Windows root/CA stores to a temp PEM and points <code>curl_cffi</code> at it via <code>SSL_CERT_FILE</code>/<code>CURL_CA_BUNDLE</code>. No-op off Windows.</td><td>Both entry points, before any other import</td><td>Source</td></tr>
+<tr><td><code>requirements.txt</code></td><td>Pinned lower bounds for 15 direct dependencies.</td><td><code>pip install -r</code></td><td>Config</td></tr>
+<tr><td><code>README.md</code></td><td>Project readme. <strong>UTF-16 encoded and substantially out of date</strong> — see <a href="#gaps">§7</a>.</td><td>Humans only</td><td>Source (stale)</td></tr>
+<tr><td><code>.env</code></td><td>Holds <code>CONSENSUS_API_KEY</code>. Git-ignored.</td><td><code>load_dotenv()</code> in both entry points</td><td>Config (secret)</td></tr>
+<tr><td><code>.gitignore</code></td><td>Ignores <code>.env</code>, <code>__pycache__/</code>, <code>*.pyc</code>, <code>.venv/</code>. Nothing else.</td><td>git</td><td>Config</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="dir-packages">5.2 Packages</h3>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Path</th><th>What it is</th><th>Depended on by</th><th>Kind</th></tr></thead>
+<tbody>
+<tr><td><code>agents/</code></td><td>Twelve pipeline stages plus <code>base_agent.py</code>. Seven call an LLM; five are plain classes.</td><td><code>framework.py</code></td><td>Source</td></tr>
+<tr><td><code>pricing/</code></td><td>Engine catalog (<code>engine.py</code>), two live engines, two pure-Python challengers, curve bootstrapping, and the 689-line validation suite.</td><td><code>agents/</code>, <code>excel_export.py</code></td><td>Source</td></tr>
+<tr><td><code>webapp/</code></td><td>FastAPI app, <code>RunManager</code>, Pydantic schemas, and <code>static/</code> (a 568-line vanilla-JS frontend, no build step).</td><td><code>uvicorn</code></td><td>Source</td></tr>
+<tr><td><code>market_data/</code></td><td>yfinance-backed fetchers with throttle, TTL cache and rate-limit backoff.</td><td><code>agents/market_data_agent.py</code></td><td>Source</td></tr>
+<tr><td><code>ontology/</code></td><td>RDF/OWL engine-selection knowledge. <code>vocab.ttl</code> is hand-authored; <code>build_graph.py</code> merges in trusted <code>quantlib_index</code> facts and runs an OWL-RL reasoner; <code>query.py</code> is the agent-facing lookup.</td><td><code>agents/model_agent.py</code>, <code>agents/planner_agent.py</code></td><td>Source + data</td></tr>
+<tr><td><code>quantlib_index/</code></td><td>A searchable index of the installed QuantLib — lexical, offline, no embeddings. Ships <code>corpus.json</code> (104 KB) and <code>index.json</code> (3.2 MB), both committed.</td><td><code>agents/model_agent.py</code>, <code>ontology/build_graph.py</code></td><td>Source + generated (committed)</td></tr>
+<tr><td><code>rag/</code></td><td>Now only <code>consensus_client.py</code>, the Consensus.app client. The local vector-store stack that gave the package its name was deleted (see <code>_archive/ARCHIVE_MANIFEST.md</code>).</td><td><code>agents/retrieval_agent.py</code></td><td>Source</td></tr>
+<tr><td><code>utils/</code></td><td>Just <code>json_parser.py</code>'s <code>extract_json</code>. <strong>No <code>__init__.py</code></strong> — it works as an implicit namespace package.</td><td>Product, Model, Input, Assumption agents</td><td>Source</td></tr>
+<tr><td><code>tests/</code></td><td>73 pytest tests across six files. All pass; the suite runs in ~2.4s and needs no network or API key.</td><td><code>pytest</code></td><td>Source</td></tr>
+<tr><td><code>docs/</code></td><td><code>irs_methodology.txt</code> and <code>options_methodology.txt</code> — the ORE-style reference prose the code comments cite. Plus <code>DOCUMENTATION_PROMPT.md</code> and this file.</td><td>Cited by comments and by <code>_irs_calculation_walkthrough</code>'s text; <strong>never read at runtime</strong></td><td>Source (reference)</td></tr>
+<tr><td><code>.claude/skills/</code></td><td>One project skill, <code>moddoc-dead-code-sweep</code>.</td><td>Claude Code</td><td>Config</td></tr>
+<tr><td><code>_archive/</code></td><td>Only <code>ARCHIVE_MANIFEST.md</code> now — the record of the September 2026 dead-code sweep and what was deleted.</td><td>Humans only</td><td>Source (record)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="dir-artifacts">5.3 Regenerable artefacts — what is safe to delete</h3>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Path</th><th>Written by</th><th>Safe to delete?</th></tr></thead>
+<tbody>
+<tr><td><code>output/</code></td><td><code>app.py:122-130</code> — one <code>moddoc_&lt;id&gt;.xlsx</code> per CLI run</td><td><strong>Yes.</strong> Recreated with <code>os.makedirs(exist_ok=True)</code>. Currently empty.</td></tr>
+<tr><td><code>audit_logs/audit_log.json</code></td><td><code>AuditAgent.log</code>, append-only</td><td><strong>The file, yes — the directory, no.</strong> Nothing calls <code>makedirs</code> for it, so deleting <code>audit_logs/</code> makes every run crash at the final step. It is committed and holds 36 real runs (~1 MB); truncating loses history but breaks nothing.</td></tr>
+<tr><td><code>quantlib_index/index.json</code></td><td><code>python -m quantlib_index.build_index</code></td><td><strong>Yes, but rebuild it.</strong> Missing it raises a <code>FileNotFoundError</code> naming the rebuild command, and takes <code>ModelAgent</code>'s grounding tool and the ontology's engine facts down with it.</td></tr>
+<tr><td><code>quantlib_index/corpus.json</code></td><td>Harvested from QuantLib's C++ headers and SWIG examples; shipped pre-built</td><td><strong>No.</strong> Regenerating needs upstream repository clones. Treat it as source.</td></tr>
+<tr><td><code>.pytest_cache/</code></td><td>pytest</td><td><strong>Yes.</strong> Self-ignoring.</td></tr>
+<tr><td><code>analytics/</code>, <code>retrieval_cache/</code></td><td>Nothing</td><td><strong>Yes.</strong> Both are empty and referenced nowhere in the codebase — leftovers from the deleted local-RAG stack.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="running">6. Running it</h2>
+
+<h3 id="run-setup">6.1 First-time setup</h3>
+
+<pre><code>python -m venv .venv
+.venv\Scripts\activate            # Windows;  source .venv/bin/activate elsewhere
+pip install -r requirements.txt
+pip install pytest                 # not in requirements.txt
+
+# Rebuild the QuantLib index if your QuantLib version differs from the
+# one index.json was built against:
+python -m quantlib_index.build_index
+
+pytest -q                          # 73 tests, ~2.4s, no network needed</code></pre>
+
+<p>Then authenticate the Claude Agent SDK. Every text-generating agent goes through
+<code>llm.py</code>, which uses <code>claude_agent_sdk.query()</code> and is billed
+against the account's Agent SDK subscription credit — <strong>not</strong> an
+<code>ANTHROPIC_API_KEY</code> in <code>.env</code>. If Claude Code is authenticated
+on the machine, the pipeline works.</p>
+
+<h3 id="run-env">6.2 Environment variables</h3>
+
+<p>Found by searching for <code>getenv</code>/<code>environ</code>, not by
+assumption — there are only five, and every one is optional:</p>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Key</th><th>Read at</th><th>Default</th><th>Effect if absent</th></tr></thead>
+<tbody>
+<tr><td><code>CONSENSUS_API_KEY</code></td><td><code>rag/consensus_client.py:60,78</code></td><td>none</td><td>Academic search is skipped entirely; the ORE web search still runs. Logged as <code>consensus_search_skipped</code>.</td></tr>
+<tr><td><code>CONSENSUS_SJR_MAX</code></td><td><code>rag/consensus_client.py:37</code></td><td><code>2</code></td><td>Journal quartile ceiling, 1 (best) to 4. Anything outside that range or non-integer silently reverts to 2.</td></tr>
+<tr><td><code>CONSENSUS_DOMAIN</code></td><td><code>rag/consensus_client.py:56</code></td><td><code>"econ,bus"</code></td><td>Consensus field-of-study codes.</td></tr>
+<tr><td><code>SSL_CERT_FILE</code>, <code>CURL_CA_BUNDLE</code></td><td><code>ssl_bootstrap.py:30,49-50</code></td><td>set automatically on Windows</td><td>If either is already set, the bootstrap defers to it.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="run-cli">6.3 Entry point A — the CLI</h3>
+
+<pre><code>python app.py</code></pre>
+
+<p>Prompts for a query, runs phase one, prints the product and model, then walks
+<code>context.inputs</code> asking for each value. Autofetched values are offered as
+defaults — <em>press Enter to accept</em>. <code>select</code> fields offer their
+options and default to the first; <code>boolean</code> accepts
+<code>true/t/yes/y/1</code>; <code>curve</code> fields loop for tenor/rate pairs
+until you enter a blank tenor. It then resumes, prints the price and the full
+document, and writes <code>output/moddoc_&lt;timestamp&gt;.xlsx</code>.</p>
+
+<h3 id="run-web">6.4 Entry point B — the web app</h3>
+
+<pre><code>uvicorn webapp.main:app --reload</code></pre>
+
+<p><strong>Run it from the repository root.</strong> Two paths are relative to the
+working directory and will break otherwise:
+<code>StaticFiles(directory="webapp/static")</code> at import time, and
+<code>audit_logs/audit_log.json</code> at the end of every run.</p>
+
+<h4>What the two entry points share, and where they differ</h4>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th></th><th><code>app.py</code></th><th><code>webapp/main.py</code></th></tr></thead>
+<tbody>
+<tr><td>Shared</td><td colspan="2">truststore + SSL bootstrap, stdout UTF-8 reconfiguration, <code>load_dotenv()</code>, the same agent classes, the same <code>workbook_to_bytes</code></td></tr>
+<tr><td>Stage sequencing</td><td><code>framework.run_until_inputs</code> / <code>resume_after_inputs</code></td><td><code>RunManager</code>'s own duplicate lists</td></tr>
+<tr><td>Concurrency</td><td>Single-threaded, blocking</td><td>Two daemon threads per run</td></tr>
+<tr><td>Progress</td><td><code>print()</code> from inside each agent</td><td>SSE events, plus the same prints to the server console</td></tr>
+<tr><td><code>run_id</code></td><td><code>None</code> — the workbook falls back to a timestamp</td><td><code>uuid4</code></td></tr>
+<tr><td>Stage failure</td><td>Propagates and kills the process</td><td>Caught; <code>status="error"</code>; <code>run_error</code> emitted</td></tr>
+<tr><td>Workbook</td><td>Written to <code>output/</code></td><td>Served on demand from <code>/export.xlsx</code></td></tr>
+<tr><td>State</td><td>A local variable</td><td>In-memory dict, lost on restart</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="run-failures">6.5 Failure modes a newcomer hits first</h3>
+
+<div class="table-wrap">
+<table>
+<thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>Every LLM stage fails, or hangs asking for permission</td><td>Claude Agent SDK not authenticated</td><td>Authenticate Claude Code on the machine. There is no API-key fallback path in <code>llm.py</code>.</td></tr>
+<tr><td><code>FileNotFoundError: …index.json not found - run: python -m quantlib_index.build_index</code></td><td>The 3.2 MB index is missing or was never built for your QuantLib</td><td>Run that command. Note an index built for a <em>different</em> QuantLib version is worse than none — it offers constructors that no longer exist.</td></tr>
+<tr><td><code>FileNotFoundError</code> on <code>audit_logs/audit_log.json</code> at the very end of an otherwise successful run</td><td>Started from the wrong directory, or the directory was deleted</td><td>Run from the repo root; recreate <code>audit_logs/</code>. Nothing calls <code>makedirs</code> for it.</td></tr>
+<tr><td>SSL certificate verification failures on a corporate network</td><td>A TLS-interception proxy. <code>truststore</code> fixes Python's <code>ssl</code> module, but yfinance uses <code>curl_cffi</code>, which has its own TLS stack</td><td>Already handled by <code>ssl_bootstrap.ensure_ca_bundle_for_curl_cffi()</code> — but only on Windows, and only if it runs <em>before</em> anything imports curl_cffi. Preserve the import order at the top of both entry points.</td></tr>
+<tr><td>Retrieval finds nothing; findings table shows <code>consensus_search_skipped</code></td><td>No <code>CONSENSUS_API_KEY</code></td><td>Expected and harmless. Add the key to <code>.env</code> for academic corroboration.</td></tr>
+<tr><td>All market data fields blank, <code>ticker_not_resolved</code> in the findings</td><td><code>resolve_ticker</code> needs a trailing parenthesised symbol, e.g. <code>"Apple Inc (AAPL)"</code>. The ProductAgent produced something else.</td><td>Phrase the query so the ticker is obvious, or enter values manually — the run continues either way.</td></tr>
+<tr><td><code>rate_limited</code> warnings</td><td>Yahoo Finance throttling</td><td>Wait. The fetchers already retry three times with backoff and cache for 60s.</td></tr>
+<tr><td>Web UI shows an <code>alert()</code> and a stage tile spins forever</td><td>The dead <code>stage_error</code> listener — see <a href="#two-drivers">§2.7</a></td><td>Read the server console for the traceback.</td></tr>
+<tr><td>Documentation renders as raw Markdown with no formulas</td><td><code>webapp/static/index.html</code> loads MathJax, Chart.js and marked from <code>cdn.jsdelivr.net</code></td><td><strong>The web UI needs internet</strong> beyond the LLM calls. Offline, the page still works but falls back to escaped plain text and no chart.</td></tr>
+<tr><td><code>UnicodeEncodeError</code> printing retrieved context on Windows</td><td>cp1252 console codepage versus Unicode dashes in academic abstracts</td><td>Already handled by the <code>sys.stdout.reconfigure</code> block in both entry points.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="gaps">7. Known gaps</h2>
+
+<p>Things I could not determine from the source, plus things the source does that
+its own comments do not admit.</p>
+
+<h3 id="gap-dead">7.1 Dead and unreachable code</h3>
+
+<ul>
+<li><strong><code>ask_llm</code> (<code>llm.py:19</code>) is called from
+nowhere.</strong> It posts to a local Ollama server at
+<code>http://localhost:11434</code> requesting a model named
+<code>"gemma4"</code> — which is not a model Ollama ships. It is a leftover from
+before the migration to the Claude Agent SDK (the migration is documented in
+<code>documentation_agent.py:36-38</code>). The <code>import requests</code> at the
+top of <code>llm.py</code> exists only for it.</li>
+<li><strong><code>ModDocFramework.run()</code> (<code>framework.py:124</code>) is
+unreachable.</strong> Its docstring offers it for scripted/test use; no test, entry
+point or module calls it. It is the only place the pipeline can run without a human
+in the loop, so it is worth keeping — but nothing exercises it, so I cannot say it
+works.</li>
+<li><strong>The <code>stage_error</code> SSE listener
+(<code>app.js:465</code>) never fires.</strong> Detailed in
+<a href="#two-drivers">§2.7</a>. This one has a visible user-facing consequence and
+looks like a genuine bug rather than an unused affordance.</li>
+<li><strong><code>extract_json</code>'s <code>required_keys</code> parameter</strong>
+is implemented and tested by no caller — every call site passes only the text.</li>
+</ul>
+
+<h3 id="gap-stale">7.2 Comments and docs that no longer match the code</h3>
+
+<ul>
+<li><strong><code>README.md</code> is UTF-16-encoded and badly stale.</strong> It
+claims the project "does not currently include a formal requirements.txt, tests, or
+deployment configuration" — all three exist. It describes a CLI-only tool with no
+mention of the web app, pricing, validation or Excel export, and points at
+<code>audit_log.json</code> in the project root rather than
+<code>audit_logs/</code>. It should not be trusted as a description of this
+codebase.</li>
+<li><strong>Two files are referenced in comments but do not exist:</strong>
+<code>skills.md</code> (cited by <code>framework.py:31</code> and
+<code>ontology/__init__.py:3</code> — the latter at least says "skills.md's
+<em>old</em>" entries, so it was consciously superseded by
+<code>ontology/vocab.ttl</code>) and <code>MUREX_API_ACCESS_REQUEST.md</code> (cited
+by <code>agents/market_data_agent.py:47</code>).</li>
+<li><strong><code>rag/consensus_client.py:74-75</code> still describes Consensus as
+"an optional addition on top of the local RAG corpus".</strong> There is no local
+RAG corpus; it was deleted. See <code>_archive/ARCHIVE_MANIFEST.md</code>.</li>
+<li><strong><code>webapp/static/index.html:46</code> tells the user "The framework
+cannot yet pull these from live market data — enter values manually."</strong> The
+Market Data Agent does exactly that, and the form is pre-filled when it
+succeeds.</li>
+<li><strong><code>requirements.txt</code> omits <code>pytest</code></strong>, which
+the committed test suite needs, and <code>anyio</code>, which <code>llm.py</code>
+imports directly (it arrives transitively via <code>claude-agent-sdk</code>).</li>
+</ul>
+
+<h3 id="gap-robustness">7.3 Robustness limits I could establish but that are undocumented in the code</h3>
+
+<ul>
+<li><strong>Web run state is process-local and unbounded.</strong>
+<code>RunManager._runs</code> is never evicted and never persisted. A server restart
+loses every paused run; a long-lived server accumulates full contexts, including
+retrieved text and documentation, indefinitely.</li>
+<li><strong>SSE events are consumed destructively.</strong> A browser refresh
+mid-run cannot re-attach, and two concurrent readers of one run would each get
+half the events. <code>GET /api/runs/{id}</code> can recover the state, but the
+frontend does not use it for that.</li>
+<li><strong><code>POST /inputs</code> has no status guard</strong>
+(<code>webapp/main.py:53-62</code>), so a double submit spawns two
+<code>_resume</code> threads sharing one context and writes two audit records.</li>
+<li><strong><code>is_vanilla_irs</code> routes on a substring of the model
+name</strong>, in six places. It works for exactly the two engines that exist
+today.</li>
+</ul>
+
+<h3 id="gap-unknown">7.4 What I genuinely could not determine</h3>
+
+<ul>
+<li><strong>Retry and error behaviour inside <code>llm.py</code> is opaque to
+me.</strong> Neither <code>ask_claude</code> nor <code>ask_claude_with_tools</code>
+contains any retry, timeout or backoff of its own. Whether the Claude Agent SDK
+retries transient failures internally, and what it does when
+<code>max_budget_usd</code> is exhausted mid-turn — return partial text, raise, or
+truncate — is a property of <code>claude_agent_sdk</code> that I did not read. The
+practical consequence is unclear: <code>ModelAgent</code> and
+<code>PlannerAgent</code> catch <em>everything</em> and degrade, but
+<code>ProductAgent</code>, <code>AssumptionAgent</code>,
+<code>InputAgent</code> and <code>DocumentationAgent</code> do not, so an SDK-level
+failure in any of those four kills a CLI run outright.</li>
+<li><strong>Whether <code>effort</code> and <code>max_budget_usd</code> are honoured
+as intended.</strong> They are passed straight through to
+<code>ClaudeAgentOptions</code>; I did not verify the SDK's semantics for either,
+and no test covers them. The per-agent budgets ($0.05 to $0.75) are therefore
+stated intent, not measured behaviour.</li>
+<li><strong>Actual end-to-end cost and latency of a run.</strong> The
+<code>usage</code> dict from each <code>ResultMessage</code> is recorded in the
+audit trail, so the data exists in <code>audit_logs/audit_log.json</code> — but I
+have not aggregated it and will not invent a figure.</li>
+<li><strong>Whether the committed <code>index.json</code> matches the QuantLib
+installed in a fresh environment.</strong> <code>tests/test_quantlib_index.py</code>
+asserts exactly this against the local install and passes here, so the two agree in
+<em>this</em> working tree. It says nothing about anyone else's.</li>
+<li><strong>How well engine selection actually works.</strong> There are no tests
+covering <code>ModelAgent</code>'s selection quality — <code>test_planner_agent.py</code>
+tests the Planner's tool plumbing with a monkeypatched LLM, and
+<code>test_ontology.py</code> tests the graph's consistency, but nothing evaluates
+whether the right engine gets chosen for a given query. That is inherent to testing
+an LLM stage, not an oversight, but it means the "choosing is calling a tool"
+guarantee covers <em>validity</em> of the choice, never its correctness.</li>
+</ul>
+
+<p class="footer">Generated from the source at <code>a42e15f</code>. Where this
+document and the code disagree, the code is right — and the disagreement is a bug in
+this document.</p>
+
+</main>
+</div>
+
+<script>
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var byId = {};
+  var targets = [];
+
+  links.forEach(function (link) {
+    var id = link.getAttribute('href').slice(1);
+    var el = document.getElementById(id);
+    if (el) { byId[id] = link; targets.push(el); }
+  });
+
+  var current = null;
+
+  function activate(id) {
+    if (id === current) return;
+    current = id;
+    links.forEach(function (l) { l.classList.remove('active'); });
+    if (byId[id]) byId[id].classList.add('active');
+  }
+
+  if ('IntersectionObserver' in window) {
+    var visible = {};
+
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) visible[entry.target.id] = true;
+        else delete visible[entry.target.id];
+      });
+
+      // Pick the first target, in document order, that is currently on screen.
+      for (var i = 0; i < targets.length; i++) {
+        if (visible[targets[i].id]) { activate(targets[i].id); return; }
+      }
+    }, { rootMargin: '0px 0px -70% 0px', threshold: 0 });
+
+    targets.forEach(function (t) { observer.observe(t); });
+  }
+
+  // Fallback / correction on scroll: last heading above the fold wins.
+  var ticking = false;
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+
+    window.requestAnimationFrame(function () {
+      ticking = false;
+      var best = null;
+      for (var i = 0; i < targets.length; i++) {
+        if (targets[i].getBoundingClientRect().top <= 120) best = targets[i];
+      }
+      if (best) activate(best.id);
+      else if (targets.length) activate(targets[0].id);
+    });
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
+</script>
+
+</body>
+</html>

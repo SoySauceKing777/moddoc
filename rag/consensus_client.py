@@ -3,8 +3,9 @@
 # Client for the Consensus.app academic search API
 # (https://docs.consensus.app/api-reference/query-for-relevant-papers).
 # Used to pull peer-reviewed literature into a run's retrieved context, on
-# top of the local vectordb corpus, restricted to reputable finance/
-# economics journals - not restricted by citation count, which reflects a
+# top of the ORE-domain web search in agents/retrieval_agent.py, restricted
+# to reputable finance/economics journals - not restricted by citation
+# count, which reflects a
 # paper's age/popularity/field size rather than correctness and can
 # actively penalize recent, correct work in a top journal that hasn't
 # accumulated citations yet. Reputability is judged instead by SJR
