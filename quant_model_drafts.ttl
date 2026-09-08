@@ -1,0 +1,572 @@
+# quant_model_drafts.ttl
+#
+# =====================================================================
+# AGENT-DRAFTED, UNAPPROVED MODEL METADATA. NEVER AUTHORITATIVE.
+#
+# Every qf:QuantitativeModel individual in this file is qf:Draft or
+# qf:NeedsReview - never qf:Approved (promotion moves a model OUT of this
+# file into quant_model_ontology.ttl; see quant_model_graph.py's
+# promote()). quant_model_graph.py's query_model() - the only function
+# retrieval_agent.py's query_quant_model tool calls - never reads this
+# file's contents as fact; it only reports whether a model has been
+# approved. See quant_model_graph.py's query_model()/lookup_any()
+# docstrings and tests/test_quant_models.py's
+# test_unapproved_draft_not_returned_* tests for the guardrail this file
+# existing, on its own, must never bypass.
+#
+# WHOLLY MACHINE-WRITTEN: every triple below comes from
+# quant_model_agent.py's build_draft_graph(), applied to a structured
+# evidence record under quant_model_sources/*.json (or, for a live
+# research run, to a record research_via_agent() extracted via
+# WebSearch - see that function's strict JSON-only system prompt). No
+# triple here was hand-typed directly into this file. Like
+# quant_model_ontology.ttl, this file's content below the @prefix block
+# is re-serialized (alphabetically, rdflib's default) on every draft/
+# promote run - do not hand-edit it; edit the evidence JSON and re-run
+# `python quant_model_agent.py draft <model-key>` instead.
+#
+# Individuals here follow the naming convention
+# qf:<ModelLocalName>_<FieldLocalName> (e.g. qf:HestonModel_VolOfVol) so
+# that quant_model_graph.py's extract_model_subgraph() can isolate one
+# model's full record - and promote it - without touching any other
+# model's draft sitting in this same file.
+# =====================================================================
+
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ns1: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ns1:BinomialTreeModel a ns1:PricingModel,
+        ns1:QuantitativeModel ;
+    rdfs:label "binomial tree model (Cox-Ross-Rubinstein)"@en ;
+    ns1:alternativeTo ns1:MonteCarloOptionPricing ;
+    ns1:appliesTo <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/VanillaOption> ;
+    ns1:draftedBy "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)" ;
+    ns1:generalizes ns1:BlackScholesMerton ;
+    ns1:hasAssumption ns1:BinomialTreeModel_CRRParameterizationAssumption,
+        ns1:BinomialTreeModel_NoArbitrageAssumption,
+        ns1:BinomialTreeModel_RiskNeutralValuationAssumption ;
+    ns1:hasCalibrationParameter ns1:BinomialTreeModel_CRRDerivedParameters ;
+    ns1:hasEquation ns1:BinomialTreeModel_BackwardInductionRecursion,
+        ns1:BinomialTreeModel_CRRParameterization ;
+    ns1:hasInput ns1:BinomialTreeModel_NumberOfSteps,
+        ns1:BinomialTreeModel_RiskFreeRate,
+        ns1:BinomialTreeModel_SpotPrice,
+        ns1:BinomialTreeModel_StrikePrice,
+        ns1:BinomialTreeModel_TimeToMaturity,
+        ns1:BinomialTreeModel_Volatility ;
+    ns1:hasLimitation ns1:BinomialTreeModel_ComputationalCostLimitation,
+        ns1:BinomialTreeModel_DiscretizationErrorLimitation ;
+    ns1:hasOutput ns1:BinomialTreeModel_TheoreticalOptionPrice ;
+    ns1:hasSource ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    ns1:implementedBy ns1:ImplementationUnavailable ;
+    ns1:modelFamily ns1:LatticeFamily ;
+    ns1:numericalMethod ns1:LatticeBackwardInduction ;
+    ns1:requiresExerciseConvention <https://spec.edmcouncil.org/fibo/ontology/SEC/Debt/ExerciseConventions/AmericanExerciseConvention> ;
+    ns1:reviewStatus ns1:NeedsReview ;
+    ns1:supportsEarlyExercise true ;
+    rdfs:comment "Builds a recombining binomial lattice of N steps, computes terminal payoffs, then works backward one step at a time discounting the risk-neutral expectation and, for American exercise, replacing it with the immediate-exercise value wherever that is larger."@en,
+        "Draft schema version 0.1"@en ;
+    skos:definition "Discrete-time lattice model that discretizes the underlying's price evolution into up/down moves over N steps and values an option by backward induction from terminal payoffs, checking at every node whether immediate exercise beats continuation."@en .
+
+ns1:BinomialTreeModel_BackwardInductionRecursion a ns1:Equation ;
+    rdfs:label "backward-induction value recursion with early-exercise check"@en ;
+    ns1:contentMathML "<apply><eq/><ci>V_i_n</ci><apply><max/><ci>exercise_i_n</ci><apply><times/><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>dt</ci></apply></apply><apply><plus/><apply><times/><ci>p</ci><ci>V_i1_n1</ci></apply><apply><times/><apply><minus/><cn>1</cn><ci>p</ci></apply><ci>V_i_n1</ci></apply></apply></apply></apply></apply>" ;
+    ns1:latex "V_i^{n} = \\max\\big(\\text{exercise}(S_i^n),\\ e^{-r\\Delta t}[p\\,V_{i+1}^{n+1} + (1-p)\\,V_i^{n+1}]\\big)" ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "backward-induction value recursion with early-exercise check"@en .
+
+ns1:BinomialTreeModel_CRRDerivedParameters a ns1:CalibrationParameter ;
+    rdfs:label "u, d, p (derived, not calibrated)"@en ;
+    rdfs:comment "Included here for completeness of the CalibrationParameter slot; it is a deliberate contrast with the multi-parameter optimization Heston/SABR require."@en ;
+    skos:definition "The up factor, down factor, and risk-neutral probability are DERIVED algebraically from sigma, r, and the step size, rather than fit to market data by optimization - unlike Heston's or SABR's calibration parameters."@en .
+
+ns1:BinomialTreeModel_CRRParameterization a ns1:Equation ;
+    rdfs:label "CRR up/down factors and risk-neutral probability"@en ;
+    ns1:contentMathML "<apply><eq/><ci>u</ci><apply><exp/><apply><times/><ci>sigma</ci><apply><root/><ci>dt</ci></apply></apply></apply></apply>" ;
+    ns1:latex "u = e^{\\sigma\\sqrt{\\Delta t}}, \\quad d = \\frac{1}{u}, \\quad p = \\frac{e^{(r-q)\\Delta t} - d}{u - d}, \\quad \\Delta t = T/N" ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "CRR up/down factors and risk-neutral probability"@en .
+
+ns1:BinomialTreeModel_CRRParameterizationAssumption a ns1:Assumption ;
+    rdfs:label "CRR up/down parameterization converges to lognormal dynamics"@en ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "Up/down factors u = e^{sigma*sqrt(T/N)}, d = 1/u are chosen so that, as N grows, the discrete-time lattice process converges to the same geometric Brownian motion Black-Scholes assumes."@en .
+
+ns1:BinomialTreeModel_ComputationalCostLimitation a ns1:Limitation ;
+    rdfs:label "cost grows with the number of steps"@en ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "A full binomial tree has O(N^2) node evaluations, which becomes expensive for large N or when repeated for calibration."@en .
+
+ns1:BinomialTreeModel_DiscretizationErrorLimitation a ns1:Limitation ;
+    rdfs:label "finite-N discretization error"@en ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "For finite N the lattice price only approximates the continuous-time (Black-Scholes) limit; N must be increased for a European-style contract's lattice price to converge to the closed-form price."@en .
+
+ns1:BinomialTreeModel_NoArbitrageAssumption a ns1:Assumption ;
+    rdfs:label "no arbitrage on the lattice"@en ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "The up/down/risk-free returns at each step admit no riskless arbitrage (d < e^{r*T/N} < u)."@en .
+
+ns1:BinomialTreeModel_NumberOfSteps a ns1:ModelInput ;
+    rdfs:label "number of time steps (N)"@en ;
+    ns1:unitNote "count (positive integer)" ;
+    skos:definition "Number of discrete steps the lattice divides [0, T] into; a numerical-method parameter, not a market observable. Larger N reduces discretization error but increases computation."@en .
+
+ns1:BinomialTreeModel_RiskFreeRate a ns1:ModelInput ;
+    rdfs:label "risk-free interest rate (r)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/PERCENT> ;
+    ns1:unitNote "annualized, continuously compounded" ;
+    skos:definition "Continuously-compounded, constant risk-free rate used for risk-neutral discounting."@en .
+
+ns1:BinomialTreeModel_RiskNeutralValuationAssumption a ns1:Assumption ;
+    rdfs:label "risk-neutral valuation"@en ;
+    ns1:sourceEvidence ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 ;
+    skos:definition "Discounted expected payoff under the risk-neutral probability p equals the option's fair value; p is chosen so the discounted underlying is itself a martingale on the lattice."@en .
+
+ns1:BinomialTreeModel_SpotPrice a ns1:ModelInput ;
+    rdfs:label "spot price (S)"@en ;
+    ns1:unitNote "currency units matching the strike price" ;
+    skos:definition "Current observed price of the underlying asset."@en .
+
+ns1:BinomialTreeModel_StrikePrice a ns1:ModelInput,
+        <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/StrikePrice> ;
+    rdfs:label "strike price (K)"@en ;
+    ns1:unitNote "currency units matching the spot price" ;
+    skos:definition "Predetermined price at which the option may be exercised."@en .
+
+ns1:BinomialTreeModel_TheoreticalOptionPrice a ns1:ModelOutput ;
+    rdfs:label "theoretical option price"@en ;
+    skos:definition "The lattice's backward-induction value at the root node, for either European or American exercise depending on whether the exercise check is applied at interior nodes."@en .
+
+ns1:BinomialTreeModel_TimeToMaturity a ns1:ModelInput ;
+    rdfs:label "time to maturity (T)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/YR> ;
+    ns1:unitNote "years" ;
+    skos:definition "Time remaining until expiration, divided into N steps of length T/N."@en .
+
+ns1:BinomialTreeModel_Volatility a ns1:ModelInput ;
+    rdfs:label "volatility (sigma)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/PERCENT> ;
+    ns1:unitNote "annualized" ;
+    skos:definition "Constant annualized volatility used to set the lattice's up/down factors."@en .
+
+ns1:HestonModel a ns1:PricingModel,
+        ns1:QuantitativeModel,
+        ns1:StochasticModel ;
+    rdfs:label "Heston stochastic-volatility model"@en ;
+    ns1:alternativeTo ns1:SABRModel ;
+    ns1:appliesTo <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/VanillaOption> ;
+    ns1:draftedBy "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)" ;
+    ns1:generalizes ns1:BlackScholesMerton ;
+    ns1:hasAssumption ns1:HestonModel_CorrelatedShocksAssumption,
+        ns1:HestonModel_HestonVarianceDynamicsAssumption,
+        ns1:HestonModel_MeanRevertingVarianceAssumption,
+        ns1:HestonModel_NoJumpsAssumption ;
+    ns1:hasCalibrationParameter ns1:HestonModel_Correlation,
+        ns1:HestonModel_InitialVariance,
+        ns1:HestonModel_LongRunVariance,
+        ns1:HestonModel_MeanReversionSpeed,
+        ns1:HestonModel_VolOfVol ;
+    ns1:hasEquation ns1:HestonModel_PricingFormula,
+        ns1:HestonModel_SDE ;
+    ns1:hasInput ns1:HestonModel_RiskFreeRate,
+        ns1:HestonModel_SpotPrice,
+        ns1:HestonModel_StrikePrice,
+        ns1:HestonModel_TimeToMaturity ;
+    ns1:hasLimitation ns1:HestonModel_CalibrationComplexityLimitation,
+        ns1:HestonModel_NoJumpsLimitation,
+        ns1:HestonModel_NumericalInversionLimitation ;
+    ns1:hasOutput ns1:HestonModel_TheoreticalOptionPrice ;
+    ns1:hasSource ns1:HestonModel_Evidence_Heston1993 ;
+    ns1:implementedBy ns1:ImplementationUnavailable ;
+    ns1:modelFamily ns1:StochasticVolatilityFamily ;
+    ns1:numericalMethod ns1:FourierInversion ;
+    ns1:requiresExerciseConvention <https://spec.edmcouncil.org/fibo/ontology/SEC/Debt/ExerciseConventions/EuropeanExerciseConvention> ;
+    ns1:reviewStatus ns1:NeedsReview ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    ns1:supportsEarlyExercise false ;
+    rdfs:comment "As the volatility-of-volatility parameter xi tends to 0, the variance process becomes deterministic (v_t = theta for all t) and the Heston price reduces to the Black-Scholes-Merton price with a constant volatility of sqrt(theta). This is a mathematical consequence of the model's construction rather than a direct quotation from the paper."@en,
+        "Draft schema version 0.1"@en,
+        "The characteristic function of the log-asset-price under Heston dynamics is known in closed form; the option price is recovered by numerically inverting it (a Fourier/Gil-Pelaez-style integral), not by a single closed algebraic expression the way Black-Scholes is."@en ;
+    skos:definition "Extends Black-Scholes by letting the underlying's instantaneous variance follow its own mean-reverting square-root (CIR-type) stochastic process, correlated with the asset's returns, yielding a semi-analytic (Fourier-inversion) closed-form price for European options that captures return skewness and the volatility smile a constant-volatility model cannot."@en .
+
+ns1:HestonModel_CalibrationComplexityLimitation a ns1:Limitation ;
+    rdfs:label "five correlated parameters are harder to calibrate than one"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "Fitting v0, kappa, theta, xi, and rho to an observed volatility surface is a substantially more involved numerical-optimization problem than backing out Black-Scholes's single implied volatility."@en .
+
+ns1:HestonModel_CorrelatedShocksAssumption a ns1:Assumption ;
+    rdfs:label "correlated asset/variance shocks"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "The Brownian shocks driving the asset price and its variance may be correlated (dW^S dW^v = rho*dt), capturing the empirically-observed leverage effect (equity prices falling as volatility rises)."@en .
+
+ns1:HestonModel_Correlation a ns1:CalibrationParameter ;
+    rdfs:label "correlation (rho)"@en ;
+    skos:definition "Correlation between the asset-return shock and the variance shock; controls the skew (asymmetry) of the smile."@en .
+
+ns1:HestonModel_HestonVarianceDynamicsAssumption a ns1:Assumption,
+        ns1:StochasticVolatilityAssumption ;
+    rdfs:label "volatility follows its own stochastic process"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "Unlike Black-Scholes, volatility (variance) is itself a state variable driven by a second Brownian motion rather than a constant."@en .
+
+ns1:HestonModel_InitialVariance a ns1:CalibrationParameter ;
+    rdfs:label "initial variance (v0)"@en ;
+    rdfs:comment "Calibrated (with the other four parameters below) by fitting the model's implied-volatility surface to observed market option prices."@en ;
+    skos:definition "Instantaneous variance at time 0."@en .
+
+ns1:HestonModel_LongRunVariance a ns1:CalibrationParameter ;
+    rdfs:label "long-run variance (theta)"@en ;
+    skos:definition "Long-run mean level the variance process reverts to."@en .
+
+ns1:HestonModel_MeanReversionSpeed a ns1:CalibrationParameter ;
+    rdfs:label "mean-reversion speed (kappa)"@en ;
+    skos:definition "Speed at which variance reverts to its long-run level theta."@en .
+
+ns1:HestonModel_MeanRevertingVarianceAssumption a ns1:Assumption ;
+    rdfs:label "mean-reverting (CIR-type) variance process"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "Instantaneous variance v_t follows dv_t = kappa(theta - v_t)dt + xi*sqrt(v_t)dW_t^v, a Cox-Ingersoll-Ross-type square-root process mean-reverting to a long-run level theta at speed kappa."@en .
+
+ns1:HestonModel_NoJumpsAssumption a ns1:Assumption ;
+    rdfs:label "no jumps in the underlying"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "The asset price process is a pure diffusion; it does not include jump terms (contrast with later jump-diffusion extensions of stochastic-volatility models)."@en .
+
+ns1:HestonModel_NoJumpsLimitation a ns1:Limitation ;
+    rdfs:label "cannot reproduce jump-driven smile effects"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "As a pure-diffusion model, Heston cannot reproduce very short-dated smile shapes that are typically attributed to the possibility of sudden price jumps."@en .
+
+ns1:HestonModel_NumericalInversionLimitation a ns1:Limitation ;
+    rdfs:label "requires numerical Fourier inversion, not a closed algebraic formula"@en ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "Unlike Black-Scholes, evaluating the price requires numerically integrating the inverse-Fourier transform of the characteristic function - more computationally involved and numerically delicate (e.g. branch-cut handling) than a direct formula evaluation."@en .
+
+ns1:HestonModel_PricingFormula a ns1:Equation ;
+    rdfs:label "semi-analytic option price via characteristic-function inversion"@en ;
+    ns1:qualitativeOnly true ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "The option price is expressed via two probabilities P1, P2 recovered by numerically inverting the model's known closed-form characteristic function (Heston 1993, eqs. 16-18 and the Appendix). The full complex-valued characteristic-function expression is not transcribed here from memory, to avoid transcription error on a multi-term formula; see the source pages for the exact expression."@en .
+
+ns1:HestonModel_RiskFreeRate a ns1:ModelInput ;
+    rdfs:label "risk-free interest rate (r)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/PERCENT> ;
+    ns1:unitNote "annualized, continuously compounded" ;
+    skos:definition "Constant risk-free rate used for discounting."@en .
+
+ns1:HestonModel_SDE a ns1:Equation ;
+    rdfs:label "Heston stochastic differential equation system"@en ;
+    ns1:contentMathML "<apply><eq/><apply><diff/><ci>S</ci></apply><apply><plus/><apply><times/><ci>mu</ci><ci>S</ci><ci>dt</ci></apply><apply><times/><apply><root/><ci>v</ci></apply><ci>S</ci><ci>dW_S</ci></apply></apply></apply>" ;
+    ns1:latex "dS_t = \\mu S_t\\,dt + \\sqrt{v_t}\\,S_t\\,dW_t^S, \\qquad dv_t = \\kappa(\\theta - v_t)\\,dt + \\xi\\sqrt{v_t}\\,dW_t^v, \\qquad dW_t^S\\,dW_t^v = \\rho\\,dt" ;
+    ns1:sourceEvidence ns1:HestonModel_Evidence_Heston1993 ;
+    skos:definition "Heston stochastic differential equation system"@en .
+
+ns1:HestonModel_SpotPrice a ns1:ModelInput ;
+    rdfs:label "spot price (S)"@en ;
+    ns1:unitNote "currency units matching the strike price" ;
+    skos:definition "Current observed price of the underlying asset."@en .
+
+ns1:HestonModel_StrikePrice a ns1:ModelInput,
+        <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/StrikePrice> ;
+    rdfs:label "strike price (K)"@en ;
+    ns1:unitNote "currency units matching the spot price" ;
+    skos:definition "Predetermined price at which the option may be exercised."@en .
+
+ns1:HestonModel_TheoreticalOptionPrice a ns1:ModelOutput ;
+    rdfs:label "theoretical option price"@en ;
+    skos:definition "The semi-analytic European option price obtained by numerically inverting the Heston characteristic function."@en .
+
+ns1:HestonModel_TimeToMaturity a ns1:ModelInput ;
+    rdfs:label "time to maturity (T)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/YR> ;
+    ns1:unitNote "years" ;
+    skos:definition "Time remaining until expiration."@en .
+
+ns1:HestonModel_VolOfVol a ns1:CalibrationParameter ;
+    rdfs:label "volatility of volatility (xi)"@en ;
+    skos:definition "Volatility of the variance process itself; controls the curvature (smile) the model can generate. The Feller condition 2*kappa*theta >= xi^2 keeps the CIR variance process strictly positive - a standard property of CIR-type processes, not specific to option pricing."@en .
+
+ns1:MonteCarloOptionPricing a ns1:PricingModel,
+        ns1:QuantitativeModel ;
+    rdfs:label "Monte Carlo option-pricing method"@en ;
+    ns1:alternativeTo ns1:BinomialTreeModel ;
+    ns1:appliesTo <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/VanillaOption> ;
+    ns1:draftedBy "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)" ;
+    ns1:hasAssumption ns1:MonteCarloOptionPricing_AccurateDiscretizationAssumption,
+        ns1:MonteCarloOptionPricing_LargeSampleAssumption,
+        ns1:MonteCarloOptionPricing_RiskNeutralValuationAssumption ;
+    ns1:hasEquation ns1:MonteCarloOptionPricing_Estimator,
+        ns1:MonteCarloOptionPricing_GBMSimulationStep ;
+    ns1:hasInput ns1:MonteCarloOptionPricing_NumberOfPaths,
+        ns1:MonteCarloOptionPricing_RiskFreeRate,
+        ns1:MonteCarloOptionPricing_SpotPrice,
+        ns1:MonteCarloOptionPricing_StrikePrice,
+        ns1:MonteCarloOptionPricing_TimeToMaturity,
+        ns1:MonteCarloOptionPricing_Volatility ;
+    ns1:hasLimitation ns1:MonteCarloOptionPricing_ConvergenceRateLimitation,
+        ns1:MonteCarloOptionPricing_NoNativeEarlyExerciseLimitation ;
+    ns1:hasOutput ns1:MonteCarloOptionPricing_TheoreticalOptionPrice ;
+    ns1:hasSource ns1:MonteCarloOptionPricing_Evidence_Boyle1977,
+        ns1:MonteCarloOptionPricing_Evidence_LongstaffSchwartz2001 ;
+    ns1:implementedBy ns1:ImplementationUnavailable ;
+    ns1:modelFamily ns1:SimulationFamily ;
+    ns1:numericalMethod ns1:MonteCarloSimulation ;
+    ns1:requiresExerciseConvention <https://spec.edmcouncil.org/fibo/ontology/SEC/Debt/ExerciseConventions/EuropeanExerciseConvention> ;
+    ns1:reviewStatus ns1:NeedsReview ;
+    ns1:supportsEarlyExercise false ;
+    rdfs:comment "Draft schema version 0.1"@en,
+        "Simulates M discretized sample paths under the risk-neutral measure, evaluates the payoff at maturity (or along the path, for path-dependent payoffs) on each, discounts, and averages. Variance-reduction techniques (e.g. antithetic variates, control variates) are commonly layered on top to improve efficiency for a given path count."@en ;
+    skos:definition "Values a derivative by simulating many discretized risk-neutral sample paths of the underlying, computing the discounted payoff along each path, and averaging to estimate the risk-neutral expected discounted payoff."@en .
+
+ns1:MonteCarloOptionPricing_AccurateDiscretizationAssumption a ns1:Assumption ;
+    rdfs:label "the underlying's SDE can be simulated accurately"@en ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "The chosen discretization scheme (e.g. exact lognormal stepping for GBM, or Euler-Maruyama for a more general SDE) introduces acceptably small bias relative to the true continuous-time process."@en .
+
+ns1:MonteCarloOptionPricing_ConvergenceRateLimitation a ns1:Limitation ;
+    rdfs:label "slow O(1/sqrt(M)) convergence"@en ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "Halving the standard error requires quadrupling the number of paths, making high-precision estimates computationally expensive without variance-reduction techniques."@en .
+
+ns1:MonteCarloOptionPricing_Estimator a ns1:Equation ;
+    rdfs:label "discounted-payoff Monte Carlo estimator"@en ;
+    ns1:contentMathML "<apply><eq/><ci>C_hat</ci><apply><times/><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><divide/><apply><sum/><bvar><ci>i</ci></bvar><apply><csymbol>payoff</csymbol><ci>S_T_i</ci></apply></apply><ci>M</ci></apply></apply></apply></apply>" ;
+    ns1:latex "\\hat{C} = e^{-rT} \\cdot \\frac{1}{M} \\sum_{i=1}^{M} \\text{payoff}\\big(S_T^{(i)}\\big)" ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "discounted-payoff Monte Carlo estimator"@en .
+
+ns1:MonteCarloOptionPricing_GBMSimulationStep a ns1:Equation ;
+    rdfs:label "exact discretized step for geometric Brownian motion"@en ;
+    ns1:contentMathML "<apply><eq/><ci>S_next</ci><apply><times/><ci>S</ci><apply><exp/><apply><plus/><apply><times/><apply><minus/><apply><minus/><ci>r</ci><ci>q</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply></apply></apply><ci>dt</ci></apply><apply><times/><ci>sigma</ci><apply><root/><ci>dt</ci></apply><ci>Z</ci></apply></apply></apply></apply></apply>" ;
+    ns1:latex "S_{t+\\Delta t} = S_t \\exp\\!\\Big[(r - q - \\tfrac{1}{2}\\sigma^2)\\Delta t + \\sigma\\sqrt{\\Delta t}\\,Z\\Big], \\quad Z \\sim N(0,1)" ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "exact discretized step for geometric Brownian motion"@en .
+
+ns1:MonteCarloOptionPricing_LargeSampleAssumption a ns1:Assumption ;
+    rdfs:label "a sufficiently large number of paths is used"@en ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "The Monte Carlo estimator's standard error must be acceptably small for the resulting price to be useful; this requires a sufficiently large path count M, since the standard error decreases only as O(1/sqrt(M))."@en .
+
+ns1:MonteCarloOptionPricing_NoNativeEarlyExerciseLimitation a ns1:Limitation ;
+    rdfs:label "the basic method does not value early exercise"@en ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_LongstaffSchwartz2001 ;
+    skos:definition "Simulating paths forward and averaging terminal (or path-dependent) payoffs does not, by itself, determine the optimal early-exercise decision American-style options require, since that requires an estimate of the continuation value at each exercise date. Regression-based extensions such as Longstaff and Schwartz (2001) address this, but that is a distinct extension beyond the base method recorded here."@en .
+
+ns1:MonteCarloOptionPricing_NumberOfPaths a ns1:ModelInput ;
+    rdfs:label "number of simulated paths (M)"@en ;
+    ns1:unitNote "count (positive integer)" ;
+    skos:definition "Number of Monte Carlo sample paths simulated; a numerical-method parameter, not a market observable. Standard error of the price estimate decreases at rate O(1/sqrt(M))."@en .
+
+ns1:MonteCarloOptionPricing_RiskFreeRate a ns1:ModelInput ;
+    rdfs:label "risk-free interest rate (r)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/PERCENT> ;
+    ns1:unitNote "annualized, continuously compounded" ;
+    skos:definition "Constant risk-free rate used for risk-neutral drift and discounting."@en .
+
+ns1:MonteCarloOptionPricing_RiskNeutralValuationAssumption a ns1:Assumption ;
+    rdfs:label "risk-neutral valuation"@en ;
+    ns1:sourceEvidence ns1:MonteCarloOptionPricing_Evidence_Boyle1977 ;
+    skos:definition "The discounted price process is a martingale under the risk-neutral measure, so the fair value is the risk-neutral expected discounted payoff, estimated here by simulation rather than by a closed-form integral."@en .
+
+ns1:MonteCarloOptionPricing_SpotPrice a ns1:ModelInput ;
+    rdfs:label "spot price (S)"@en ;
+    ns1:unitNote "currency units matching the strike price" ;
+    skos:definition "Current observed price of the underlying asset."@en .
+
+ns1:MonteCarloOptionPricing_StrikePrice a ns1:ModelInput,
+        <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/StrikePrice> ;
+    rdfs:label "strike price (K)"@en ;
+    ns1:unitNote "currency units matching the spot price" ;
+    skos:definition "Predetermined price at which the option may be exercised."@en .
+
+ns1:MonteCarloOptionPricing_TheoreticalOptionPrice a ns1:ModelOutput ;
+    rdfs:label "theoretical option price (Monte Carlo estimate)"@en ;
+    skos:definition "The discounted, path-averaged payoff estimate, together with its standard error - unlike the other four models, this output carries explicit statistical (sampling) uncertainty rather than being a single deterministic number."@en .
+
+ns1:MonteCarloOptionPricing_TimeToMaturity a ns1:ModelInput ;
+    rdfs:label "time to maturity (T)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/YR> ;
+    ns1:unitNote "years" ;
+    skos:definition "Simulation horizon."@en .
+
+ns1:MonteCarloOptionPricing_Volatility a ns1:ModelInput ;
+    rdfs:label "volatility (sigma)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/PERCENT> ;
+    ns1:unitNote "annualized" ;
+    skos:definition "Volatility parameter of the simulated underlying process (e.g. constant sigma for a GBM path, or the parameters of whatever process is being simulated)."@en .
+
+ns1:SABRModel a ns1:PricingModel,
+        ns1:QuantitativeModel,
+        ns1:StochasticModel ;
+    rdfs:label "SABR model"@en ;
+    ns1:alternativeTo ns1:HestonModel ;
+    ns1:appliesTo <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/VanillaOption> ;
+    ns1:draftedBy "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)" ;
+    ns1:hasAssumption ns1:SABRModel_CEVForwardDynamicsAssumption,
+        ns1:SABRModel_CorrelatedShocksAssumption,
+        ns1:SABRModel_SABRVolatilityDynamicsAssumption ;
+    ns1:hasCalibrationParameter ns1:SABRModel_BetaExponent,
+        ns1:SABRModel_Correlation,
+        ns1:SABRModel_InitialVolatility,
+        ns1:SABRModel_VolOfVol ;
+    ns1:hasEquation ns1:SABRModel_ImpliedVolFormula,
+        ns1:SABRModel_SDE ;
+    ns1:hasInput ns1:SABRModel_ForwardPrice,
+        ns1:SABRModel_StrikePrice,
+        ns1:SABRModel_TimeToMaturity ;
+    ns1:hasLimitation ns1:SABRModel_ArbitrageRiskLimitation,
+        ns1:SABRModel_AsymptoticApproximationLimitation,
+        ns1:SABRModel_SmileOnlyLimitation ;
+    ns1:hasOutput ns1:SABRModel_ImpliedVolatility ;
+    ns1:hasSource ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    ns1:implementedBy ns1:ImplementationUnavailable ;
+    ns1:modelFamily ns1:StochasticVolatilityFamily ;
+    ns1:numericalMethod ns1:SingularPerturbationAsymptotic ;
+    ns1:requiresExerciseConvention <https://spec.edmcouncil.org/fibo/ontology/SEC/Debt/ExerciseConventions/EuropeanExerciseConvention> ;
+    ns1:reviewStatus ns1:NeedsReview ;
+    ns1:supportsEarlyExercise false ;
+    rdfs:comment "Draft schema version 0.1"@en,
+        "Hagan et al. use singular perturbation techniques on the SABR SDE system to obtain a closed-form asymptotic approximation for the Black-implied volatility as a function of strike and forward, rather than solving a pricing PDE or inverting a characteristic function directly."@en ;
+    skos:definition "Stochastic-volatility model for a forward price/rate F_t whose volatility alpha_t itself follows a driftless lognormal process, used chiefly to interpolate and manage the implied-volatility smile for European-style options, swaptions, and caps/floors via a closed-form asymptotic approximation for Black-implied volatility."@en .
+
+ns1:SABRModel_ArbitrageRiskLimitation a ns1:Limitation ;
+    rdfs:label "can imply negative densities in some regimes"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "The original asymptotic formula is widely reported in the subsequent quantitative-finance literature to admit arbitrage (e.g. negative implied probability densities) for some low-strike/long-maturity parameter combinations, which motivated later 'arbitrage-free SABR' refinements not covered by this record."@en .
+
+ns1:SABRModel_AsymptoticApproximationLimitation a ns1:Limitation ;
+    rdfs:label "asymptotic approximation, not an exact solution"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "The implied-volatility formula is a singular-perturbation (small-time / small-vol-of-vol) asymptotic expansion, not an exact closed-form solution of the SABR SDE system."@en .
+
+ns1:SABRModel_BetaExponent a ns1:CalibrationParameter ;
+    rdfs:label "CEV exponent (beta)"@en ;
+    rdfs:comment "Fixing beta by convention, then calibrating alpha/rho/nu, is the standard market practice described in the source paper's worked examples."@en ;
+    skos:definition "Exponent in the forward's CEV dynamics, in [0,1]; conventionally fixed by market segment/practitioner choice (e.g. 1 for lognormal-style, 0 for normal/Bachelier-style) rather than fit alongside the other parameters."@en .
+
+ns1:SABRModel_CEVForwardDynamicsAssumption a ns1:Assumption ;
+    rdfs:label "CEV-type forward dynamics"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "The forward F_t follows dF_t = alpha_t F_t^beta dW_t^1, a constant-elasticity-of-variance (CEV) process with exponent beta in [0,1]."@en .
+
+ns1:SABRModel_CorrelatedShocksAssumption a ns1:Assumption ;
+    rdfs:label "correlated forward/volatility shocks"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "The Brownian shocks driving the forward and its volatility may be correlated (dW^1 dW^2 = rho*dt)."@en .
+
+ns1:SABRModel_Correlation a ns1:CalibrationParameter ;
+    rdfs:label "correlation (rho)"@en ;
+    skos:definition "Correlation between forward and volatility shocks; controls smile skew."@en .
+
+ns1:SABRModel_ForwardPrice a ns1:ModelInput ;
+    rdfs:label "forward price/rate (F)"@en ;
+    ns1:unitNote "matches the underlying's quoting convention" ;
+    skos:definition "Current forward price or rate of the underlying (e.g. a forward swap rate for a swaption)."@en .
+
+ns1:SABRModel_ImpliedVolFormula a ns1:Equation ;
+    rdfs:label "closed-form asymptotic Black-implied-volatility approximation"@en ;
+    ns1:qualitativeOnly true ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "Hagan, Kumar, Lesniewski, and Woodward derive a multi-term closed-form asymptotic expansion for Black-implied volatility as a function of the forward, strike, and the four SABR parameters (their eq. 2.17, commonly called 'the Hagan formula'). The full multi-term expression is not transcribed here from memory, to avoid transcription error on a formula with several correction terms; see the source pages for the exact expression."@en .
+
+ns1:SABRModel_ImpliedVolatility a ns1:ModelOutput ;
+    rdfs:label "Black-implied volatility"@en ;
+    skos:definition "SABR's headline output is an implied volatility (to be used inside a separate Black-76/Black-Scholes-style formula to get a price), not a price directly - a deliberate distinction from Black-Scholes-Merton, Heston, the binomial tree, and Monte Carlo, which all output a price."@en .
+
+ns1:SABRModel_InitialVolatility a ns1:CalibrationParameter ;
+    rdfs:label "initial volatility (alpha)"@en ;
+    skos:definition "Volatility level at time 0; together with rho and nu, fit to the observed smile for a fixed beta."@en .
+
+ns1:SABRModel_SABRVolatilityDynamicsAssumption a ns1:Assumption,
+        ns1:StochasticVolatilityAssumption ;
+    rdfs:label "driftless lognormal volatility, no mean reversion"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "The volatility alpha_t follows dalpha_t = nu*alpha_t*dW_t^2 - a driftless lognormal (geometric Brownian motion) process with NO mean-reversion term, in contrast to Heston's mean-reverting CIR variance process."@en .
+
+ns1:SABRModel_SDE a ns1:Equation ;
+    rdfs:label "SABR stochastic differential equation system"@en ;
+    ns1:contentMathML "<apply><eq/><apply><diff/><ci>F</ci></apply><apply><times/><ci>alpha</ci><apply><power/><ci>F</ci><ci>beta</ci></apply><ci>dW1</ci></apply></apply>" ;
+    ns1:latex "dF_t = \\alpha_t F_t^{\\beta}\\,dW_t^1, \\qquad d\\alpha_t = \\nu\\,\\alpha_t\\,dW_t^2, \\qquad dW_t^1\\,dW_t^2 = \\rho\\,dt" ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "SABR stochastic differential equation system"@en .
+
+ns1:SABRModel_SmileOnlyLimitation a ns1:Limitation ;
+    rdfs:label "a smile/vol model, not a full pricing engine"@en ;
+    ns1:sourceEvidence ns1:SABRModel_Evidence_HaganEtAl2002 ;
+    skos:definition "SABR produces an implied volatility to feed into a separate pricing formula; it is not itself a self-contained pricing or early-exercise engine the way the binomial tree is."@en .
+
+ns1:SABRModel_StrikePrice a ns1:ModelInput,
+        <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/StrikePrice> ;
+    rdfs:label "strike (K)"@en ;
+    ns1:unitNote "matches the forward's quoting convention" ;
+    skos:definition "Strike of the option whose implied volatility is being computed."@en .
+
+ns1:SABRModel_TimeToMaturity a ns1:ModelInput ;
+    rdfs:label "time to maturity (T)"@en ;
+    ns1:qudtUnit <http://qudt.org/vocab/unit/YR> ;
+    ns1:unitNote "years" ;
+    skos:definition "Time remaining until expiration."@en .
+
+ns1:SABRModel_VolOfVol a ns1:CalibrationParameter ;
+    rdfs:label "volatility of volatility (nu)"@en ;
+    skos:definition "Volatility of the volatility process; controls smile curvature."@en .
+
+ns1:MonteCarloOptionPricing_Evidence_LongstaffSchwartz2001 a ns1:Evidence ;
+    rdfs:label "Valuing American Options by Simulation: A Simple Least-Squares Approach"@en ;
+    ns1:claimText "Proposes estimating the conditional expected continuation value by least-squares regression across simulated paths, enabling Monte Carlo valuation of American-style and other early-exercise features that the basic simulate-and-average method cannot handle on its own." ;
+    ns1:retrievalDate "2026-09-07"^^xsd:date ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://academic.oup.com/rfs/article-abstract/14/1/113/1571082"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "Francis A. Longstaff and Eduardo S. Schwartz (2001). \"Valuing American Options by Simulation: A Simple Least-Squares Approach.\" Review of Financial Studies 14(1), pp. 113-147." ;
+    dcterms:creator "Francis A. Longstaff and Eduardo S. Schwartz" ;
+    dcterms:issued "2001" ;
+    dcterms:title "Valuing American Options by Simulation: A Simple Least-Squares Approach" .
+
+ns1:MonteCarloOptionPricing_Evidence_Boyle1977 a ns1:Evidence ;
+    rdfs:label "Options: A Monte Carlo Approach"@en ;
+    ns1:claimText "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs." ;
+    ns1:retrievalDate "2026-09-07"^^xsd:date ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338." ;
+    dcterms:creator "Phelim P. Boyle" ;
+    dcterms:issued "1977" ;
+    dcterms:title "Options: A Monte Carlo Approach" .
+
+ns1:BinomialTreeModel_Evidence_CoxRossRubinstein1979 a ns1:Evidence ;
+    rdfs:label "Option Pricing: A Simplified Approach"@en ;
+    ns1:claimText "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal." ;
+    ns1:retrievalDate "2026-09-07"^^xsd:date ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263." ;
+    dcterms:creator "John C. Cox, Stephen A. Ross, and Mark Rubinstein" ;
+    dcterms:issued "1979" ;
+    dcterms:title "Option Pricing: A Simplified Approach" .
+
+ns1:SABRModel_Evidence_HaganEtAl2002 a ns1:Evidence ;
+    rdfs:label "Managing Smile Risk"@en ;
+    ns1:claimText "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike." ;
+    ns1:retrievalDate "2026-09-07"^^xsd:date ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108." ;
+    dcterms:creator "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward" ;
+    dcterms:issued "2002" ;
+    dcterms:title "Managing Smile Risk" .
+
+ns1:HestonModel_Evidence_Heston1993 a ns1:Evidence ;
+    rdfs:label "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"@en ;
+    ns1:claimText "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options." ;
+    ns1:retrievalDate "2026-09-07"^^xsd:date ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343." ;
+    dcterms:creator "Steven L. Heston" ;
+    dcterms:issued "1993" ;
+    dcterms:title "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options" .
+

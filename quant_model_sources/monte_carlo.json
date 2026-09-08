@@ -1,0 +1,89 @@
+{
+  "model_key": "monte-carlo",
+  "uri_local_name": "MonteCarloOptionPricing",
+  "label": "Monte Carlo option-pricing method",
+  "definition": "Values a derivative by simulating many discretized risk-neutral sample paths of the underlying, computing the discounted payoff along each path, and averaging to estimate the risk-neutral expected discounted payoff.",
+  "rdf_types": ["PricingModel"],
+  "model_family": "SimulationFamily",
+  "applies_to": ["fibo-der-drc-opt:VanillaOption"],
+  "requires_exercise_convention": "fibo-sec-dbt-ex:EuropeanExerciseConvention",
+  "supports_early_exercise": false,
+  "numerical_method": "MonteCarloSimulation",
+  "numerical_method_note": "Simulates M discretized sample paths under the risk-neutral measure, evaluates the payoff at maturity (or along the path, for path-dependent payoffs) on each, discounts, and averages. Variance-reduction techniques (e.g. antithetic variates, control variates) are commonly layered on top to improve efficiency for a given path count.",
+
+  "inputs": [
+    {"local_name": "SpotPrice", "label": "spot price (S)", "definition": "Current observed price of the underlying asset.", "unit_note": "currency units matching the strike price"},
+    {"local_name": "StrikePrice", "label": "strike price (K)", "definition": "Predetermined price at which the option may be exercised.", "unit_note": "currency units matching the spot price", "extra_types": ["fibo-der-drc-opt:StrikePrice"]},
+    {"local_name": "RiskFreeRate", "label": "risk-free interest rate (r)", "definition": "Constant risk-free rate used for risk-neutral drift and discounting.", "unit_note": "annualized, continuously compounded", "qudt_unit": "PERCENT"},
+    {"local_name": "Volatility", "label": "volatility (sigma)", "definition": "Volatility parameter of the simulated underlying process (e.g. constant sigma for a GBM path, or the parameters of whatever process is being simulated).", "unit_note": "annualized", "qudt_unit": "PERCENT"},
+    {"local_name": "TimeToMaturity", "label": "time to maturity (T)", "definition": "Simulation horizon.", "unit_note": "years", "qudt_unit": "YR"},
+    {"local_name": "NumberOfPaths", "label": "number of simulated paths (M)", "definition": "Number of Monte Carlo sample paths simulated; a numerical-method parameter, not a market observable. Standard error of the price estimate decreases at rate O(1/sqrt(M)).", "unit_note": "count (positive integer)"}
+  ],
+  "outputs": [
+    {"local_name": "TheoreticalOptionPrice", "label": "theoretical option price (Monte Carlo estimate)", "definition": "The discounted, path-averaged payoff estimate, together with its standard error - unlike the other four models, this output carries explicit statistical (sampling) uncertainty rather than being a single deterministic number."}
+  ],
+  "assumptions": [
+    {"local_name": "RiskNeutralValuationAssumption", "label": "risk-neutral valuation", "definition": "The discounted price process is a martingale under the risk-neutral measure, so the fair value is the risk-neutral expected discounted payoff, estimated here by simulation rather than by a closed-form integral.", "evidence_ref": "boyle-1977"},
+    {"local_name": "AccurateDiscretizationAssumption", "label": "the underlying's SDE can be simulated accurately", "definition": "The chosen discretization scheme (e.g. exact lognormal stepping for GBM, or Euler-Maruyama for a more general SDE) introduces acceptably small bias relative to the true continuous-time process.", "evidence_ref": "boyle-1977"},
+    {"local_name": "LargeSampleAssumption", "label": "a sufficiently large number of paths is used", "definition": "The Monte Carlo estimator's standard error must be acceptably small for the resulting price to be useful; this requires a sufficiently large path count M, since the standard error decreases only as O(1/sqrt(M)).", "evidence_ref": "boyle-1977"}
+  ],
+  "limitations": [
+    {"local_name": "ConvergenceRateLimitation", "label": "slow O(1/sqrt(M)) convergence", "definition": "Halving the standard error requires quadrupling the number of paths, making high-precision estimates computationally expensive without variance-reduction techniques.", "evidence_ref": "boyle-1977"},
+    {"local_name": "NoNativeEarlyExerciseLimitation", "label": "the basic method does not value early exercise", "definition": "Simulating paths forward and averaging terminal (or path-dependent) payoffs does not, by itself, determine the optimal early-exercise decision American-style options require, since that requires an estimate of the continuation value at each exercise date. Regression-based extensions such as Longstaff and Schwartz (2001) address this, but that is a distinct extension beyond the base method recorded here.", "evidence_ref": "longstaff-schwartz-2001"}
+  ],
+  "calibration_parameters": [],
+  "equations": [
+    {
+      "local_name": "GBMSimulationStep",
+      "label": "exact discretized step for geometric Brownian motion",
+      "latex": "S_{t+\\Delta t} = S_t \\exp\\!\\Big[(r - q - \\tfrac{1}{2}\\sigma^2)\\Delta t + \\sigma\\sqrt{\\Delta t}\\,Z\\Big], \\quad Z \\sim N(0,1)",
+      "content_mathml": "<apply><eq/><ci>S_next</ci><apply><times/><ci>S</ci><apply><exp/><apply><plus/><apply><times/><apply><minus/><apply><minus/><ci>r</ci><ci>q</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply></apply></apply><ci>dt</ci></apply><apply><times/><ci>sigma</ci><apply><root/><ci>dt</ci></apply><ci>Z</ci></apply></apply></apply></apply></apply>",
+      "qualitative_only": false,
+      "evidence_ref": "boyle-1977"
+    },
+    {
+      "local_name": "Estimator",
+      "label": "discounted-payoff Monte Carlo estimator",
+      "latex": "\\hat{C} = e^{-rT} \\cdot \\frac{1}{M} \\sum_{i=1}^{M} \\text{payoff}\\big(S_T^{(i)}\\big)",
+      "content_mathml": "<apply><eq/><ci>C_hat</ci><apply><times/><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><divide/><apply><sum/><bvar><ci>i</ci></bvar><apply><csymbol>payoff</csymbol><ci>S_T_i</ci></apply></apply><ci>M</ci></apply></apply></apply></apply>",
+      "qualitative_only": false,
+      "evidence_ref": "boyle-1977"
+    }
+  ],
+  "implementation": {"available": false},
+  "generalized_by": [],
+  "generalizes": [],
+  "alternative_to": ["BinomialTreeModel"],
+  "sources": [
+    {
+      "id": "boyle-1977",
+      "title": "Options: A Monte Carlo Approach",
+      "creators": "Phelim P. Boyle",
+      "year": 1977,
+      "venue": "Journal of Financial Economics",
+      "volume": "4",
+      "issue": "3",
+      "pages": "323-338",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+      "source_type": "PeerReviewedPaper",
+      "retrieval_date": "2026-09-07",
+      "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs."
+    },
+    {
+      "id": "longstaff-schwartz-2001",
+      "title": "Valuing American Options by Simulation: A Simple Least-Squares Approach",
+      "creators": "Francis A. Longstaff and Eduardo S. Schwartz",
+      "year": 2001,
+      "venue": "Review of Financial Studies",
+      "volume": "14",
+      "issue": "1",
+      "pages": "113-147",
+      "url": "https://academic.oup.com/rfs/article-abstract/14/1/113/1571082",
+      "source_type": "PeerReviewedPaper",
+      "retrieval_date": "2026-09-07",
+      "claim_text": "Proposes estimating the conditional expected continuation value by least-squares regression across simulated paths, enabling Monte Carlo valuation of American-style and other early-exercise features that the basic simulate-and-average method cannot handle on its own."
+    }
+  ],
+  "version": "0.1",
+  "drafted_by": "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)"
+}

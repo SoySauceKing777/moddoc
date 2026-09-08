@@ -1,0 +1,2203 @@
+{
+  "generated_at": "2026-09-08T09:06:18.922501+00:00",
+  "models": [
+    {
+      "uri": "http://learning.local/quantmodel#BlackScholesMerton",
+      "local_name": "BlackScholesMerton",
+      "label": "Black-Scholes-Merton model",
+      "definition": "Closed-form solution for the theoretical price of a European-style vanilla option on an asset whose price follows geometric Brownian motion with constant volatility, derived from a continuously-rebalanced riskless hedge / no-arbitrage argument.",
+      "asserted_types": [
+        "PricingModel",
+        "QuantitativeModel"
+      ],
+      "inferred_types": [
+        "EuropeanOptionPricingModel"
+      ],
+      "model_family": "closed-form",
+      "numerical_method": "closed-form evaluation",
+      "supports_early_exercise": false,
+      "fibo_links": {
+        "appliesTo": [
+          "VanillaOption"
+        ],
+        "requiresExerciseConvention": [
+          "EuropeanExerciseConvention"
+        ]
+      },
+      "inputs": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_TimeToMaturity",
+          "label": "time to maturity (T)",
+          "definition": "Time remaining until the option's expiration date.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_SpotPrice",
+          "label": "spot price (S)",
+          "definition": "Current observed price of the underlying asset.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_StrikePrice",
+          "label": "strike price (K)",
+          "definition": "Predetermined price at which the option may be exercised.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_RiskFreeRate",
+          "label": "risk-free interest rate (r)",
+          "definition": "Continuously-compounded, constant risk-free rate over the option's life.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_Volatility",
+          "label": "volatility (sigma)",
+          "definition": "Constant annualized standard deviation of the underlying's continuously-compounded returns.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_DividendYield",
+          "label": "continuous dividend yield (q)",
+          "definition": "Continuously-compounded dividend yield paid by the underlying. Zero in the original 1973 Black-Scholes paper; the continuous-yield extension is Merton's (1973).",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "outputs": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_TheoreticalOptionPrice",
+          "label": "theoretical option price",
+          "definition": "The model's closed-form fair value for a European call or put with the given inputs, evaluated with the formula matching the requested payoff type.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "assumptions": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_NoDividendsAssumption",
+          "label": "no dividends during the option's life",
+          "definition": "The underlying pays no dividends before expiration. Relaxed by Merton's (1973) continuous-dividend-yield extension, captured as the optional DividendYield input above.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_FrictionlessMarketAssumption",
+          "label": "frictionless, continuous market",
+          "definition": "No transaction costs or taxes; trading is continuous; the underlying is infinitely divisible; short selling is permitted with full use of proceeds.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_LognormalDynamicsAssumption",
+          "label": "lognormal underlying dynamics",
+          "definition": "The underlying's price follows geometric Brownian motion with constant drift and constant volatility, so its price at any future date is lognormally distributed.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_ConstantRiskFreeRateAssumption",
+          "label": "constant, known risk-free rate",
+          "definition": "The risk-free interest rate is constant and known over the option's life.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_NoArbitrageAssumption",
+          "label": "no arbitrage / perfect replication",
+          "definition": "A continuously-rebalanced portfolio of the underlying and a riskless bond can replicate the option's payoff exactly, so the option's price must equal the replicating portfolio's cost to avoid a riskless arbitrage profit.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_ConstantVolatilityAssumption",
+          "label": "constant, known volatility",
+          "definition": "Volatility is constant and known over the option's life (not itself stochastic).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_ConstantVolatilityLimitation",
+          "label": "constant volatility contradicted by observed option prices",
+          "definition": "Real markets exhibit a volatility smile/skew - implied volatility varies by strike and maturity - which a single constant sigma cannot reproduce. This empirical departure is a primary motivation for stochastic-volatility models such as Heston (1993).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "States that correlation between volatility and the spot asset's price is important for explaining return skewness and strike-price biases in the Black-Scholes (1973) model - i.e. the constant-volatility assumption does not match observed option prices.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_NoEarlyExerciseLimitation",
+          "label": "does not value early exercise",
+          "definition": "The closed-form solution values European-style exercise only. It does not, and cannot, value the optimal early-exercise decision American-style options require; see the binomial tree model for a technique that does.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_FrictionlessMarketLimitation",
+          "label": "idealized, frictionless market",
+          "definition": "Continuous hedging with no transaction costs is not achievable in practice; real-world hedging error is not captured by the formula.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "calibration_parameters": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_ImpliedVolatilityParam",
+          "label": "implied volatility",
+          "definition": "In practice, sigma is usually not statistically estimated from historical returns but backed out ('implied') by inverting the closed-form formula against an observed market option price - a single-parameter calibration, in contrast to Heston's or SABR's multi-parameter calibration to an entire volatility surface.",
+          "comment": "Not a claim from the 1973 paper itself (which assumes sigma is simply known); this describes standard subsequent market practice.",
+          "evidence": []
+        }
+      ],
+      "equations": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_CallFormula",
+          "label": "closed-form European call price",
+          "definition": "closed-form European call price",
+          "latex": "C = S e^{-qT} N(d_1) - K e^{-rT} N(d_2), \\quad d_1 = \\frac{\\ln(S/K) + (r - q + \\sigma^2/2)T}{\\sigma\\sqrt{T}}, \\quad d_2 = d_1 - \\sigma\\sqrt{T}",
+          "content_mathml": "<apply><eq/><ci>C</ci><apply><minus/><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d1</ci></apply></apply><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d2</ci></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_Merton1973",
+              "title": "Theory of Rational Option Pricing",
+              "creators": "Robert C. Merton",
+              "citation": "Robert C. Merton (1973). \"Theory of Rational Option Pricing.\" Bell Journal of Economics and Management Science 4(1), pp. 141-183.",
+              "url": "https://www.jstor.org/stable/3003143",
+              "claim_text": "Provides a rigorous alternative derivation of the Black-Scholes formula and extends it to a continuous, constant dividend yield - the closed-form call/put expressions used here include Merton's dividend-yield term q.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_PutFormula",
+          "label": "closed-form European put price",
+          "definition": "closed-form European put price",
+          "latex": "P = K e^{-rT} N(-d_2) - S e^{-qT} N(-d_1)",
+          "content_mathml": "<apply><eq/><ci>P</ci><apply><minus/><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d2</ci></apply></apply></apply><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d1</ci></apply></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_Merton1973",
+              "title": "Theory of Rational Option Pricing",
+              "creators": "Robert C. Merton",
+              "citation": "Robert C. Merton (1973). \"Theory of Rational Option Pricing.\" Bell Journal of Economics and Management Science 4(1), pp. 141-183.",
+              "url": "https://www.jstor.org/stable/3003143",
+              "claim_text": "Provides a rigorous alternative derivation of the Black-Scholes formula and extends it to a continuous, constant dividend yield - the closed-form call/put expressions used here include Merton's dividend-yield term q.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_PDE",
+          "label": "Black-Scholes partial differential equation",
+          "definition": "Black-Scholes partial differential equation",
+          "latex": "\\frac{\\partial V}{\\partial t} + \\frac{1}{2}\\sigma^2 S^2 \\frac{\\partial^2 V}{\\partial S^2} + (r-q) S \\frac{\\partial V}{\\partial S} - rV = 0",
+          "content_mathml": "<apply><eq/><apply><plus/><apply><diff/><bvar><ci>t</ci></bvar><ci>V</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply><apply><power/><ci>S</ci><cn>2</cn></apply><apply><diff/><bvar><ci>S</ci><degree><cn>2</cn></degree></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci><ci>q</ci></apply><ci>S</ci><apply><diff/><bvar><ci>S</ci></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci></apply><ci>V</ci></apply></apply><cn>0</cn></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+              "title": "The Pricing of Options and Corporate Liabilities",
+              "creators": "Fischer Black and Myron Scholes",
+              "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+              "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+              "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_Merton1973",
+          "title": "Theory of Rational Option Pricing",
+          "creators": "Robert C. Merton",
+          "citation": "Robert C. Merton (1973). \"Theory of Rational Option Pricing.\" Bell Journal of Economics and Management Science 4(1), pp. 141-183.",
+          "url": "https://www.jstor.org/stable/3003143",
+          "claim_text": "Provides a rigorous alternative derivation of the Black-Scholes formula and extends it to a continuous, constant dividend yield - the closed-form call/put expressions used here include Merton's dividend-yield term q.",
+          "retrieval_date": "2026-09-07"
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+          "title": "The Pricing of Options and Corporate Liabilities",
+          "creators": "Fischer Black and Myron Scholes",
+          "citation": "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654.",
+          "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
+          "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE).",
+          "retrieval_date": "2026-09-07"
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_Heston1993",
+          "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+          "creators": "Steven L. Heston",
+          "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+          "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+          "claim_text": "States that correlation between volatility and the spot asset's price is important for explaining return skewness and strike-price biases in the Black-Scholes (1973) model - i.e. the constant-volatility assumption does not match observed option prices.",
+          "retrieval_date": "2026-09-07"
+        }
+      ],
+      "implementation": {
+        "status": "valid",
+        "python_path": "quant_model_impl.black_scholes.black_scholes_price"
+      },
+      "generalizes": [],
+      "generalized_by": [
+        "binomial tree model (Cox-Ross-Rubinstein)",
+        "Heston stochastic-volatility model"
+      ],
+      "alternative_to": [],
+      "review_status": "Approved",
+      "where": "approved",
+      "shacl_conforms": true,
+      "shacl_report": null,
+      "provenance_issues": []
+    },
+    {
+      "uri": "http://learning.local/quantmodel#SABRModel",
+      "local_name": "SABRModel",
+      "label": "SABR model",
+      "definition": "Stochastic-volatility model for a forward price/rate F_t whose volatility alpha_t itself follows a driftless lognormal process, used chiefly to interpolate and manage the implied-volatility smile for European-style options, swaptions, and caps/floors via a closed-form asymptotic approximation for Black-implied volatility.",
+      "asserted_types": [
+        "PricingModel",
+        "QuantitativeModel",
+        "StochasticModel"
+      ],
+      "inferred_types": [
+        "EuropeanOptionPricingModel",
+        "StochasticVolatilityModel"
+      ],
+      "model_family": "stochastic volatility",
+      "numerical_method": "singular-perturbation asymptotic expansion",
+      "supports_early_exercise": false,
+      "fibo_links": {
+        "appliesTo": [
+          "VanillaOption"
+        ],
+        "requiresExerciseConvention": [
+          "EuropeanExerciseConvention"
+        ]
+      },
+      "inputs": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_ForwardPrice",
+          "label": "forward price/rate (F)",
+          "definition": "Current forward price or rate of the underlying (e.g. a forward swap rate for a swaption).",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_TimeToMaturity",
+          "label": "time to maturity (T)",
+          "definition": "Time remaining until expiration.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_StrikePrice",
+          "label": "strike (K)",
+          "definition": "Strike of the option whose implied volatility is being computed.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "outputs": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_ImpliedVolatility",
+          "label": "Black-implied volatility",
+          "definition": "SABR's headline output is an implied volatility (to be used inside a separate Black-76/Black-Scholes-style formula to get a price), not a price directly - a deliberate distinction from Black-Scholes-Merton, Heston, the binomial tree, and Monte Carlo, which all output a price.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "assumptions": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_CorrelatedShocksAssumption",
+          "label": "correlated forward/volatility shocks",
+          "definition": "The Brownian shocks driving the forward and its volatility may be correlated (dW^1 dW^2 = rho*dt).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_SABRVolatilityDynamicsAssumption",
+          "label": "driftless lognormal volatility, no mean reversion",
+          "definition": "The volatility alpha_t follows dalpha_t = nu*alpha_t*dW_t^2 - a driftless lognormal (geometric Brownian motion) process with NO mean-reversion term, in contrast to Heston's mean-reverting CIR variance process.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_CEVForwardDynamicsAssumption",
+          "label": "CEV-type forward dynamics",
+          "definition": "The forward F_t follows dF_t = alpha_t F_t^beta dW_t^1, a constant-elasticity-of-variance (CEV) process with exponent beta in [0,1].",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_AsymptoticApproximationLimitation",
+          "label": "asymptotic approximation, not an exact solution",
+          "definition": "The implied-volatility formula is a singular-perturbation (small-time / small-vol-of-vol) asymptotic expansion, not an exact closed-form solution of the SABR SDE system.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_SmileOnlyLimitation",
+          "label": "a smile/vol model, not a full pricing engine",
+          "definition": "SABR produces an implied volatility to feed into a separate pricing formula; it is not itself a self-contained pricing or early-exercise engine the way the binomial tree is.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_ArbitrageRiskLimitation",
+          "label": "can imply negative densities in some regimes",
+          "definition": "The original asymptotic formula is widely reported in the subsequent quantitative-finance literature to admit arbitrage (e.g. negative implied probability densities) for some low-strike/long-maturity parameter combinations, which motivated later 'arbitrage-free SABR' refinements not covered by this record.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "calibration_parameters": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_VolOfVol",
+          "label": "volatility of volatility (nu)",
+          "definition": "Volatility of the volatility process; controls smile curvature.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_Correlation",
+          "label": "correlation (rho)",
+          "definition": "Correlation between forward and volatility shocks; controls smile skew.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_BetaExponent",
+          "label": "CEV exponent (beta)",
+          "definition": "Exponent in the forward's CEV dynamics, in [0,1]; conventionally fixed by market segment/practitioner choice (e.g. 1 for lognormal-style, 0 for normal/Bachelier-style) rather than fit alongside the other parameters.",
+          "comment": "Fixing beta by convention, then calibrating alpha/rho/nu, is the standard market practice described in the source paper's worked examples.",
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_InitialVolatility",
+          "label": "initial volatility (alpha)",
+          "definition": "Volatility level at time 0; together with rho and nu, fit to the observed smile for a fixed beta.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "equations": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_SDE",
+          "label": "SABR stochastic differential equation system",
+          "definition": "SABR stochastic differential equation system",
+          "latex": "dF_t = \\alpha_t F_t^{\\beta}\\,dW_t^1, \\qquad d\\alpha_t = \\nu\\,\\alpha_t\\,dW_t^2, \\qquad dW_t^1\\,dW_t^2 = \\rho\\,dt",
+          "content_mathml": "<apply><eq/><apply><diff/><ci>F</ci></apply><apply><times/><ci>alpha</ci><apply><power/><ci>F</ci><ci>beta</ci></apply><ci>dW1</ci></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_ImpliedVolFormula",
+          "label": "closed-form asymptotic Black-implied-volatility approximation",
+          "definition": "Hagan, Kumar, Lesniewski, and Woodward derive a multi-term closed-form asymptotic expansion for Black-implied volatility as a function of the forward, strike, and the four SABR parameters (their eq. 2.17, commonly called 'the Hagan formula'). The full multi-term expression is not transcribed here from memory, to avoid transcription error on a formula with several correction terms; see the source pages for the exact expression.",
+          "latex": null,
+          "content_mathml": null,
+          "qualitative_only": true,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+              "title": "Managing Smile Risk",
+              "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+              "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+              "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+              "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "uri": "http://learning.local/quantmodel#SABRModel_Evidence_HaganEtAl2002",
+          "title": "Managing Smile Risk",
+          "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+          "citation": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward (2002). \"Managing Smile Risk.\" Wilmott Magazine pp. 84-108.",
+          "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+          "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike.",
+          "retrieval_date": "2026-09-07"
+        }
+      ],
+      "implementation": {
+        "status": "unavailable"
+      },
+      "generalizes": [],
+      "generalized_by": [],
+      "alternative_to": [
+        "Heston stochastic-volatility model"
+      ],
+      "review_status": "NeedsReview",
+      "where": "draft",
+      "shacl_conforms": true,
+      "shacl_report": null,
+      "provenance_issues": []
+    },
+    {
+      "uri": "http://learning.local/quantmodel#BinomialTreeModel",
+      "local_name": "BinomialTreeModel",
+      "label": "binomial tree model (Cox-Ross-Rubinstein)",
+      "definition": "Discrete-time lattice model that discretizes the underlying's price evolution into up/down moves over N steps and values an option by backward induction from terminal payoffs, checking at every node whether immediate exercise beats continuation.",
+      "asserted_types": [
+        "PricingModel",
+        "QuantitativeModel"
+      ],
+      "inferred_types": [
+        "AmericanOptionPricingModel"
+      ],
+      "model_family": "lattice",
+      "numerical_method": "backward induction on a recombining lattice",
+      "supports_early_exercise": true,
+      "fibo_links": {
+        "appliesTo": [
+          "VanillaOption"
+        ],
+        "requiresExerciseConvention": [
+          "AmericanExerciseConvention"
+        ]
+      },
+      "inputs": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_TimeToMaturity",
+          "label": "time to maturity (T)",
+          "definition": "Time remaining until expiration, divided into N steps of length T/N.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_Volatility",
+          "label": "volatility (sigma)",
+          "definition": "Constant annualized volatility used to set the lattice's up/down factors.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_RiskFreeRate",
+          "label": "risk-free interest rate (r)",
+          "definition": "Continuously-compounded, constant risk-free rate used for risk-neutral discounting.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_StrikePrice",
+          "label": "strike price (K)",
+          "definition": "Predetermined price at which the option may be exercised.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_SpotPrice",
+          "label": "spot price (S)",
+          "definition": "Current observed price of the underlying asset.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_NumberOfSteps",
+          "label": "number of time steps (N)",
+          "definition": "Number of discrete steps the lattice divides [0, T] into; a numerical-method parameter, not a market observable. Larger N reduces discretization error but increases computation.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "outputs": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_TheoreticalOptionPrice",
+          "label": "theoretical option price",
+          "definition": "The lattice's backward-induction value at the root node, for either European or American exercise depending on whether the exercise check is applied at interior nodes.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "assumptions": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_RiskNeutralValuationAssumption",
+          "label": "risk-neutral valuation",
+          "definition": "Discounted expected payoff under the risk-neutral probability p equals the option's fair value; p is chosen so the discounted underlying is itself a martingale on the lattice.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_NoArbitrageAssumption",
+          "label": "no arbitrage on the lattice",
+          "definition": "The up/down/risk-free returns at each step admit no riskless arbitrage (d < e^{r*T/N} < u).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_CRRParameterizationAssumption",
+          "label": "CRR up/down parameterization converges to lognormal dynamics",
+          "definition": "Up/down factors u = e^{sigma*sqrt(T/N)}, d = 1/u are chosen so that, as N grows, the discrete-time lattice process converges to the same geometric Brownian motion Black-Scholes assumes.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_DiscretizationErrorLimitation",
+          "label": "finite-N discretization error",
+          "definition": "For finite N the lattice price only approximates the continuous-time (Black-Scholes) limit; N must be increased for a European-style contract's lattice price to converge to the closed-form price.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_ComputationalCostLimitation",
+          "label": "cost grows with the number of steps",
+          "definition": "A full binomial tree has O(N^2) node evaluations, which becomes expensive for large N or when repeated for calibration.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "calibration_parameters": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_CRRDerivedParameters",
+          "label": "u, d, p (derived, not calibrated)",
+          "definition": "The up factor, down factor, and risk-neutral probability are DERIVED algebraically from sigma, r, and the step size, rather than fit to market data by optimization - unlike Heston's or SABR's calibration parameters.",
+          "comment": "Included here for completeness of the CalibrationParameter slot; it is a deliberate contrast with the multi-parameter optimization Heston/SABR require.",
+          "evidence": []
+        }
+      ],
+      "equations": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_BackwardInductionRecursion",
+          "label": "backward-induction value recursion with early-exercise check",
+          "definition": "backward-induction value recursion with early-exercise check",
+          "latex": "V_i^{n} = \\max\\big(\\text{exercise}(S_i^n),\\ e^{-r\\Delta t}[p\\,V_{i+1}^{n+1} + (1-p)\\,V_i^{n+1}]\\big)",
+          "content_mathml": "<apply><eq/><ci>V_i_n</ci><apply><max/><ci>exercise_i_n</ci><apply><times/><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>dt</ci></apply></apply><apply><plus/><apply><times/><ci>p</ci><ci>V_i1_n1</ci></apply><apply><times/><apply><minus/><cn>1</cn><ci>p</ci></apply><ci>V_i_n1</ci></apply></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_CRRParameterization",
+          "label": "CRR up/down factors and risk-neutral probability",
+          "definition": "CRR up/down factors and risk-neutral probability",
+          "latex": "u = e^{\\sigma\\sqrt{\\Delta t}}, \\quad d = \\frac{1}{u}, \\quad p = \\frac{e^{(r-q)\\Delta t} - d}{u - d}, \\quad \\Delta t = T/N",
+          "content_mathml": "<apply><eq/><ci>u</ci><apply><exp/><apply><times/><ci>sigma</ci><apply><root/><ci>dt</ci></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+              "title": "Option Pricing: A Simplified Approach",
+              "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+              "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+              "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "uri": "http://learning.local/quantmodel#BinomialTreeModel_Evidence_CoxRossRubinstein1979",
+          "title": "Option Pricing: A Simplified Approach",
+          "creators": "John C. Cox, Stephen A. Ross, and Mark Rubinstein",
+          "citation": "John C. Cox, Stephen A. Ross, and Mark Rubinstein (1979). \"Option Pricing: A Simplified Approach.\" Journal of Financial Economics 7(3), pp. 229-263.",
+          "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
+          "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal.",
+          "retrieval_date": "2026-09-07"
+        }
+      ],
+      "implementation": {
+        "status": "unavailable"
+      },
+      "generalizes": [
+        "Black-Scholes-Merton model"
+      ],
+      "generalized_by": [],
+      "alternative_to": [
+        "Monte Carlo option-pricing method"
+      ],
+      "review_status": "NeedsReview",
+      "where": "draft",
+      "shacl_conforms": true,
+      "shacl_report": null,
+      "provenance_issues": []
+    },
+    {
+      "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing",
+      "local_name": "MonteCarloOptionPricing",
+      "label": "Monte Carlo option-pricing method",
+      "definition": "Values a derivative by simulating many discretized risk-neutral sample paths of the underlying, computing the discounted payoff along each path, and averaging to estimate the risk-neutral expected discounted payoff.",
+      "asserted_types": [
+        "PricingModel",
+        "QuantitativeModel"
+      ],
+      "inferred_types": [
+        "EuropeanOptionPricingModel"
+      ],
+      "model_family": "simulation",
+      "numerical_method": "Monte Carlo simulation",
+      "supports_early_exercise": false,
+      "fibo_links": {
+        "appliesTo": [
+          "VanillaOption"
+        ],
+        "requiresExerciseConvention": [
+          "EuropeanExerciseConvention"
+        ]
+      },
+      "inputs": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_NumberOfPaths",
+          "label": "number of simulated paths (M)",
+          "definition": "Number of Monte Carlo sample paths simulated; a numerical-method parameter, not a market observable. Standard error of the price estimate decreases at rate O(1/sqrt(M)).",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_TimeToMaturity",
+          "label": "time to maturity (T)",
+          "definition": "Simulation horizon.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_RiskFreeRate",
+          "label": "risk-free interest rate (r)",
+          "definition": "Constant risk-free rate used for risk-neutral drift and discounting.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_SpotPrice",
+          "label": "spot price (S)",
+          "definition": "Current observed price of the underlying asset.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_StrikePrice",
+          "label": "strike price (K)",
+          "definition": "Predetermined price at which the option may be exercised.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Volatility",
+          "label": "volatility (sigma)",
+          "definition": "Volatility parameter of the simulated underlying process (e.g. constant sigma for a GBM path, or the parameters of whatever process is being simulated).",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "outputs": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_TheoreticalOptionPrice",
+          "label": "theoretical option price (Monte Carlo estimate)",
+          "definition": "The discounted, path-averaged payoff estimate, together with its standard error - unlike the other four models, this output carries explicit statistical (sampling) uncertainty rather than being a single deterministic number.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "assumptions": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_AccurateDiscretizationAssumption",
+          "label": "the underlying's SDE can be simulated accurately",
+          "definition": "The chosen discretization scheme (e.g. exact lognormal stepping for GBM, or Euler-Maruyama for a more general SDE) introduces acceptably small bias relative to the true continuous-time process.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_RiskNeutralValuationAssumption",
+          "label": "risk-neutral valuation",
+          "definition": "The discounted price process is a martingale under the risk-neutral measure, so the fair value is the risk-neutral expected discounted payoff, estimated here by simulation rather than by a closed-form integral.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_LargeSampleAssumption",
+          "label": "a sufficiently large number of paths is used",
+          "definition": "The Monte Carlo estimator's standard error must be acceptably small for the resulting price to be useful; this requires a sufficiently large path count M, since the standard error decreases only as O(1/sqrt(M)).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_ConvergenceRateLimitation",
+          "label": "slow O(1/sqrt(M)) convergence",
+          "definition": "Halving the standard error requires quadrupling the number of paths, making high-precision estimates computationally expensive without variance-reduction techniques.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_NoNativeEarlyExerciseLimitation",
+          "label": "the basic method does not value early exercise",
+          "definition": "Simulating paths forward and averaging terminal (or path-dependent) payoffs does not, by itself, determine the optimal early-exercise decision American-style options require, since that requires an estimate of the continuation value at each exercise date. Regression-based extensions such as Longstaff and Schwartz (2001) address this, but that is a distinct extension beyond the base method recorded here.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_LongstaffSchwartz2001",
+              "title": "Valuing American Options by Simulation: A Simple Least-Squares Approach",
+              "creators": "Francis A. Longstaff and Eduardo S. Schwartz",
+              "citation": "Francis A. Longstaff and Eduardo S. Schwartz (2001). \"Valuing American Options by Simulation: A Simple Least-Squares Approach.\" Review of Financial Studies 14(1), pp. 113-147.",
+              "url": "https://academic.oup.com/rfs/article-abstract/14/1/113/1571082",
+              "claim_text": "Proposes estimating the conditional expected continuation value by least-squares regression across simulated paths, enabling Monte Carlo valuation of American-style and other early-exercise features that the basic simulate-and-average method cannot handle on its own.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "calibration_parameters": [],
+      "equations": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_GBMSimulationStep",
+          "label": "exact discretized step for geometric Brownian motion",
+          "definition": "exact discretized step for geometric Brownian motion",
+          "latex": "S_{t+\\Delta t} = S_t \\exp\\!\\Big[(r - q - \\tfrac{1}{2}\\sigma^2)\\Delta t + \\sigma\\sqrt{\\Delta t}\\,Z\\Big], \\quad Z \\sim N(0,1)",
+          "content_mathml": "<apply><eq/><ci>S_next</ci><apply><times/><ci>S</ci><apply><exp/><apply><plus/><apply><times/><apply><minus/><apply><minus/><ci>r</ci><ci>q</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply></apply></apply><ci>dt</ci></apply><apply><times/><ci>sigma</ci><apply><root/><ci>dt</ci></apply><ci>Z</ci></apply></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Estimator",
+          "label": "discounted-payoff Monte Carlo estimator",
+          "definition": "discounted-payoff Monte Carlo estimator",
+          "latex": "\\hat{C} = e^{-rT} \\cdot \\frac{1}{M} \\sum_{i=1}^{M} \\text{payoff}\\big(S_T^{(i)}\\big)",
+          "content_mathml": "<apply><eq/><ci>C_hat</ci><apply><times/><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><divide/><apply><sum/><bvar><ci>i</ci></bvar><apply><csymbol>payoff</csymbol><ci>S_T_i</ci></apply></apply><ci>M</ci></apply></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+              "title": "Options: A Monte Carlo Approach",
+              "creators": "Phelim P. Boyle",
+              "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+              "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+              "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_Boyle1977",
+          "title": "Options: A Monte Carlo Approach",
+          "creators": "Phelim P. Boyle",
+          "citation": "Phelim P. Boyle (1977). \"Options: A Monte Carlo Approach.\" Journal of Financial Economics 4(3), pp. 323-338.",
+          "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900058",
+          "claim_text": "Introduces Monte Carlo simulation as a method for solving option valuation problems, simulating the risk-neutral process of the underlying and averaging discounted payoffs.",
+          "retrieval_date": "2026-09-07"
+        },
+        {
+          "uri": "http://learning.local/quantmodel#MonteCarloOptionPricing_Evidence_LongstaffSchwartz2001",
+          "title": "Valuing American Options by Simulation: A Simple Least-Squares Approach",
+          "creators": "Francis A. Longstaff and Eduardo S. Schwartz",
+          "citation": "Francis A. Longstaff and Eduardo S. Schwartz (2001). \"Valuing American Options by Simulation: A Simple Least-Squares Approach.\" Review of Financial Studies 14(1), pp. 113-147.",
+          "url": "https://academic.oup.com/rfs/article-abstract/14/1/113/1571082",
+          "claim_text": "Proposes estimating the conditional expected continuation value by least-squares regression across simulated paths, enabling Monte Carlo valuation of American-style and other early-exercise features that the basic simulate-and-average method cannot handle on its own.",
+          "retrieval_date": "2026-09-07"
+        }
+      ],
+      "implementation": {
+        "status": "unavailable"
+      },
+      "generalizes": [],
+      "generalized_by": [],
+      "alternative_to": [
+        "binomial tree model (Cox-Ross-Rubinstein)"
+      ],
+      "review_status": "NeedsReview",
+      "where": "draft",
+      "shacl_conforms": true,
+      "shacl_report": null,
+      "provenance_issues": []
+    },
+    {
+      "uri": "http://learning.local/quantmodel#HestonModel",
+      "local_name": "HestonModel",
+      "label": "Heston stochastic-volatility model",
+      "definition": "Extends Black-Scholes by letting the underlying's instantaneous variance follow its own mean-reverting square-root (CIR-type) stochastic process, correlated with the asset's returns, yielding a semi-analytic (Fourier-inversion) closed-form price for European options that captures return skewness and the volatility smile a constant-volatility model cannot.",
+      "asserted_types": [
+        "PricingModel",
+        "QuantitativeModel",
+        "StochasticModel"
+      ],
+      "inferred_types": [
+        "EuropeanOptionPricingModel",
+        "StochasticVolatilityModel"
+      ],
+      "model_family": "stochastic volatility",
+      "numerical_method": "Fourier inversion of a characteristic function",
+      "supports_early_exercise": false,
+      "fibo_links": {
+        "appliesTo": [
+          "VanillaOption"
+        ],
+        "requiresExerciseConvention": [
+          "EuropeanExerciseConvention"
+        ]
+      },
+      "inputs": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_TimeToMaturity",
+          "label": "time to maturity (T)",
+          "definition": "Time remaining until expiration.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_StrikePrice",
+          "label": "strike price (K)",
+          "definition": "Predetermined price at which the option may be exercised.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_RiskFreeRate",
+          "label": "risk-free interest rate (r)",
+          "definition": "Constant risk-free rate used for discounting.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_SpotPrice",
+          "label": "spot price (S)",
+          "definition": "Current observed price of the underlying asset.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "outputs": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_TheoreticalOptionPrice",
+          "label": "theoretical option price",
+          "definition": "The semi-analytic European option price obtained by numerically inverting the Heston characteristic function.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "assumptions": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_CorrelatedShocksAssumption",
+          "label": "correlated asset/variance shocks",
+          "definition": "The Brownian shocks driving the asset price and its variance may be correlated (dW^S dW^v = rho*dt), capturing the empirically-observed leverage effect (equity prices falling as volatility rises).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_HestonVarianceDynamicsAssumption",
+          "label": "volatility follows its own stochastic process",
+          "definition": "Unlike Black-Scholes, volatility (variance) is itself a state variable driven by a second Brownian motion rather than a constant.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_NoJumpsAssumption",
+          "label": "no jumps in the underlying",
+          "definition": "The asset price process is a pure diffusion; it does not include jump terms (contrast with later jump-diffusion extensions of stochastic-volatility models).",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_MeanRevertingVarianceAssumption",
+          "label": "mean-reverting (CIR-type) variance process",
+          "definition": "Instantaneous variance v_t follows dv_t = kappa(theta - v_t)dt + xi*sqrt(v_t)dW_t^v, a Cox-Ingersoll-Ross-type square-root process mean-reverting to a long-run level theta at speed kappa.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "limitations": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_NoJumpsLimitation",
+          "label": "cannot reproduce jump-driven smile effects",
+          "definition": "As a pure-diffusion model, Heston cannot reproduce very short-dated smile shapes that are typically attributed to the possibility of sudden price jumps.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_NumericalInversionLimitation",
+          "label": "requires numerical Fourier inversion, not a closed algebraic formula",
+          "definition": "Unlike Black-Scholes, evaluating the price requires numerically integrating the inverse-Fourier transform of the characteristic function - more computationally involved and numerically delicate (e.g. branch-cut handling) than a direct formula evaluation.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_CalibrationComplexityLimitation",
+          "label": "five correlated parameters are harder to calibrate than one",
+          "definition": "Fitting v0, kappa, theta, xi, and rho to an observed volatility surface is a substantially more involved numerical-optimization problem than backing out Black-Scholes's single implied volatility.",
+          "comment": null,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "calibration_parameters": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_Correlation",
+          "label": "correlation (rho)",
+          "definition": "Correlation between the asset-return shock and the variance shock; controls the skew (asymmetry) of the smile.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_InitialVariance",
+          "label": "initial variance (v0)",
+          "definition": "Instantaneous variance at time 0.",
+          "comment": "Calibrated (with the other four parameters below) by fitting the model's implied-volatility surface to observed market option prices.",
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_VolOfVol",
+          "label": "volatility of volatility (xi)",
+          "definition": "Volatility of the variance process itself; controls the curvature (smile) the model can generate. The Feller condition 2*kappa*theta >= xi^2 keeps the CIR variance process strictly positive - a standard property of CIR-type processes, not specific to option pricing.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_MeanReversionSpeed",
+          "label": "mean-reversion speed (kappa)",
+          "definition": "Speed at which variance reverts to its long-run level theta.",
+          "comment": null,
+          "evidence": []
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_LongRunVariance",
+          "label": "long-run variance (theta)",
+          "definition": "Long-run mean level the variance process reverts to.",
+          "comment": null,
+          "evidence": []
+        }
+      ],
+      "equations": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_PricingFormula",
+          "label": "semi-analytic option price via characteristic-function inversion",
+          "definition": "The option price is expressed via two probabilities P1, P2 recovered by numerically inverting the model's known closed-form characteristic function (Heston 1993, eqs. 16-18 and the Appendix). The full complex-valued characteristic-function expression is not transcribed here from memory, to avoid transcription error on a multi-term formula; see the source pages for the exact expression.",
+          "latex": null,
+          "content_mathml": null,
+          "qualitative_only": true,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        },
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_SDE",
+          "label": "Heston stochastic differential equation system",
+          "definition": "Heston stochastic differential equation system",
+          "latex": "dS_t = \\mu S_t\\,dt + \\sqrt{v_t}\\,S_t\\,dW_t^S, \\qquad dv_t = \\kappa(\\theta - v_t)\\,dt + \\xi\\sqrt{v_t}\\,dW_t^v, \\qquad dW_t^S\\,dW_t^v = \\rho\\,dt",
+          "content_mathml": "<apply><eq/><apply><diff/><ci>S</ci></apply><apply><plus/><apply><times/><ci>mu</ci><ci>S</ci><ci>dt</ci></apply><apply><times/><apply><root/><ci>v</ci></apply><ci>S</ci><ci>dW_S</ci></apply></apply></apply>",
+          "qualitative_only": false,
+          "evidence": [
+            {
+              "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+              "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+              "creators": "Steven L. Heston",
+              "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+              "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+              "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+              "retrieval_date": "2026-09-07"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "uri": "http://learning.local/quantmodel#HestonModel_Evidence_Heston1993",
+          "title": "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options",
+          "creators": "Steven L. Heston",
+          "citation": "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343.",
+          "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
+          "claim_text": "Uses a new technique to derive a closed-form solution for a European call on an asset with stochastic volatility, allowing arbitrary correlation between volatility and spot-asset returns; shows correlation is important for explaining return skewness and strike-price biases in Black-Scholes (1973), and extends the approach to bond and currency options.",
+          "retrieval_date": "2026-09-07"
+        }
+      ],
+      "implementation": {
+        "status": "unavailable"
+      },
+      "generalizes": [
+        "Black-Scholes-Merton model"
+      ],
+      "generalized_by": [],
+      "alternative_to": [
+        "SABR model"
+      ],
+      "review_status": "NeedsReview",
+      "where": "draft",
+      "shacl_conforms": true,
+      "shacl_report": null,
+      "provenance_issues": []
+    }
+  ],
+  "research_log": [
+    {
+      "timestamp": "2026-09-07T08:50:55.064117+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:52:05.916128+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T08:52:06.121559+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:22.335082+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:22.374229+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:36.420959+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:36.611145+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:37.731004+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:55:37.772325+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T08:57:16.316164+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T08:57:16.504074+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:57:17.610764+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T08:57:17.653162+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:02:09.106366+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:02:09.361051+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:02:10.688850+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:02:10.735873+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:03:10.234284+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:03:10.420615+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:03:11.561118+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:03:11.599191+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:04:32.168839+00:00",
+      "queried_model": "Heston model - stochastic volatility option pricing model, relation to Black-Scholes",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:04:36.566534+00:00",
+      "queried_model": "Heston stochastic volatility model",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:05:59.892115+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:06:00.103096+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:06:01.240980+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:06:01.294450+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:07:02.910371+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:07:03.105207+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:07:04.195988+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:07:04.244898+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:31:53.947013+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:31:54.147626+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:31:55.367733+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:31:55.417269+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:32:16.916865+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-07T09:32:17.127194+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:32:18.329406+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-07T09:32:18.377576+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-07T09:54:06.190502+00:00",
+      "queried_model": "binomial tree model American options early exercise",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "Option Pricing: A Simplified Approach"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T08:08:09.842425+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-08T08:08:10.043577+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T08:08:11.177628+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T08:08:11.223283+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-08T09:01:55.200358+00:00",
+      "queried_model": "Black-Scholes-Merton",
+      "action": "lookup",
+      "graph_lookup_result": "found_approved",
+      "sources_consulted": [],
+      "draft_status": "n/a",
+      "validation_result": "n/a",
+      "approval_status": "approved"
+    },
+    {
+      "timestamp": "2026-09-08T09:01:55.892790+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T09:01:59.647067+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T09:01:59.834711+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    },
+    {
+      "timestamp": "2026-09-08T09:05:07.201624+00:00",
+      "queried_model": "Heston",
+      "action": "lookup",
+      "graph_lookup_result": "found_existing_draft",
+      "sources_consulted": [
+        "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"
+      ],
+      "draft_status": "NeedsReview",
+      "validation_result": "previously_validated",
+      "approval_status": "pending"
+    },
+    {
+      "timestamp": "2026-09-08T09:05:07.383556+00:00",
+      "queried_model": "a totally fictional pricing model qwxyz123",
+      "action": "research",
+      "graph_lookup_result": "not_found",
+      "sources_consulted": [],
+      "draft_status": "none",
+      "validation_result": "n/a",
+      "approval_status": "n/a"
+    }
+  ],
+  "context": {
+    "available": true,
+    "index": {
+      "available": true,
+      "stale": false,
+      "kinds": {
+        "fibo_individual": 14,
+        "policy": 3,
+        "qf_class": 20,
+        "vocabulary": 16,
+        "model": 5,
+        "equation": 11,
+        "calibration": 11,
+        "assumption": 19,
+        "limitation": 13,
+        "evidence": 8,
+        "input": 25,
+        "output": 5,
+        "implementation": 2,
+        "property": 29,
+        "fibo_class": 21
+      },
+      "index_version": "88bcda6f14b5039e",
+      "card_schema_version": "1",
+      "allowlist_version": "1",
+      "embedder": "onnx-all-MiniLM-L6-v2/384/sha256:4f148ba8ae9c2c7f",
+      "semantic_available": true,
+      "files": {
+        "fibo_ontology.ttl": "e01a003842f56356",
+        "quant_model_ontology.ttl": "cf532e66f9ffbd2e",
+        "quant_model_drafts.ttl": "e2c593665190bbe2"
+      },
+      "graph_digests": {
+        "fibo": "10176055387395039842",
+        "approved": "25110500087712257034",
+        "draft": "51890038629839011572"
+      },
+      "partitions": {
+        "fibo.asserted": 137,
+        "fibo.inferred": 188,
+        "approved.asserted": 410,
+        "approved.inferred": 181,
+        "draft.asserted": 459,
+        "draft.inferred": 7
+      },
+      "n_cards": 202,
+      "built_at": "2026-09-08T09:02:22Z",
+      "embed_seconds": 12.455
+    },
+    "profiles": {
+      "single_node": {
+        "name": "single_node",
+        "max_tokens": 4000,
+        "max_candidates": 8,
+        "max_seeds": 2,
+        "max_facts": 40,
+        "allow_second_hop": true,
+        "reserve_tokens": 180
+      },
+      "comparison": {
+        "name": "comparison",
+        "max_tokens": 6000,
+        "max_candidates": 10,
+        "max_seeds": 3,
+        "max_facts": 60,
+        "allow_second_hop": true,
+        "reserve_tokens": 220
+      },
+      "research": {
+        "name": "research",
+        "max_tokens": 3000,
+        "max_candidates": 6,
+        "max_seeds": 1,
+        "max_facts": 20,
+        "allow_second_hop": false,
+        "reserve_tokens": 180
+      },
+      "expand": {
+        "name": "expand",
+        "max_tokens": 2000,
+        "max_candidates": 1,
+        "max_seeds": 1,
+        "max_facts": 30,
+        "allow_second_hop": false,
+        "reserve_tokens": 120
+      },
+      "evidence": {
+        "name": "evidence",
+        "max_tokens": 2000,
+        "max_candidates": 6,
+        "max_seeds": 2,
+        "max_facts": 15,
+        "allow_second_hop": true,
+        "reserve_tokens": 120
+      }
+    },
+    "hard_ceiling_tokens": 8000,
+    "chars_per_token": 3.0,
+    "recent": [
+      {
+        "timestamp": "2026-09-08T09:05:04.600147+00:00",
+        "kind": "retrieval",
+        "tool": "retrieve_context",
+        "query": "What does Black-Scholes-Merton assume?",
+        "run_id": "adhoc",
+        "call_id": "68c240d5",
+        "query_class": "model",
+        "profile": "single_node",
+        "index_version": "88bcda6f14b5039e",
+        "visibility": "approved_only",
+        "candidate_count": 32,
+        "candidates_after_gate": 8,
+        "seeds_expanded": 2,
+        "traversed_nodes": 2,
+        "hops_used": 1,
+        "facts_considered": 36,
+        "facts_selected": 36,
+        "drafts_referenced": 1,
+        "retrieval_tokens": 2438,
+        "retrieval_chars": 7306,
+        "max_tokens": 4000,
+        "utilization": 0.6091,
+        "truncation_reason": null,
+        "elapsed_ms": 3045.6898999400437,
+        "embed_ms": 27.86000003106892,
+        "run_input_tokens": null,
+        "run_output_tokens": null,
+        "run_tool_calls": null,
+        "run_total_cost_usd": null
+      },
+      {
+        "timestamp": "2026-09-08T09:05:04.652265+00:00",
+        "kind": "retrieval",
+        "tool": "retrieve_context",
+        "query": "Heston",
+        "run_id": "adhoc",
+        "call_id": "d89a381a",
+        "query_class": "model",
+        "profile": "single_node",
+        "index_version": "88bcda6f14b5039e",
+        "visibility": "approved_only",
+        "candidate_count": 32,
+        "candidates_after_gate": 1,
+        "seeds_expanded": 1,
+        "traversed_nodes": 1,
+        "hops_used": 1,
+        "facts_considered": 6,
+        "facts_selected": 6,
+        "drafts_referenced": 1,
+        "retrieval_tokens": 816,
+        "retrieval_chars": 2442,
+        "max_tokens": 4000,
+        "utilization": 0.2036,
+        "truncation_reason": null,
+        "elapsed_ms": 34.384300000965595,
+        "embed_ms": 18.304399913176894,
+        "run_input_tokens": null,
+        "run_output_tokens": null,
+        "run_tool_calls": null,
+        "run_total_cost_usd": null
+      },
+      {
+        "timestamp": "2026-09-08T09:05:04.712530+00:00",
+        "kind": "retrieval",
+        "tool": "retrieve_context",
+        "query": "What is the Heath-Jarrow-Morton framework?",
+        "run_id": "adhoc",
+        "call_id": "3a67dab2",
+        "query_class": "model",
+        "profile": "single_node",
+        "index_version": "88bcda6f14b5039e",
+        "visibility": "approved_only",
+        "candidate_count": 32,
+        "candidates_after_gate": 0,
+        "seeds_expanded": 0,
+        "traversed_nodes": 0,
+        "hops_used": 0,
+        "facts_considered": 0,
+        "facts_selected": 0,
+        "drafts_referenced": 0,
+        "retrieval_tokens": 81,
+        "retrieval_chars": 236,
+        "max_tokens": 4000,
+        "utilization": 0.0197,
+        "truncation_reason": null,
+        "elapsed_ms": 39.15750002488494,
+        "embed_ms": 33.046500058844686,
+        "run_input_tokens": null,
+        "run_output_tokens": null,
+        "run_tool_calls": null,
+        "run_total_cost_usd": null
+      },
+      {
+        "timestamp": "2026-09-08T09:05:04.731716+00:00",
+        "kind": "retrieval",
+        "tool": "expand_node",
+        "query": "http://learning.local/quantmodel#BlackScholesMerton",
+        "run_id": "adhoc",
+        "call_id": "c1676d05",
+        "query_class": "",
+        "profile": "",
+        "index_version": "",
+        "visibility": "approved_only",
+        "candidate_count": 0,
+        "candidates_after_gate": 0,
+        "seeds_expanded": 0,
+        "traversed_nodes": 0,
+        "hops_used": 0,
+        "facts_considered": 0,
+        "facts_selected": 0,
+        "drafts_referenced": 0,
+        "retrieval_tokens": 0,
+        "retrieval_chars": 0,
+        "max_tokens": 2000,
+        "utilization": 0.0,
+        "truncation_reason": null,
+        "elapsed_ms": 0.0,
+        "embed_ms": 0.0,
+        "run_input_tokens": null,
+        "run_output_tokens": null,
+        "run_tool_calls": null,
+        "run_total_cost_usd": null
+      },
+      {
+        "timestamp": "2026-09-08T09:05:06.330155+00:00",
+        "kind": "retrieval",
+        "tool": "get_evidence",
+        "query": "http://learning.local/quantmodel#BlackScholesMerton_Evidence_BlackScholes1973",
+        "run_id": "adhoc",
+        "call_id": "c184ea96",
+        "query_class": "evidence",
+        "profile": "evidence",
+        "index_version": "88bcda6f14b5039e",
+        "visibility": "approved_only",
+        "candidate_count": 1,
+        "candidates_after_gate": 1,
+        "seeds_expanded": 1,
+        "traversed_nodes": 1,
+        "hops_used": 1,
+        "facts_considered": 6,
+        "facts_selected": 6,
+        "drafts_referenced": 0,
+        "retrieval_tokens": 580,
+        "retrieval_chars": 1734,
+        "max_tokens": 2000,
+        "utilization": 0.2893,
+        "truncation_reason": null,
+        "elapsed_ms": 7.458699867129326,
+        "embed_ms": 0.0,
+        "run_input_tokens": null,
+        "run_output_tokens": null,
+        "run_tool_calls": null,
+        "run_total_cost_usd": null
+      }
+    ],
+    "summary": {
+      "retrievals": 5,
+      "runs": 1,
+      "mean_utilization": 0.2243,
+      "tokens_p95": 2438,
+      "tokens_max": 2438,
+      "latency_ms_p95": 3045.7,
+      "truncated": 0,
+      "draft_pointers": 2,
+      "hard_budget_breaches": 0
+    }
+  },
+  "disclaimer": "Project-specific quant-model ontology - not an industry standard. See quant_model_ontology.ttl header."
+}

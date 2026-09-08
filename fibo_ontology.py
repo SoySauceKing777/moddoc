@@ -139,6 +139,18 @@ def _explain(predicate, obj) -> str:
     )
 
 
+def explain(predicate, obj) -> str:
+    """Public wrapper over _explain, for callers outside this module.
+
+    context_retriever folds these curated explanations into its context packets
+    so the "why is this entailed" answer survives the move from this module's
+    bespoke format_answer() output to a general retrieval packet. Reaching into
+    a private helper across modules would be the alternative; this is two lines
+    cheaper to justify.
+    """
+    return _explain(predicate, obj)
+
+
 def _tokens(text) -> set:
     return {w.lower() for w in _WORD.findall(text or "")}
 

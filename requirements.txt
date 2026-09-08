@@ -11,3 +11,20 @@ anyio>=4.0.0
 # coding the classification logic.
 rdflib>=7.0.0
 owlrl>=7.0.0
+
+# quant_model_graph.py: SHACL validation of quant-model metadata drafts
+# before they may be promoted (approval gate) - see quant_model_shapes.ttl.
+pyshacl>=0.29.0
+
+# tests/test_quant_models.py, tests/test_retrieval_agent_tools.py
+pytest>=8.0.0
+
+# context_index.py: the hybrid retrieval layer's optional semantic channel.
+# onnxruntime + tokenizers run all-MiniLM-L6-v2 (Apache-2.0) directly - verified
+# to reproduce chromadb's embedding output bit-identically while avoiding its 27
+# transitive requirements. numpy backs the brute-force vector store (204 cards,
+# so no vector database is warranted). All three are optional at runtime: with
+# no model installed the layer degrades to lexical-only retrieval.
+numpy>=1.26
+onnxruntime>=1.20
+tokenizers>=0.20

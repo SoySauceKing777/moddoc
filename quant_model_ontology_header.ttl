@@ -1,0 +1,104 @@
+# quant_model_ontology.ttl
+#
+# =====================================================================
+# PROJECT-SPECIFIC ONTOLOGY - NOT AN INDUSTRY STANDARD.
+#
+# This vocabulary (the qf: terms below) is invented for this repository
+# to describe quantitative pricing/risk models - their equations, inputs,
+# outputs, assumptions, calibration parameters, implementations, sources,
+# and review status - as a companion layer next to the trimmed FIBO
+# teaching profile in fibo_ontology.ttl. It is NOT part of FIBO, NOT
+# published by EDM Council, NOT OpenMath, NOT QUDT, and NOT any
+# ISO/OMG/W3C standard. Never present it to a user as an industry-standard
+# vocabulary - it is a local, auditable modeling convention built for this
+# project, deliberately reusing real external vocabularies where they fit
+# (see REUSE below) rather than reinventing them.
+#
+# NOTE ON THIS FILE'S MECHANICAL LAYOUT: everything below the @prefix
+# block is machine-written and machine-maintained by
+# quant_model_graph.py's promote() (via _write_ontology(), which always
+# prepends THIS header file verbatim before serializing the current
+# graph) - never hand-edit triples below the prefixes directly, since the
+# next promotion will re-serialize the whole file from the in-memory
+# graph (alphabetically, rdflib's default) and any hand edit not also
+# reflected in quant_model_drafts.ttl or a later promotion would be lost.
+# Edit THIS header file directly for documentation changes; edit
+# quant_model_sources/*.json plus quant_model_agent.py's draft/approve
+# commands for content changes.
+#
+# NAMESPACE COLLISION WARNING: this file's `qf:` prefix is bound to
+# http://learning.local/quantmodel# . fibo_ontology.ttl ALSO defines a
+# `qf:` prefix, but bound to a DIFFERENT namespace,
+# http://learning.local/quantfinance# (that file's small
+# exercise-style -> pricing-model teaching policy). Turtle prefixes are
+# per-file shorthand, not global identifiers, so this is not a real RDF
+# collision - but do not assume `qf:Foo` means the same namespace across
+# files in this repository. Check each file's `@prefix qf:` line. In
+# Python, quant_model_graph.py and quant_model_agent.py bind this file's
+# namespace to a constant named QF, and (only where the older file's
+# individuals are needed for cross-reference) fibo_ontology.py's constant
+# to FIBO_LOCAL_QF, to keep the two apart.
+#
+# REUSE (real external vocabularies, not reinvented):
+#   - FIBO (fibo_ontology.ttl's real classes/individuals) for financial
+#     instruments and exercise conventions - fibo-fbc-fi-fi:Option,
+#     fibo-der-drc-opt:VanillaOption, fibo-der-drc-opt:StrikePrice,
+#     fibo-sec-dbt-ex:EuropeanExerciseConvention/AmericanExerciseConvention.
+#   - QUDT (https://qudt.org, real published vocabulary) for units:
+#     unit:YR and unit:PERCENT, confirmed to exist at
+#     http://qudt.org/vocab/unit/YR and http://qudt.org/vocab/unit/PERCENT
+#     before use here. Not used for spot/strike price units - no QUDT
+#     currency unit was verified before writing this file, so those
+#     inputs carry a plain-string unit note instead of a guessed QUDT URI.
+#   - dct: (Dublin Core Terms) for evidence citation metadata (title,
+#     creator, date, source, bibliographicCitation).
+#   - skos:definition / rdfs:comment for human-readable text, matching
+#     fibo_ontology.ttl's own style.
+#   - Content-MathML-flavoured XML strings (xsd:string, not full OpenMath)
+#     for equation structure, alongside a LaTeX string for rendering -
+#     see qf:latex / qf:contentMathML on qf:Equation.
+#
+# WHAT OWL-RL IS AND IS NOT USED FOR HERE (see fibo_ontology.py's
+# docstring for the identical point made about the FIBO teaching profile):
+#   OWL-RL (owlrl.OWLRL_Semantics, via quant_model_graph.py) infers
+#   CLASSIFICATIONS from asserted structural facts - e.g. a model already
+#   typed qf:PricingModel that also states
+#   qf:requiresExerciseConvention EuropeanExerciseConvention is entailed
+#   qf:EuropeanOptionPricingModel, without anyone writing that type
+#   directly (see the equivalentClass restrictions among the classes
+#   below). It NEVER computes an option price, a Greek, or any other
+#   number - that stays in Python (quant_model_impl/). And no
+#   classification here fires from a single shallow textual signal (e.g.
+#   the word "European" appearing somewhere) - every qf: equivalentClass
+#   restriction intersects at least two independently-asserted facts, the
+#   same discipline fibo_ontology.ttl already uses for
+#   FixedFloatInterestRateSwap.
+#
+# LAYERS IN THIS FILE:
+#   1. VOCABULARY   - qf: classes and properties (the schema).
+#   2. CONTROLLED VOCABULARIES - named individuals for review status,
+#      model family, numerical method, and source type.
+#   3. CLASSIFICATION AXIOMS - owl:equivalentClass restrictions OWL-RL
+#      uses to derive finer-grained model classes from asserted facts
+#      (qf:EuropeanOptionPricingModel, qf:AmericanOptionPricingModel,
+#      qf:StochasticVolatilityModel).
+#   4. APPROVED MODEL METADATA - models a developer has promoted via
+#      `python quant_model_agent.py approve <model>`. As of this
+#      repository's initial vertical slice, that is Black-Scholes-Merton
+#      only (see its qf:approvedBy literal for who/why). Binomial tree,
+#      Heston, SABR, and Monte Carlo option pricing are deliberately NOT
+#      here - they are well-sourced drafts awaiting developer approval in
+#      quant_model_drafts.ttl. Do not mass-promote them; promote one
+#      model at a time after reviewing it in quant_model_view.html. See
+#      README.md.
+#
+# PROVENANCE
+#   Authored:  2026-09-07, for this repository, by hand (this header and
+#              the vocabulary/classification sections) plus
+#              quant_model_agent.py's deterministic draft builder, via
+#              quant_model_graph.py's promote() (the approved model
+#              metadata section - see each promoted model's
+#              qf:draftedBy/qf:approvedBy literals for exactly which part
+#              of its record is agent-drafted vs. human-approved).
+#   Version:   0.1 (first cut - one fully-approved model).
+# =====================================================================

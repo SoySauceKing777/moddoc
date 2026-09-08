@@ -1,0 +1,131 @@
+# quant_model_shapes.ttl
+#
+# SHACL shapes for the quant-model metadata layer. These check STRUCTURE
+# (is the required metadata present, in the right shape, referencing the
+# right kinds of things) - they cannot and do not check whether a claim
+# is factually true or a citation is real; that is a human-review
+# responsibility plus the offline-verification discipline documented in
+# quant_model_sources/*.json. A model passing SHACL is a necessary, not
+# sufficient, condition for developer approval - see
+# quant_model_graph.py's validate_provenance() for the additional
+# provenance/consistency checks (implementation link resolvable-or-marked-
+# unavailable, exercise-convention/early-exercise consistency) SHACL's
+# shape language cannot express on its own, and README.md's approval gate
+# list for the full set of conditions.
+#
+# Run: `python quant_model_agent.py validate <model-key>` (validates one
+# model's draft) or `python quant_model_graph.py validate` (validates
+# everything currently in quant_model_drafts.ttl against these shapes).
+
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix qf: <http://learning.local/quantmodel#> .
+
+qf:QuantitativeModelShape a sh:NodeShape ;
+    sh:targetClass qf:QuantitativeModel ;
+    sh:property [
+        sh:path rdfs:label ; sh:minCount 1 ;
+        sh:message "A model must have at least one rdfs:label."@en ;
+    ] ;
+    sh:property [
+        sh:path skos:definition ; sh:minCount 1 ;
+        sh:message "A model must have at least one skos:definition (its plain-language definition)."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:hasSource ; sh:minCount 1 ; sh:class qf:Evidence ;
+        sh:message "A model must cite at least one qf:Evidence individual via qf:hasSource - an authoritative source is a hard requirement for approval, not optional metadata."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:hasInput ; sh:minCount 1 ; sh:class qf:ModelInput ;
+        sh:message "A model must declare at least one qf:hasInput."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:hasOutput ; sh:minCount 1 ; sh:class qf:ModelOutput ;
+        sh:message "A model must declare at least one qf:hasOutput."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:hasAssumption ; sh:minCount 1 ; sh:class qf:Assumption ;
+        sh:message "A model must state at least one explicit qf:hasAssumption - assumptions must never be left implicit."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:reviewStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:class qf:ReviewStatus ;
+        sh:in ( qf:Draft qf:NeedsReview qf:Approved qf:Deprecated ) ;
+        sh:message "A model must have exactly one qf:reviewStatus, from the closed set {Draft, NeedsReview, Approved, Deprecated}."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:supportsEarlyExercise ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:datatype xsd:boolean ;
+        sh:message "A model must explicitly state whether it supports early exercise (true/false) - this must never be left to be assumed from the exercise-convention field alone."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:requiresExerciseConvention ; sh:minCount 1 ;
+        sh:message "A model must state which FIBO ExerciseConvention its base form, as documented, targets."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:modelFamily ; sh:minCount 1 ; sh:class qf:ModelFamily ;
+        sh:message "A model must be assigned a qf:modelFamily."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:numericalMethod ; sh:minCount 1 ; sh:class qf:NumericalMethod ;
+        sh:message "A model must name its qf:numericalMethod."@en ;
+    ] ;
+    sh:property [
+        sh:path qf:implementedBy ; sh:minCount 1 ; sh:class qf:Implementation ;
+        sh:message "A model must link to a qf:Implementation - either real code, or the explicit qf:ImplementationUnavailable marker. It must never be silently omitted."@en ;
+    ] ;
+    sh:or (
+        [ sh:property [ sh:path qf:hasEquation ; sh:minCount 1 ; sh:class qf:Equation ] ]
+        [ sh:property [ sh:path qf:qualitativeOnly ; sh:hasValue true ] ]
+    ) ;
+    sh:message "A model must have at least one qf:hasEquation, or be directly marked qf:qualitativeOnly true if it has no equation by design (e.g. a purely descriptive methodology)."@en .
+
+qf:EvidenceShape a sh:NodeShape ;
+    sh:targetClass qf:Evidence ;
+    sh:property [ sh:path <http://purl.org/dc/terms/title> ; sh:minCount 1 ;
+        sh:message "Evidence must have a dct:title (the source's title)."@en ] ;
+    sh:property [ sh:path qf:claimText ; sh:minCount 1 ;
+        sh:message "Evidence must have qf:claimText - the specific claim it supports, not just a bare citation."@en ] ;
+    sh:property [ sh:path qf:retrievalDate ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ;
+        sh:message "Evidence must record when it was retrieved/consulted."@en ] .
+
+qf:AssumptionShape a sh:NodeShape ;
+    sh:targetClass qf:Assumption ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:property [ sh:path skos:definition ; sh:minCount 1 ;
+        sh:message "An assumption must be stated in full, not just named."@en ] ;
+    sh:property [ sh:path qf:sourceEvidence ; sh:class qf:Evidence ;
+        sh:message "If an assumption cites source evidence, that evidence must be a qf:Evidence individual."@en ] .
+
+qf:LimitationShape a sh:NodeShape ;
+    sh:targetClass qf:Limitation ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:property [ sh:path skos:definition ; sh:minCount 1 ] ;
+    sh:property [ sh:path qf:sourceEvidence ; sh:class qf:Evidence ] .
+
+qf:EquationShape a sh:NodeShape ;
+    sh:targetClass qf:Equation ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:or (
+        [ sh:property [ sh:path qf:latex ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path qf:qualitativeOnly ; sh:hasValue true ] ]
+    ) ;
+    sh:message "An equation must either carry a LaTeX rendering, or be explicitly marked qf:qualitativeOnly true with a prose description instead."@en .
+
+qf:ModelInputShape a sh:NodeShape ;
+    sh:targetClass qf:ModelInput ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:property [ sh:path skos:definition ; sh:minCount 1 ] .
+
+qf:ModelOutputShape a sh:NodeShape ;
+    sh:targetClass qf:ModelOutput ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:property [ sh:path skos:definition ; sh:minCount 1 ] .
+
+qf:CalibrationParameterShape a sh:NodeShape ;
+    sh:targetClass qf:CalibrationParameter ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ] ;
+    sh:property [ sh:path skos:definition ; sh:minCount 1 ] .

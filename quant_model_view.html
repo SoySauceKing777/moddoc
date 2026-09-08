@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quant-Model Graph Viewer</title>
+<style>
+  :root {
+    --ink: #19222d; --muted: #647181; --paper: #f6f4ee; --white: #fffdf8;
+    --line: #d8d7d0; --teal: #0c716e; --teal-dark: #064d4b; --gold: #d79a27;
+    --coral: #c85645; --blue: #2f5f91; --shadow: 0 10px 30px rgba(25,34,45,.08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.55 Inter, ui-sans-serif, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; color: white; background: var(--teal-dark); box-shadow: 0 2px 10px rgba(0,0,0,.14); flex-wrap: wrap; }
+  header h1 { margin: 0; font: 700 18px Georgia, serif; }
+  header .disclaimer { font-size: 12px; color: #cfe9e6; }
+  header .meta { margin-left: auto; font-size: 12px; color: #cfe9e6; }
+  .tabs { display: flex; gap: 2px; padding: 0 22px; background: var(--white); border-bottom: 1px solid var(--line); }
+  .tab { padding: 12px 16px; cursor: pointer; color: var(--muted); font-weight: 700; font-size: 13px; border-bottom: 3px solid transparent; }
+  .tab.active { color: var(--teal-dark); border-bottom-color: var(--gold); }
+  .view { display: none; }
+  .view.active { display: block; }
+  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 96px); }
+  aside { border-right: 1px solid var(--line); background: var(--white); padding: 14px; overflow-y: auto; }
+  aside h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; }
+  aside h2:first-child { margin-top: 0; }
+  .model-item { display: block; width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 4px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; font-size: 13px; color: var(--ink); }
+  .model-item:hover { border-color: var(--teal); }
+  .model-item.active { border-color: var(--teal); background: #e7f2ef; font-weight: 700; }
+  .model-item .badge { float: right; font-size: 10px; padding: 1px 6px; font-weight: 800; text-transform: uppercase; }
+  main { padding: 22px 30px; max-width: 980px; }
+  .empty { color: var(--muted); padding: 40px; text-align: center; }
+  .badge { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 2px; }
+  .b-approved { color: #075956; background: #cde9e3; }
+  .b-needsreview { color: #775108; background: #f8e6b7; }
+  .b-draft { color: #5a4a1e; background: #ece2c9; }
+  .b-deprecated { color: #6b6b6b; background: #e2e2e2; }
+  .b-asserted { color: #775108; background: #f8e6b7; }
+  .b-entailed { color: #075956; background: #cde9e3; }
+  .b-policy { color: #884033; background: #f4d4cc; }
+  .b-fail { color: white; background: var(--coral); }
+  .b-pass { color: white; background: var(--teal); }
+  h2.model-title { font: 700 26px Georgia, serif; margin: 0 0 4px; }
+  .definition { color: var(--muted); max-width: 720px; margin: 0 0 14px; }
+  .facts-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .fact-chip { padding: 6px 10px; border: 1px solid var(--line); background: var(--white); font-size: 12px; }
+  .fact-chip b { color: var(--teal-dark); }
+  section.block { margin: 22px 0; padding: 16px 18px; border: 1px solid var(--line); background: var(--white); }
+  section.block h3 { margin: 0 0 10px; font: 700 15px Georgia, serif; color: var(--teal-dark); }
+  .item { padding: 8px 0; border-bottom: 1px solid #eee; }
+  .item:last-child { border-bottom: 0; }
+  .item .label { font-weight: 700; }
+  .item .def { color: var(--muted); font-size: 13.5px; }
+  .evidence { margin-top: 6px; padding: 8px 10px; background: #f5f4ed; font-size: 12.5px; }
+  .evidence a { color: var(--blue); }
+  pre.eqn { background: #1c2a31; color: #e9f0ed; padding: 12px 14px; overflow-x: auto; font-size: 13px; margin: 6px 0; }
+  .qual-tag { color: var(--coral); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+  .issues { padding: 10px 12px; background: #faece8; border-left: 4px solid var(--coral); font-size: 13px; }
+  .issues.none { background: #e7f2ef; border-left-color: var(--teal); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table th, table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table th { color: var(--muted); text-transform: uppercase; font-size: 10.5px; letter-spacing: .05em; }
+  .fetch-error { margin: 40px; padding: 20px; border-left: 4px solid var(--coral); background: var(--white); }
+  code.small { font-size: 12px; background: #eee; padding: 1px 5px; }
+  .form-grid { display: grid; gap: 12px; max-width: 760px; }
+  .form-grid label { display: block; font-size: 12px; font-weight: 700; color: var(--teal-dark); margin-bottom: 3px; }
+  .form-grid input[type=text], .form-grid textarea, .form-grid select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); font: inherit; background: var(--white); }
+  .form-grid textarea { min-height: 60px; font-family: ui-monospace, monospace; font-size: 12px; }
+  fieldset { border: 1px solid var(--line); padding: 12px; margin: 0; }
+  fieldset legend { font-weight: 800; font-size: 12px; color: var(--teal-dark); text-transform: uppercase; padding: 0 6px; }
+  .repeat-row { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; margin-bottom: 8px; align-items: start; }
+  .repeat-row textarea, .repeat-row input { font-size: 12px; }
+  button { font: inherit; cursor: pointer; }
+  .btn { border: 1px solid var(--teal); background: var(--white); color: var(--teal-dark); padding: 6px 12px; font-weight: 700; font-size: 12px; }
+  .btn:hover { background: #e7f2ef; }
+  .btn.primary { background: var(--teal); color: white; border-color: var(--teal); }
+  .btn.primary:hover { background: var(--teal-dark); }
+  .btn.small { padding: 3px 8px; font-size: 11px; }
+  .output-box { margin-top: 16px; }
+  .output-box textarea { width: 100%; min-height: 260px; font-family: ui-monospace, monospace; font-size: 12px; padding: 10px; }
+  .instructions { background: #fbf3df; border-left: 4px solid var(--gold); padding: 10px 14px; font-size: 13px; margin-top: 10px; }
+  .log-note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Quant-Model Graph Viewer</h1>
+  <span class="disclaimer">Project-specific ontology - not an industry standard. Not FIBO.</span>
+  <span class="meta" id="generatedAt">not loaded</span>
+</header>
+<div class="tabs">
+  <div class="tab active" data-view="models">Models</div>
+  <div class="tab" data-view="log">Research Log</div>
+  <div class="tab" data-view="add">Add / Draft New Model</div>
+  <div class="tab" data-view="context">Context Budget</div>
+</div>
+
+<div id="view-models" class="view active">
+  <div class="layout">
+    <aside id="sidebar"><div class="empty">Loading...</div></aside>
+    <main id="detail"><div class="empty">Select a model on the left.</div></main>
+  </div>
+</div>
+
+<div id="view-log" class="view">
+  <main style="max-width:1100px">
+    <p class="log-note">Every draft/research/promotion event, most recent first - queried model, graph lookup result, sources consulted, draft status, validation result, approval status, timestamp. Appended by quant_model_graph.py's append_research_log(); never edited in place.</p>
+    <table id="logTable"><thead><tr><th>Time</th><th>Action</th><th>Model</th><th>Lookup</th><th>Validation</th><th>Approval</th><th>Sources consulted</th></tr></thead><tbody></tbody></table>
+  </main>
+</div>
+
+<div id="view-context" class="view">
+  <main style="max-width:1180px">
+    <p class="log-note">The retrieval layer's index status, budget profiles, and recent retrievals.
+    Every context packet the agent receives is budgeted; the ceiling is enforced on <em>characters</em>
+    (a property of the emitted string) rather than on a token estimate, because no Claude tokenizer is
+    available offline. Regenerate with <code class="small">python context_index.py build</code> then
+    <code class="small">python quant_model_graph.py export</code>.</p>
+    <div id="contextIndexStatus"></div>
+    <h3 style="font:700 15px Georgia,serif;color:var(--teal-dark);margin:22px 0 8px">Budget profiles</h3>
+    <table id="profilesTable"><thead><tr><th>Profile</th><th>Max tokens</th><th>Candidates</th>
+      <th>Seeds expanded</th><th>Max facts</th><th>2nd hop</th><th>Reserve</th></tr></thead><tbody></tbody></table>
+    <h3 style="font:700 15px Georgia,serif;color:var(--teal-dark);margin:22px 0 8px">Recent retrievals</h3>
+    <table id="contextTable"><thead><tr><th>Time</th><th>Tool</th><th>Query</th><th>Class</th>
+      <th>Cand</th><th>Hops</th><th>Facts</th><th>Tokens</th><th>Utilization</th><th>Drafts</th>
+      <th>Trunc</th><th>ms</th></tr></thead><tbody></tbody></table>
+  </main>
+</div>
+
+<div id="view-add" class="view">
+  <main style="max-width:900px">
+    <p class="log-note">This is a STATIC local page - it cannot write files itself. Filling this in builds the evidence JSON quant_model_agent.py's deterministic builder expects (the same schema as quant_model_sources/*.json). Copy the output into a new file under <code class="small">quant_model_sources/&lt;model-key&gt;.json</code>, then run the commands shown below it. It still goes through the same SHACL + provenance validation as every other draft - this form does not bypass review.</p>
+    <form class="form-grid" id="addForm" onsubmit="return false">
+      <div><label>Model key (file name, e.g. my-model)</label><input type="text" id="f_key" required></div>
+      <div><label>URI local name (e.g. MyModel)</label><input type="text" id="f_local" required></div>
+      <div><label>Label</label><input type="text" id="f_label" required></div>
+      <div><label>Definition</label><textarea id="f_def" required></textarea></div>
+      <div><label>Model family</label>
+        <select id="f_family"><option value="ClosedFormFamily">Closed-form</option><option value="LatticeFamily">Lattice</option><option value="StochasticVolatilityFamily">Stochastic volatility</option><option value="SimulationFamily">Simulation</option></select>
+      </div>
+      <div><label>Numerical method</label>
+        <select id="f_method"><option value="ClosedFormEvaluation">Closed-form evaluation</option><option value="LatticeBackwardInduction">Lattice backward induction</option><option value="FourierInversion">Fourier inversion</option><option value="SingularPerturbationAsymptotic">Singular-perturbation asymptotic</option><option value="MonteCarloSimulation">Monte Carlo simulation</option></select>
+      </div>
+      <div><label>Requires exercise convention</label>
+        <select id="f_conv"><option value="fibo-sec-dbt-ex:EuropeanExerciseConvention">European</option><option value="fibo-sec-dbt-ex:AmericanExerciseConvention">American</option></select>
+      </div>
+      <div><label><input type="checkbox" id="f_early" style="width:auto;display:inline-block"> Supports early exercise</label></div>
+
+      <fieldset><legend>Inputs</legend><div id="inputs_rows"></div><button class="btn small" onclick="addRow('inputs_rows')">+ add input</button></fieldset>
+      <fieldset><legend>Outputs</legend><div id="outputs_rows"></div><button class="btn small" onclick="addRow('outputs_rows')">+ add output</button></fieldset>
+      <fieldset><legend>Assumptions (label / definition / evidence source id)</legend><div id="assumptions_rows"></div><button class="btn small" onclick="addRow('assumptions_rows')">+ add assumption</button></fieldset>
+      <fieldset><legend>Limitations (label / definition / evidence source id)</legend><div id="limitations_rows"></div><button class="btn small" onclick="addRow('limitations_rows')">+ add limitation</button></fieldset>
+      <fieldset><legend>Equations (label / LaTeX or leave blank + check qualitative / evidence source id)</legend><div id="equations_rows"></div><button class="btn small" onclick="addRow('equations_rows')">+ add equation</button></fieldset>
+      <fieldset><legend>Sources (id / title / creators+year+venue+pages / url) - at least one required</legend><div id="sources_rows"></div><button class="btn small" onclick="addRow('sources_rows')">+ add source</button></fieldset>
+
+      <div><button class="btn primary" onclick="buildJSON()">Build evidence JSON</button></div>
+    </form>
+    <div class="output-box" id="outputBox" style="display:none">
+      <label>quant_model_sources/<span id="outFileName"></span>.json</label>
+      <textarea id="outputJson" readonly></textarea>
+      <div class="instructions">
+        1. Save the text above to <code class="small">quant_model_sources/<span id="outFileName2"></span>.json</code>.<br>
+        2. <code class="small">python quant_model_agent.py draft <span id="outKey1"></span></code><br>
+        3. <code class="small">python quant_model_agent.py validate <span id="outKey2"></span></code> - fix any reported issues by editing the JSON and re-running step 2.<br>
+        4. Review it here (reload this page after re-running <code class="small">python quant_model_graph.py export</code>).<br>
+        5. Once satisfied: <code class="small">python quant_model_agent.py approve "<span id="outKey3"></span>" --approver "your name"</code>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+let DATA = null;
+let selectedModel = null;
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('view-' + t.dataset.view).classList.add('active');
+}));
+
+function statusBadgeClass(status) {
+  return { Approved: 'b-approved', NeedsReview: 'b-needsreview', Draft: 'b-draft', Deprecated: 'b-deprecated' }[status] || 'b-draft';
+}
+
+async function load() {
+  try {
+    const res = await fetch('./quant_model_view.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    DATA = await res.json();
+  } catch (err) {
+    document.getElementById('sidebar').innerHTML = '';
+    document.getElementById('detail').innerHTML = `<div class="fetch-error"><strong>Could not load quant_model_view.json</strong> (${err.message}).<br><br>
+      This page must be served over HTTP, not opened directly as a file:// URL (browsers block fetch() of local JSON from file://).
+      From the repository root, run:<br><code class="small">python -m http.server</code><br>then open
+      <code class="small">http://localhost:8000/quant_model_view.html</code>.<br><br>
+      Also make sure the data file exists / is current: <code class="small">python quant_model_graph.py export</code>.</div>`;
+    return;
+  }
+  document.getElementById('generatedAt').textContent = 'generated ' + DATA.generated_at;
+  renderSidebar();
+  renderLog();
+  renderContext();
+  if (DATA.models.length) selectModel(DATA.models[0].uri);
+}
+
+function renderContext() {
+  const ctx = DATA.context;
+  const status = document.getElementById('contextIndexStatus');
+  if (!ctx || !ctx.available) {
+    status.innerHTML = `<div class="issues">Context retrieval layer unavailable${ctx && ctx.reason ? ': ' + esc(ctx.reason) : ''}.
+      Run <code class="small">python context_index.py build</code>, then re-export.</div>`;
+    return;
+  }
+  const idx = ctx.index || {};
+  const kinds = Object.entries(idx.kinds || {}).sort((a,b) => b[1]-a[1])
+    .map(([k,v]) => `${esc(k)} ${v}`).join(' &middot; ');
+  const parts = Object.entries(idx.partitions || {})
+    .map(([k,v]) => `${esc(k)} ${v}`).join(' &middot; ');
+  const semantic = idx.semantic_available
+    ? `semantic: ${esc(idx.embedder || 'on')}`
+    : 'semantic: <strong>lexical-only</strong> (no embedding model installed)';
+  status.innerHTML = `
+    <div class="facts-row">
+      <div class="fact-chip"><b>Index:</b> ${esc(idx.index_version || '?')}${idx.stale ? ' <span class="badge b-fail">STALE</span>' : ' <span class="badge b-pass">current</span>'}</div>
+      <div class="fact-chip"><b>Cards:</b> ${idx.n_cards ?? '?'}</div>
+      <div class="fact-chip"><b>Built:</b> ${esc(idx.built_at || '?')}</div>
+      <div class="fact-chip">${semantic}</div>
+      <div class="fact-chip"><b>Hard ceiling:</b> ${ctx.hard_ceiling_tokens} tok (@ ${ctx.chars_per_token} chars/tok)</div>
+    </div>
+    <div class="fact-chip" style="display:block;margin-bottom:6px"><b>Card kinds:</b> ${kinds || '-'}</div>
+    <div class="fact-chip" style="display:block"><b>Triples by partition:</b> ${parts || '-'}</div>`;
+
+  document.querySelector('#profilesTable tbody').innerHTML =
+    Object.values(ctx.profiles || {}).map(p => `<tr>
+      <td>${esc(p.name)}</td><td>${p.max_tokens}</td><td>${p.max_candidates}</td>
+      <td>${p.max_seeds}</td><td>${p.max_facts}</td>
+      <td>${p.allow_second_hop ? 'yes' : 'no'}</td><td>${p.reserve_tokens}</td></tr>`).join('');
+
+  const rows = [...(ctx.recent || [])].reverse();
+  document.querySelector('#contextTable tbody').innerHTML = rows.map(r => {
+    const util = r.utilization || 0;
+    const colour = r.truncation_reason || util >= 0.95 ? 'var(--coral)'
+                 : (util >= 0.7 ? 'var(--gold)' : 'var(--teal)');
+    const bar = `<div style="background:#e6e4dc;height:9px;width:90px;display:inline-block;vertical-align:middle">
+                   <div style="background:${colour};height:9px;width:${Math.min(100, Math.round(util*100))}%"></div>
+                 </div> ${(util*100).toFixed(0)}%`;
+    return `<tr>
+      <td>${esc((r.timestamp || '').slice(11,19))}</td><td>${esc(r.tool)}</td>
+      <td title="${esc(r.query)}">${esc((r.query || '').slice(0,42))}</td>
+      <td>${esc(r.query_class || '')}</td>
+      <td>${r.candidates_after_gate ?? ''}/${r.candidate_count ?? ''}</td>
+      <td>${r.hops_used ?? ''}</td>
+      <td>${r.facts_selected ?? ''}/${r.facts_considered ?? ''}</td>
+      <td>${(r.retrieval_tokens ?? 0).toLocaleString()}/${(r.max_tokens ?? 0).toLocaleString()}</td>
+      <td>${bar}</td><td>${r.drafts_referenced ?? 0}</td>
+      <td>${esc(r.truncation_reason || '-')}</td><td>${Math.round(r.elapsed_ms ?? 0)}</td></tr>`;
+  }).join('') || '<tr><td colspan="12">No retrievals recorded yet. Run the retrieval agent.</td></tr>';
+
+  const s = ctx.summary || {};
+  if (s.retrievals) {
+    document.querySelector('#contextTable tbody').insertAdjacentHTML('beforeend',
+      `<tr><td colspan="12" style="background:#f5f4ed"><strong>${s.retrievals}</strong> retrievals across
+        <strong>${s.runs}</strong> runs &middot; mean utilization ${(100*(s.mean_utilization||0)).toFixed(0)}%
+        &middot; p95 ${s.tokens_p95} tok &middot; max ${s.tokens_max} tok
+        &middot; p95 ${s.latency_ms_p95} ms &middot; truncated ${s.truncated}
+        &middot; <strong>hard-budget breaches ${s.hard_budget_breaches}</strong></td></tr>`);
+  }
+}
+
+function renderSidebar() {
+  const approved = DATA.models.filter(m => m.review_status === 'Approved');
+  const others = DATA.models.filter(m => m.review_status !== 'Approved');
+  const section = (title, list) => {
+    if (!list.length) return '';
+    return `<h2>${title}</h2>` + list.map(m => `
+      <button class="model-item" data-uri="${m.uri}">
+        <span class="badge ${statusBadgeClass(m.review_status)}">${m.review_status}</span>
+        ${m.label}
+      </button>`).join('');
+  };
+  document.getElementById('sidebar').innerHTML =
+    section('Approved (canonical)', approved) + section('Needs review / draft (not authoritative)', others);
+  document.querySelectorAll('.model-item').forEach(el => el.addEventListener('click', () => selectModel(el.dataset.uri)));
+}
+
+function esc(s) { return (s ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function renderEvidenceList(evidenceArr) {
+  if (!evidenceArr || !evidenceArr.length) return '';
+  return evidenceArr.map(ev => `<div class="evidence">Source: ${esc(ev.citation || ev.title)}${ev.url ? ` &middot; <a href="${esc(ev.url)}" target="_blank" rel="noreferrer">link</a>` : ''}${ev.claim_text ? `<br>Claim: ${esc(ev.claim_text)}` : ''}</div>`).join('');
+}
+
+function selectModel(uri) {
+  selectedModel = uri;
+  document.querySelectorAll('.model-item').forEach(el => el.classList.toggle('active', el.dataset.uri === uri));
+  const m = DATA.models.find(x => x.uri === uri);
+  if (!m) return;
+
+  const chips = [
+    `<div class="fact-chip"><b>Family:</b> ${esc(m.model_family)}</div>`,
+    `<div class="fact-chip"><b>Numerical method:</b> ${esc(m.numerical_method)}</div>`,
+    `<div class="fact-chip"><b>Supports early exercise:</b> ${m.supports_early_exercise}</div>`,
+    `<div class="fact-chip"><b>Asserted:</b> ${m.asserted_types.map(t=>`<span class="badge b-asserted">${esc(t)}</span>`).join(' ') || '(none)'}</div>`,
+    `<div class="fact-chip"><b>OWL-RL entailed:</b> ${m.inferred_types.map(t=>`<span class="badge b-entailed">${esc(t)}</span>`).join(' ') || '(none)'}</div>`,
+  ].join('');
+
+  const fibo = `<div class="fact-chip"><b>FIBO appliesTo:</b> ${esc(m.fibo_links.appliesTo.join(', ') || '(none)')}</div>
+                <div class="fact-chip"><b>FIBO exercise convention:</b> ${esc(m.fibo_links.requiresExerciseConvention.join(', ') || '(none)')}</div>`;
+
+  const listBlock = (title, items, showEvidence) => items.length ? `
+    <section class="block"><h3>${title}</h3>
+      ${items.map(i => `<div class="item"><div class="label">${esc(i.label)}</div><div class="def">${esc(i.definition)}</div>${i.comment ? `<div class="def"><em>${esc(i.comment)}</em></div>` : ''}${showEvidence ? renderEvidenceList(i.evidence) : ''}</div>`).join('')}
+    </section>` : '';
+
+  const equationsBlock = m.equations.length ? `
+    <section class="block"><h3>Equations</h3>
+      ${m.equations.map(e => `<div class="item"><div class="label">${esc(e.label)} ${e.qualitative_only ? '<span class="qual-tag">qualitative only - see source</span>' : ''}</div>
+        ${e.latex ? `<pre class="eqn">${esc(e.latex)}</pre>` : `<div class="def">${esc(e.definition)}</div>`}
+        ${renderEvidenceList(e.evidence)}</div>`).join('')}
+    </section>` : '';
+
+  const sourcesBlock = m.sources.length ? `
+    <section class="block"><h3>Sources</h3>
+      ${m.sources.map(s => `<div class="item"><div class="label">${esc(s.citation || s.title)}</div>${s.claim_text ? `<div class="def">${esc(s.claim_text)}</div>` : ''}${s.url ? `<div class="def"><a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.url)}</a></div>` : ''}<div class="def">Retrieved ${esc(s.retrieval_date)}</div></div>`).join('')}
+    </section>` : '';
+
+  const implBlock = `<section class="block"><h3>Implementation</h3>
+    <div class="item"><span class="badge ${m.implementation.status === 'valid' ? 'b-pass' : (m.implementation.status === 'broken' ? 'b-fail' : 'b-needsreview')}">${esc(m.implementation.status)}</span>
+    ${m.implementation.python_path ? ` <code class="small">${esc(m.implementation.python_path)}</code>` : ''}
+    ${m.implementation.error ? `<div class="def">${esc(m.implementation.error)}</div>` : ''}</div></section>`;
+
+  const relBlock = (m.generalizes.length || m.alternative_to.length || m.generalized_by.length) ? `
+    <section class="block"><h3>Relationships to other models</h3>
+      ${m.generalizes.length ? `<div class="item"><span class="label">Generalizes:</span> ${esc(m.generalizes.join(', '))}</div>` : ''}
+      ${m.generalized_by.length ? `<div class="item"><span class="label">Generalized by:</span> ${esc(m.generalized_by.join(', '))}</div>` : ''}
+      ${m.alternative_to.length ? `<div class="item"><span class="label">Alternative to:</span> ${esc(m.alternative_to.join(', '))}</div>` : ''}
+    </section>` : '';
+
+  const issuesBlock = `<section class="block"><h3>Validation</h3>
+    <div class="issues ${m.shacl_conforms && !m.provenance_issues.length ? 'none' : ''}">
+      SHACL: <span class="badge ${m.shacl_conforms ? 'b-pass' : 'b-fail'}">${m.shacl_conforms ? 'conforms' : 'FAILS'}</span>
+      ${m.shacl_conforms ? '' : `<pre class="eqn">${esc(m.shacl_report)}</pre>`}
+      ${m.provenance_issues.length ? '<br>Provenance/approval-gate issues:<ul>' + m.provenance_issues.map(i => `<li>${esc(i)}</li>`).join('') + '</ul>' : '<br>No provenance/approval-gate issues.'}
+    </div></section>`;
+
+  const draftApprovedNote = m.where === 'draft+approved-exists'
+    ? `<div class="instructions">This model exists in BOTH the approved graph and a newer draft - the fields above are the reasoned COMBINED view; compare against quant_model_ontology.ttl directly for exactly what is currently approved.</div>` : '';
+
+  document.getElementById('detail').innerHTML = `
+    <h2 class="model-title">${esc(m.label)} <span class="badge ${statusBadgeClass(m.review_status)}">${esc(m.review_status)}</span></h2>
+    <p class="definition">${esc(m.definition)}</p>
+    ${draftApprovedNote}
+    <div class="facts-row">${chips}${fibo}</div>
+    ${issuesBlock}
+    ${listBlock('Inputs', m.inputs, false)}
+    ${listBlock('Outputs', m.outputs, false)}
+    ${listBlock('Assumptions', m.assumptions, true)}
+    ${listBlock('Known limitations', m.limitations, true)}
+    ${listBlock('Calibration parameters', m.calibration_parameters, false)}
+    ${equationsBlock}
+    ${sourcesBlock}
+    ${implBlock}
+    ${relBlock}
+  `;
+}
+
+function renderLog() {
+  const tbody = document.querySelector('#logTable tbody');
+  const rows = [...DATA.research_log].reverse();
+  tbody.innerHTML = rows.map(r => `<tr>
+    <td>${esc(r.timestamp)}</td><td>${esc(r.action)}</td><td>${esc(r.queried_model || r.model_key)}</td>
+    <td>${esc(r.graph_lookup_result || '')}</td><td>${esc(r.validation_result || '')}</td>
+    <td>${esc(r.approval_status || '')}</td><td>${esc((r.sources_consulted || []).join('; '))}</td>
+  </tr>`).join('') || '<tr><td colspan="7">No log entries yet.</td></tr>';
+}
+
+// ---- Add / Draft New Model form ----
+
+const ROW_SPECS = {
+  inputs_rows: ['local_name', 'label', 'definition'],
+  outputs_rows: ['local_name', 'label', 'definition'],
+  assumptions_rows: ['local_name', 'label', 'definition', 'evidence_ref'],
+  limitations_rows: ['local_name', 'label', 'definition', 'evidence_ref'],
+  equations_rows: ['local_name', 'label', 'latex_or_blank', 'qualitative_only(true/false)', 'evidence_ref'],
+  sources_rows: ['id', 'title', 'creators', 'year', 'venue', 'pages', 'url', 'source_type', 'claim_text'],
+};
+
+function addRow(containerId) {
+  const fields = ROW_SPECS[containerId];
+  const row = document.createElement('div');
+  row.className = 'repeat-row';
+  row.style.gridTemplateColumns = `repeat(${fields.length}, 1fr) auto`;
+  row.innerHTML = fields.map(f => `<input type="text" placeholder="${f}" data-field="${f}">`).join('') +
+    `<button type="button" class="btn small" onclick="this.parentElement.remove()">remove</button>`;
+  document.getElementById(containerId).appendChild(row);
+}
+['inputs_rows', 'outputs_rows', 'assumptions_rows', 'limitations_rows', 'equations_rows', 'sources_rows'].forEach(id => addRow(id));
+
+function collectRows(containerId) {
+  return [...document.querySelectorAll(`#${containerId} .repeat-row`)].map(row => {
+    const obj = {};
+    row.querySelectorAll('input').forEach(inp => { if (inp.value.trim()) obj[inp.dataset.field] = inp.value.trim(); });
+    return obj;
+  }).filter(o => Object.keys(o).length);
+}
+
+function buildJSON() {
+  const key = document.getElementById('f_key').value.trim();
+  const local = document.getElementById('f_local').value.trim();
+  if (!key || !local) { alert('Model key and URI local name are required.'); return; }
+
+  const sources = collectRows('sources_rows').map(s => ({
+    id: s.id, title: s.title, creators: s.creators, year: s.year ? Number(s.year) : undefined,
+    venue: s.venue, pages: s.pages, url: s.url, source_type: s.source_type || 'PeerReviewedPaper',
+    retrieval_date: new Date().toISOString().slice(0, 10), claim_text: s.claim_text || '',
+  }));
+
+  const equations = collectRows('equations_rows').map(e => ({
+    local_name: e.local_name, label: e.label,
+    latex: e.latex_or_blank || null,
+    qualitative_only: (e['qualitative_only(true/false)'] || '').toLowerCase() === 'true',
+    description: e.latex_or_blank ? undefined : (e.label),
+    evidence_ref: e.evidence_ref,
+  }));
+
+  const evidence = {
+    model_key: key,
+    uri_local_name: local,
+    label: document.getElementById('f_label').value.trim(),
+    definition: document.getElementById('f_def').value.trim(),
+    rdf_types: ['PricingModel'],
+    model_family: document.getElementById('f_family').value,
+    numerical_method: document.getElementById('f_method').value,
+    applies_to: ['fibo-der-drc-opt:VanillaOption'],
+    requires_exercise_convention: document.getElementById('f_conv').value,
+    supports_early_exercise: document.getElementById('f_early').checked,
+    inputs: collectRows('inputs_rows'),
+    outputs: collectRows('outputs_rows'),
+    assumptions: collectRows('assumptions_rows'),
+    limitations: collectRows('limitations_rows'),
+    calibration_parameters: [],
+    equations: equations,
+    implementation: { available: false },
+    sources: sources,
+    version: '0.1',
+    drafted_by: 'quant_model_view.html manual entry form (developer-authored, not agent-researched)',
+  };
+
+  document.getElementById('outputBox').style.display = 'block';
+  document.getElementById('outputJson').value = JSON.stringify(evidence, null, 2);
+  document.getElementById('outFileName').textContent = key;
+  document.getElementById('outFileName2').textContent = key;
+  document.getElementById('outKey1').textContent = key;
+  document.getElementById('outKey2').textContent = key;
+  document.getElementById('outKey3').textContent = evidence.label;
+  document.getElementById('outputBox').scrollIntoView({ behavior: 'smooth' });
+}
+
+load();
+</script>
+</body>
+</html>

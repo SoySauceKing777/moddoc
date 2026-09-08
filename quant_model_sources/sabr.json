@@ -1,0 +1,79 @@
+{
+  "model_key": "sabr",
+  "uri_local_name": "SABRModel",
+  "label": "SABR model",
+  "definition": "Stochastic-volatility model for a forward price/rate F_t whose volatility alpha_t itself follows a driftless lognormal process, used chiefly to interpolate and manage the implied-volatility smile for European-style options, swaptions, and caps/floors via a closed-form asymptotic approximation for Black-implied volatility.",
+  "rdf_types": ["PricingModel", "StochasticModel"],
+  "model_family": "StochasticVolatilityFamily",
+  "applies_to": ["fibo-der-drc-opt:VanillaOption"],
+  "requires_exercise_convention": "fibo-sec-dbt-ex:EuropeanExerciseConvention",
+  "supports_early_exercise": false,
+  "numerical_method": "SingularPerturbationAsymptotic",
+  "numerical_method_note": "Hagan et al. use singular perturbation techniques on the SABR SDE system to obtain a closed-form asymptotic approximation for the Black-implied volatility as a function of strike and forward, rather than solving a pricing PDE or inverting a characteristic function directly.",
+
+  "inputs": [
+    {"local_name": "ForwardPrice", "label": "forward price/rate (F)", "definition": "Current forward price or rate of the underlying (e.g. a forward swap rate for a swaption).", "unit_note": "matches the underlying's quoting convention"},
+    {"local_name": "StrikePrice", "label": "strike (K)", "definition": "Strike of the option whose implied volatility is being computed.", "unit_note": "matches the forward's quoting convention", "extra_types": ["fibo-der-drc-opt:StrikePrice"]},
+    {"local_name": "TimeToMaturity", "label": "time to maturity (T)", "definition": "Time remaining until expiration.", "unit_note": "years", "qudt_unit": "YR"}
+  ],
+  "outputs": [
+    {"local_name": "ImpliedVolatility", "label": "Black-implied volatility", "definition": "SABR's headline output is an implied volatility (to be used inside a separate Black-76/Black-Scholes-style formula to get a price), not a price directly - a deliberate distinction from Black-Scholes-Merton, Heston, the binomial tree, and Monte Carlo, which all output a price."}
+  ],
+  "assumptions": [
+    {"local_name": "CEVForwardDynamicsAssumption", "label": "CEV-type forward dynamics", "definition": "The forward F_t follows dF_t = alpha_t F_t^beta dW_t^1, a constant-elasticity-of-variance (CEV) process with exponent beta in [0,1].", "evidence_ref": "hagan-et-al-2002"},
+    {"local_name": "LognormalVolatilityDynamicsAssumption", "label": "driftless lognormal volatility, no mean reversion", "definition": "The volatility alpha_t follows dalpha_t = nu*alpha_t*dW_t^2 - a driftless lognormal (geometric Brownian motion) process with NO mean-reversion term, in contrast to Heston's mean-reverting CIR variance process.", "evidence_ref": "hagan-et-al-2002", "extra_types": ["StochasticVolatilityAssumption"], "individual_local_name": "SABRVolatilityDynamicsAssumption"},
+    {"local_name": "CorrelatedShocksAssumption", "label": "correlated forward/volatility shocks", "definition": "The Brownian shocks driving the forward and its volatility may be correlated (dW^1 dW^2 = rho*dt).", "evidence_ref": "hagan-et-al-2002"}
+  ],
+  "limitations": [
+    {"local_name": "AsymptoticApproximationLimitation", "label": "asymptotic approximation, not an exact solution", "definition": "The implied-volatility formula is a singular-perturbation (small-time / small-vol-of-vol) asymptotic expansion, not an exact closed-form solution of the SABR SDE system.", "evidence_ref": "hagan-et-al-2002"},
+    {"local_name": "ArbitrageRiskLimitation", "label": "can imply negative densities in some regimes", "definition": "The original asymptotic formula is widely reported in the subsequent quantitative-finance literature to admit arbitrage (e.g. negative implied probability densities) for some low-strike/long-maturity parameter combinations, which motivated later 'arbitrage-free SABR' refinements not covered by this record.", "evidence_ref": "hagan-et-al-2002"},
+    {"local_name": "SmileOnlyLimitation", "label": "a smile/vol model, not a full pricing engine", "definition": "SABR produces an implied volatility to feed into a separate pricing formula; it is not itself a self-contained pricing or early-exercise engine the way the binomial tree is.", "evidence_ref": "hagan-et-al-2002"}
+  ],
+  "calibration_parameters": [
+    {"local_name": "InitialVolatility", "label": "initial volatility (alpha)", "definition": "Volatility level at time 0; together with rho and nu, fit to the observed smile for a fixed beta."},
+    {"local_name": "BetaExponent", "label": "CEV exponent (beta)", "definition": "Exponent in the forward's CEV dynamics, in [0,1]; conventionally fixed by market segment/practitioner choice (e.g. 1 for lognormal-style, 0 for normal/Bachelier-style) rather than fit alongside the other parameters.", "comment": "Fixing beta by convention, then calibrating alpha/rho/nu, is the standard market practice described in the source paper's worked examples."},
+    {"local_name": "Correlation", "label": "correlation (rho)", "definition": "Correlation between forward and volatility shocks; controls smile skew."},
+    {"local_name": "VolOfVol", "label": "volatility of volatility (nu)", "definition": "Volatility of the volatility process; controls smile curvature."}
+  ],
+  "equations": [
+    {
+      "local_name": "SDE",
+      "label": "SABR stochastic differential equation system",
+      "latex": "dF_t = \\alpha_t F_t^{\\beta}\\,dW_t^1, \\qquad d\\alpha_t = \\nu\\,\\alpha_t\\,dW_t^2, \\qquad dW_t^1\\,dW_t^2 = \\rho\\,dt",
+      "content_mathml": "<apply><eq/><apply><diff/><ci>F</ci></apply><apply><times/><ci>alpha</ci><apply><power/><ci>F</ci><ci>beta</ci></apply><ci>dW1</ci></apply></apply>",
+      "qualitative_only": false,
+      "evidence_ref": "hagan-et-al-2002"
+    },
+    {
+      "local_name": "ImpliedVolFormula",
+      "label": "closed-form asymptotic Black-implied-volatility approximation",
+      "latex": null,
+      "content_mathml": null,
+      "qualitative_only": true,
+      "description": "Hagan, Kumar, Lesniewski, and Woodward derive a multi-term closed-form asymptotic expansion for Black-implied volatility as a function of the forward, strike, and the four SABR parameters (their eq. 2.17, commonly called 'the Hagan formula'). The full multi-term expression is not transcribed here from memory, to avoid transcription error on a formula with several correction terms; see the source pages for the exact expression.",
+      "evidence_ref": "hagan-et-al-2002"
+    }
+  ],
+  "implementation": {"available": false},
+  "generalized_by": [],
+  "generalizes": [],
+  "alternative_to": ["HestonModel"],
+  "sources": [
+    {
+      "id": "hagan-et-al-2002",
+      "title": "Managing Smile Risk",
+      "creators": "Patrick S. Hagan, Deep Kumar, Andrew S. Lesniewski, and Diana E. Woodward",
+      "year": 2002,
+      "venue": "Wilmott Magazine",
+      "volume": null,
+      "issue": null,
+      "pages": "84-108",
+      "url": "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf",
+      "source_type": "PeerReviewedPaper",
+      "retrieval_date": "2026-09-07",
+      "claim_text": "Derives the SABR stochastic-volatility model (correlated forward/volatility dynamics) and, via singular perturbation techniques, a closed-form asymptotic formula for Black-implied volatility as a function of forward and strike."
+    }
+  ],
+  "version": "0.1",
+  "drafted_by": "quant_model_agent.py build_draft_graph(), from this hand-reviewed evidence file (offline mode, no live agent run)"
+}
