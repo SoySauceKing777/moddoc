@@ -1,58 +1,13 @@
-# Ollama communication (rag/ollama_embeddings.py) - embeddings only; no
-# agent's text generation depends on this anymore.
-requests>=2.32.0
-
-# Claude Agent SDK - drives every text-generating agent (Product, Model,
-# Input, Assumption, Documentation via llm.ask_claude/ask_claude_with_tools).
-# Billed against the account's Agent SDK subscription credit, not a
-# pay-as-you-go API key.
+# Claude Agent SDK - talks to Claude the same way Claude Code itself does
+# (authenticated via Claude Code's own login, not a separate API key).
 claude-agent-sdk>=0.2.0
 
-# Data Handling
-numpy>=2.0.0
-scipy>=1.14.0
-pandas>=2.2.0
+# claude_agent_sdk.query() is an async generator; anyio is the sync/async
+# bridge used to drive it from a plain script (see anyio.run() below).
+anyio>=4.0.0
 
-# PDF Processing (for ORE documentation)
-pypdf>=5.0.0
-
-# RAG Components
-langchain>=0.3.0
-langchain-community>=0.3.0
-chromadb>=0.5.0
-sentence-transformers>=3.0.0
-
-# Embeddings
-transformers>=4.50.0
-torch>=2.5.0
-
-# Environment Variables
-python-dotenv>=1.0.0
-
-# TLS verification against the OS certificate store (needed on networks
-# with a TLS-interception proxy, e.g. corporate networks - falling back to
-# certifi's bundled CA list alone causes outbound HTTPS calls like the
-# Consensus API to fail certificate verification).
-truststore>=0.9.0
-
-# Utility
-tqdm>=4.66.0
-
-# Autonomous market data fetch (spot price, dividend history, risk-free rate proxy, realized volatility)
-yfinance>=0.2.40
-
-# Deterministic pricing (vanilla Black-Scholes)
-QuantLib>=1.36
-
-# Interactive Excel workbook export
-openpyxl>=3.1.0
-
-# Web UI backend
-fastapi>=0.115.0
-uvicorn[standard]>=0.30.0
-
-# Engine-selection ontology (ontology/): RDF graph storage/SPARQL, plus
-# RDFS/OWL-RL inference over it (domain/range typing, disjoint/functional
-# property constraints) - see ontology/build_graph.py.
+# fibo_ontology.py: parses the trimmed FIBO teaching profile and runs real
+# OWL-RL entailment over it (owlrl.DeductiveClosure) rather than hand-
+# coding the classification logic.
 rdflib>=7.0.0
 owlrl>=7.0.0
