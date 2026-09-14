@@ -160,6 +160,8 @@ qf:BlackScholesMerton a qf:PricingModel,
     qf:hasSource qf:BlackScholesMerton_Evidence_BlackScholes1973,
         qf:BlackScholesMerton_Evidence_Heston1993,
         qf:BlackScholesMerton_Evidence_Merton1973 ;
+    qf:hasVariant qf:BlackScholesMerton_ContinuousDividendScope,
+        qf:BlackScholesMerton_OriginalScope ;
     qf:implementedBy qf:BlackScholesMerton_Implementation ;
     qf:modelFamily qf:ClosedFormFamily ;
     qf:numericalMethod qf:ClosedFormEvaluation ;
@@ -220,6 +222,16 @@ qf:RiskModel a owl:Class ;
     rdfs:subClassOf qf:QuantitativeModel ;
     skos:definition "A quantitative model whose primary output is a risk measure (e.g. a sensitivity, an exposure, or a loss distribution) rather than a price. No risk model is populated in this ontology's first version - the class exists so a future model (e.g. a VaR or Greeks-sensitivity model) has somewhere to attach without a vocabulary change."@en .
 
+qf:ValuationModel a owl:Class ;
+    rdfs:label "valuation model"@en ;
+    rdfs:subClassOf qf:QuantitativeModel ;
+    skos:definition "A quantitative model whose primary output is the economic value of an enterprise, project, or transaction - an intrinsic or enterprise value, a terminal value, or a return to an investor - rather than the price of a traded contract. Discounted cash flow and the leveraged buyout model are both of this kind, and before this class existed they were typed qf:PricingModel and qf:StatisticalModel respectively: two models doing the same work, in two different classes, neither a good fit. qf:ValuationFamily is the matching model family."@en .
+
+qf:StatisticalModel a owl:Class ;
+    rdfs:label "statistical model"@en ;
+    rdfs:subClassOf qf:QuantitativeModel ;
+    skos:definition "A quantitative model whose parameters are estimated from observed data and whose primary output is an estimate, a probability, or a fitted relationship rather than a price or a risk measure - a survival/hazard model, a default-probability model, a regression-based scoring model. Added because the taxonomy previously offered only qf:PricingModel, qf:RiskModel and qf:StochasticModel, so a discrete-time hazard model had no home and was typed a pricing model by default."@en .
+
 qf:SimulationFamily a qf:ModelFamily ;
     rdfs:label "simulation"@en .
 
@@ -249,7 +261,13 @@ qf:appliesTo a owl:ObjectProperty ;
     rdfs:label "applies to"@en ;
     rdfs:domain qf:QuantitativeModel ;
     rdfs:range fibo-fbc-fi-fi:FinancialInstrument ;
-    skos:definition "Names a FIBO financial-instrument CLASS (e.g. fibo-der-drc-opt:VanillaOption) the model is used to price or measure risk for. Deliberately NOT used by any OWL-RL classification axiom in this file (its object is a class, not an instance, so a someValuesFrom/hasValue restriction over it would rely on class-as-value punning) - it is documentation/query metadata only. The classifications in SECTION 3 reason over qf:requiresExerciseConvention and qf:hasAssumption instead, whose objects are real individuals."@en .
+    skos:definition "Names a FIBO financial-instrument CLASS (e.g. fibo-der-drc-opt:VanillaOption) the model is used to price or measure risk for. Deliberately NOT used by any OWL-RL classification axiom in this file (its object is a class, not an instance, so a someValuesFrom/hasValue restriction over it would rely on class-as-value punning) - it is documentation/query metadata only. The permitted objects are the exact classes declared by the local FIBO teaching profile and checked by qf:InstrumentLinkShape. When the profile has no exact class, preserve the source wording with qf:appliesToText rather than inventing a dangling FIBO URI."@en .
+
+qf:appliesToText a owl:DatatypeProperty ;
+    rdfs:label "applies to (source wording)"@en ;
+    rdfs:domain qf:QuantitativeModel ;
+    rdfs:range xsd:string ;
+    skos:definition "Preserves an evidence-backed instrument or product name when the local FIBO teaching profile does not contain an exact class. Use qf:appliesTo for exact FIBO class links and this property for source wording such as caplet, cap, floor, or swaption."@en .
 
 qf:approvedBy a owl:DatatypeProperty ;
     rdfs:label "approved by"@en ;
@@ -271,11 +289,32 @@ qf:draftedBy a owl:DatatypeProperty ;
     rdfs:label "drafted by"@en ;
     rdfs:range xsd:string .
 
+qf:fieldNotDetermined a owl:DatatypeProperty ;
+    rdfs:label "field not determined"@en ;
+    rdfs:range xsd:string ;
+    skos:definition "Names a metadata field that the research pipeline could NOT establish from sources, because every specialist role able to supply it failed on that run. This exists because an absent field is otherwise ambiguous: a model with no qf:hasCalibrationParameter may genuinely have none (Monte Carlo) or may simply never have been researched (Variance Gamma, whose owning specialist timed out). SHACL sees the same absence in both cases, so the distinction must be asserted explicitly. A model carrying any qf:fieldNotDetermined value must not be promoted to qf:Approved until a human resolves the gap - see quant_model_graph.validate_provenance()."@en .
+
+qf:fieldNotApplicable a owl:DatatypeProperty ;
+    rdfs:label "field not applicable"@en ;
+    rdfs:range xsd:string ;
+    skos:definition "Names a metadata field that is MEANINGLESS for this kind of model, as distinct from qf:fieldNotDetermined, which means the research failed to establish a field that does apply. A discrete-time survival model has no exercise convention and never will; no amount of further research can supply one. The two states must not be conflated: an unresolved gap blocks approval and demands more work, whereas an inapplicable field is a settled fact about the model and is acceptable in an approved record. Without this distinction the shapes below required every model in the graph to state an option-exercise convention, which meant no non-option model could ever be approved."@en .
+
 qf:generalizes a owl:ObjectProperty ;
     rdfs:label "generalizes"@en ;
     rdfs:domain qf:QuantitativeModel ;
     rdfs:range qf:QuantitativeModel ;
     skos:definition "Model A generalizes model B if B is a documented special/limiting case of A (e.g. the Heston model reduces to Black-Scholes-Merton as its volatility-of-volatility parameter tends to zero). Not symmetric."@en .
+
+qf:hasVariant a owl:ObjectProperty ;
+    rdfs:label "has formulation or variant"@en ;
+    rdfs:domain qf:QuantitativeModel ;
+    rdfs:range qf:ModelScope ;
+    skos:definition "Links a model record to a named scope under which a subset of its metadata is valid. Scope is attached to facts via qf:validUnder so base formulations and later extensions are not flattened into one contradictory description."@en .
+
+qf:incompatibleWith a owl:ObjectProperty,
+        owl:SymmetricProperty ;
+    rdfs:label "incompatible with"@en ;
+    skos:definition "States that two claim-bearing resources must not be presented as simultaneously applicable under the same scope. Distinct qf:validUnder scopes turn the pair into a required qualification rather than an ontology inconsistency."@en .
 
 qf:hasCalibrationParameter a owl:ObjectProperty ;
     rdfs:label "has calibration parameter"@en ;
@@ -356,6 +395,12 @@ qf:sourceEvidence a owl:ObjectProperty ;
     rdfs:range qf:Evidence ;
     skos:definition "Links a specific claim-bearing individual (an Assumption, Limitation, Equation, or a relationship like generalizes/alternativeTo) to the qf:Evidence record supporting that specific claim. Domain deliberately left open (rdfs:Resource) since it is used across several classes."@en .
 
+qf:sourceRole a owl:ObjectProperty ;
+    rdfs:label "source role"@en ;
+    rdfs:domain qf:Evidence ;
+    rdfs:range qf:SourceRole ;
+    skos:definition "The role this evidence record plays for the model-specific claim set: original, foundational, extension, validation, implementation, secondary, or explicitly unclassified. It is distinct from qf:sourceType, which describes publication quality or medium."@en .
+
 qf:sourceType a owl:ObjectProperty ;
     rdfs:label "source type"@en ;
     rdfs:domain qf:Evidence ;
@@ -371,6 +416,17 @@ qf:unitNote a owl:DatatypeProperty ;
     rdfs:domain qf:ModelInput ;
     rdfs:range xsd:string .
 
+qf:validUnder a owl:ObjectProperty ;
+    rdfs:label "valid under scope"@en ;
+    rdfs:range qf:ModelScope ;
+    skos:definition "Qualifies a model input, assumption, equation, limitation, or other claim-bearing resource with the formulation or variant under which it applies."@en .
+
+qf:establishesScope a owl:ObjectProperty ;
+    rdfs:label "establishes scope"@en ;
+    rdfs:domain qf:Evidence ;
+    rdfs:range qf:ModelScope ;
+    skos:definition "Names the model scope a source actually establishes. Deliberately DISTINCT from qf:validUnder: validUnder qualifies a claim, establishesScope qualifies the evidence offered for it, and validate_provenance() compares the two so a fact scoped to a later extension cannot rest solely on a source whose own claim covers only the base formulation. Evidence that states no scope is treated as scope-agnostic and supports a fact under any scope."@en .
+
 qf:validatedBy a owl:ObjectProperty ;
     rdfs:label "validated by"@en ;
     rdfs:domain qf:QuantitativeModel ;
@@ -385,7 +441,12 @@ qf:BlackScholesMerton_CallFormula a qf:Equation ;
     qf:contentMathML "<apply><eq/><ci>C</ci><apply><minus/><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d1</ci></apply></apply><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d2</ci></apply></apply></apply></apply>" ;
     qf:latex "C = S e^{-qT} N(d_1) - K e^{-rT} N(d_2), \\quad d_1 = \\frac{\\ln(S/K) + (r - q + \\sigma^2/2)T}{\\sigma\\sqrt{T}}, \\quad d_2 = d_1 - \\sigma\\sqrt{T}" ;
     qf:sourceEvidence qf:BlackScholesMerton_Evidence_Merton1973 ;
+    qf:validUnder qf:BlackScholesMerton_ContinuousDividendScope ;
     skos:definition "closed-form European call price"@en .
+
+qf:BlackScholesMerton_ContinuousDividendScope a qf:ModelScope ;
+    rdfs:label "continuous-dividend-yield extension"@en ;
+    skos:definition "The generalized formulation that permits a known continuous dividend yield q; setting q to zero recovers the original zero-dividend case."@en .
 
 qf:BlackScholesMerton_ConstantRiskFreeRateAssumption a qf:Assumption ;
     rdfs:label "constant, known risk-free rate"@en ;
@@ -404,8 +465,10 @@ qf:BlackScholesMerton_ConstantVolatilityLimitation a qf:Limitation ;
 
 qf:BlackScholesMerton_DividendYield a qf:ModelInput ;
     rdfs:label "continuous dividend yield (q)"@en ;
+    qf:incompatibleWith qf:BlackScholesMerton_NoDividendsAssumption ;
     qf:qudtUnit unit:PERCENT ;
     qf:unitNote "annualized" ;
+    qf:validUnder qf:BlackScholesMerton_ContinuousDividendScope ;
     skos:definition "Continuously-compounded dividend yield paid by the underlying. Zero in the original 1973 Black-Scholes paper; the continuous-yield extension is Merton's (1973)."@en .
 
 qf:BlackScholesMerton_FrictionlessMarketAssumption a qf:Assumption ;
@@ -441,8 +504,14 @@ qf:BlackScholesMerton_NoArbitrageAssumption a qf:Assumption ;
 
 qf:BlackScholesMerton_NoDividendsAssumption a qf:Assumption ;
     rdfs:label "no dividends during the option's life"@en ;
+    qf:incompatibleWith qf:BlackScholesMerton_DividendYield ;
     qf:sourceEvidence qf:BlackScholesMerton_Evidence_BlackScholes1973 ;
+    qf:validUnder qf:BlackScholesMerton_OriginalScope ;
     skos:definition "The underlying pays no dividends before expiration. Relaxed by Merton's (1973) continuous-dividend-yield extension, captured as the optional DividendYield input above."@en .
+
+qf:BlackScholesMerton_OriginalScope a qf:ModelScope ;
+    rdfs:label "original zero-dividend formulation"@en ;
+    skos:definition "The formulation in which the underlying pays no dividends before expiration."@en .
 
 qf:BlackScholesMerton_NoEarlyExerciseLimitation a qf:Limitation ;
     rdfs:label "does not value early exercise"@en ;
@@ -453,7 +522,9 @@ qf:BlackScholesMerton_PDE a qf:Equation ;
     rdfs:label "Black-Scholes partial differential equation"@en ;
     qf:contentMathML "<apply><eq/><apply><plus/><apply><diff/><bvar><ci>t</ci></bvar><ci>V</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply><apply><power/><ci>S</ci><cn>2</cn></apply><apply><diff/><bvar><ci>S</ci><degree><cn>2</cn></degree></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci><ci>q</ci></apply><ci>S</ci><apply><diff/><bvar><ci>S</ci></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci></apply><ci>V</ci></apply></apply><cn>0</cn></apply>" ;
     qf:latex "\\frac{\\partial V}{\\partial t} + \\frac{1}{2}\\sigma^2 S^2 \\frac{\\partial^2 V}{\\partial S^2} + (r-q) S \\frac{\\partial V}{\\partial S} - rV = 0" ;
-    qf:sourceEvidence qf:BlackScholesMerton_Evidence_BlackScholes1973 ;
+    qf:sourceEvidence qf:BlackScholesMerton_Evidence_BlackScholes1973,
+        qf:BlackScholesMerton_Evidence_Merton1973 ;
+    qf:validUnder qf:BlackScholesMerton_ContinuousDividendScope ;
     skos:definition "Black-Scholes partial differential equation"@en .
 
 qf:BlackScholesMerton_PutFormula a qf:Equation ;
@@ -461,6 +532,7 @@ qf:BlackScholesMerton_PutFormula a qf:Equation ;
     qf:contentMathML "<apply><eq/><ci>P</ci><apply><minus/><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d2</ci></apply></apply></apply><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d1</ci></apply></apply></apply></apply></apply>" ;
     qf:latex "P = K e^{-rT} N(-d_2) - S e^{-qT} N(-d_1)" ;
     qf:sourceEvidence qf:BlackScholesMerton_Evidence_Merton1973 ;
+    qf:validUnder qf:BlackScholesMerton_ContinuousDividendScope ;
     skos:definition "closed-form European put price"@en .
 
 qf:BlackScholesMerton_RiskFreeRate a qf:ModelInput ;
@@ -534,6 +606,7 @@ qf:BlackScholesMerton_Evidence_Heston1993 a qf:Evidence ;
     rdfs:label "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options"@en ;
     qf:claimText "States that correlation between volatility and the spot asset's price is important for explaining return skewness and strike-price biases in the Black-Scholes (1973) model - i.e. the constant-volatility assumption does not match observed option prices." ;
     qf:retrievalDate "2026-09-07"^^xsd:date ;
+    qf:sourceRole qf:ExtensionSource ;
     qf:sourceType qf:PeerReviewedPaper ;
     qf:sourceURL "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747"^^xsd:anyURI ;
     dct:bibliographicCitation "Steven L. Heston (1993). \"A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options.\" Review of Financial Studies 6(2), pp. 327-343." ;
@@ -559,9 +632,11 @@ qf:ValidationResult a owl:Class ;
     skos:definition "The recorded outcome of one validation run (SHACL conformance plus the promotion-gate provenance checks in quant_model_graph.py) against a specific model at a specific time. Generated by the pipeline, not hand-authored."@en .
 
 qf:BlackScholesMerton_Evidence_Merton1973 a qf:Evidence ;
+    qf:establishesScope qf:BlackScholesMerton_ContinuousDividendScope ;
     rdfs:label "Theory of Rational Option Pricing"@en ;
     qf:claimText "Provides a rigorous alternative derivation of the Black-Scholes formula and extends it to a continuous, constant dividend yield - the closed-form call/put expressions used here include Merton's dividend-yield term q." ;
     qf:retrievalDate "2026-09-07"^^xsd:date ;
+    qf:sourceRole qf:FoundationalSource ;
     qf:sourceType qf:PeerReviewedPaper ;
     qf:sourceURL "https://www.jstor.org/stable/3003143"^^xsd:anyURI ;
     dct:bibliographicCitation "Robert C. Merton (1973). \"Theory of Rational Option Pricing.\" Bell Journal of Economics and Management Science 4(1), pp. 141-183." ;
@@ -576,6 +651,14 @@ qf:Implementation a owl:Class ;
 qf:PeerReviewedPaper a qf:SourceType ;
     rdfs:label "peer-reviewed paper"@en .
 
+qf:AcademicBook a qf:SourceType ;
+    rdfs:label "academic book or chapter"@en ;
+    skos:definition "A scholarly book, textbook, or chapter in an edited academic volume from a recognised academic publisher. Authoritative, and for some models the only literature there is: a leveraged buyout run found fifteen sources and every one was a book chapter. Kept as a type distinct from qf:PeerReviewedPaper rather than merged into it, so a reviewer can still see which claims rest on journal peer review and which on a book."@en .
+
+qf:AIOverview a qf:SourceType ;
+    rdfs:label "AI Overview"@en ;
+    skos:definition "An answer generated by a browser search engine's AI Overview, preserved as discovery evidence. It may be used to record and compare a hypothesis, but it is not a peer-reviewed publication and must remain visibly distinguished from scholarly evidence."@en .
+
 qf:Limitation a owl:Class ;
     rdfs:label "known limitation"@en ;
     skos:definition "A documented weakness, boundary condition, or known failure mode of a model, distinct from its assumptions (an assumption is a precondition the derivation relies on; a limitation is a consequence of - or departure from - that precondition in practice)."@en .
@@ -587,6 +670,10 @@ qf:SourceType a owl:Class ;
 qf:ModelFamily a owl:Class ;
     rdfs:label "model family"@en ;
     skos:definition "A coarse, human-facing categorization of a model's technique (closed-form, lattice, stochastic-volatility, simulation) - independent of, and coarser than, the OWL-RL-derived classes in SECTION 3."@en .
+
+qf:ModelScope a owl:Class ;
+    rdfs:label "model formulation scope"@en ;
+    skos:definition "A named base formulation, extension, regime, or variant used to qualify facts that should not be flattened into one universally applicable model description."@en .
 
 qf:PricingModel a owl:Class ;
     rdfs:label "pricing model"@en ;
@@ -611,16 +698,47 @@ qf:Assumption a owl:Class ;
 
 qf:Evidence a owl:Class ;
     rdfs:label "evidence"@en ;
-    skos:definition "A single citation record: an authoritative source (an original paper, standard, or official documentation) plus the specific claim it supports and when it was consulted. Every non-trivial assertion about a model (an equation, an assumption, a limitation, a generalization/alternative relationship) should be traceable to at least one qf:Evidence record via qf:sourceEvidence."@en .
+    skos:definition "A single citation record: a source such as an original paper, official documentation, or browser AI Overview, plus the specific claim it supports and when it was consulted. Source type and role must remain visible so lower-authority discovery evidence is not confused with scholarly evidence. Every non-trivial assertion about a model should be traceable to at least one qf:Evidence record via qf:sourceEvidence."@en .
+
+qf:SourceRole a owl:Class ;
+    rdfs:label "evidence source role"@en ;
+    skos:definition "The semantic role an evidence record plays for one model record, independently of whether the source is a journal article, standard, or documentation."@en .
+
+qf:OriginalSource a qf:SourceRole ;
+    rdfs:label "original source"@en .
+
+qf:FoundationalSource a qf:SourceRole ;
+    rdfs:label "foundational source"@en .
+
+qf:ExtensionSource a qf:SourceRole ;
+    rdfs:label "later extension"@en .
+
+qf:ValidationSource a qf:SourceRole ;
+    rdfs:label "validation evidence"@en .
+
+qf:ImplementationSource a qf:SourceRole ;
+    rdfs:label "implementation source"@en .
+
+qf:SecondarySource a qf:SourceRole ;
+    rdfs:label "secondary source"@en .
+
+qf:DiscoverySource a qf:SourceRole ;
+    rdfs:label "discovery source"@en ;
+    skos:definition "A source used to discover or frame a research lead, including an AI Overview. It is retained for provenance but is lower-authority than an original, foundational, validation, or implementation source."@en .
+
+qf:UnclassifiedSource a qf:SourceRole ;
+    rdfs:label "source role not determined"@en .
 
 qf:ModelInput a owl:Class ;
     rdfs:label "model input"@en ;
     skos:definition "A named input variable or parameter a model's equation(s) take as given (e.g. spot price, volatility, time to maturity)."@en .
 
 qf:BlackScholesMerton_Evidence_BlackScholes1973 a qf:Evidence ;
+    qf:establishesScope qf:BlackScholesMerton_OriginalScope ;
     rdfs:label "The Pricing of Options and Corporate Liabilities"@en ;
     qf:claimText "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE)." ;
     qf:retrievalDate "2026-09-07"^^xsd:date ;
+    qf:sourceRole qf:OriginalSource ;
     qf:sourceType qf:PeerReviewedPaper ;
     qf:sourceURL "https://www.journals.uchicago.edu/doi/10.1086/260062"^^xsd:anyURI ;
     dct:bibliographicCitation "Fischer Black and Myron Scholes (1973). \"The Pricing of Options and Corporate Liabilities.\" Journal of Political Economy 81(3), pp. 637-654." ;

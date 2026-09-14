@@ -1,0 +1,1 @@
+{"timestamp": 1789319647.1270213, "stage": "refiner_agent_attempt_failed", "model": "retry-fixture", "provider": "scholar_gateway+web", "error": "RuntimeError:claude_api_retry_limit"}

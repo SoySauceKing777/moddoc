@@ -1,0 +1,2 @@
+{"timestamp": 1789314904.3523147, "stage": "field_specialist_fallback", "model": "Adaptive LIBOR Market Model", "field": "assumptions", "role": "mechanics", "fallback_role": "limitations"}
+{"timestamp": 1789314904.3532488, "stage": "field_specialist_complete", "model": "Adaptive LIBOR Market Model", "field": "assumptions", "role": "limitations", "field_status": "complete", "claims": 1, "sources": 1, "error": null}

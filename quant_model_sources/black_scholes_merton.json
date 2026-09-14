@@ -10,6 +10,18 @@
   "supports_early_exercise": false,
   "numerical_method": "ClosedFormEvaluation",
   "numerical_method_note": "The call/put price is evaluated directly from the closed-form formula (via the standard normal CDF) - no iteration, lattice, or simulation is needed.",
+  "scopes": [
+    {
+      "local_name": "OriginalScope",
+      "label": "original zero-dividend formulation",
+      "definition": "The formulation in which the underlying pays no dividends before expiration."
+    },
+    {
+      "local_name": "ContinuousDividendScope",
+      "label": "continuous-dividend-yield extension",
+      "definition": "The generalized formulation that permits a known continuous dividend yield q; setting q to zero recovers the original zero-dividend case."
+    }
+  ],
 
   "inputs": [
     {
@@ -51,7 +63,9 @@
       "label": "continuous dividend yield (q)",
       "definition": "Continuously-compounded dividend yield paid by the underlying. Zero in the original 1973 Black-Scholes paper; the continuous-yield extension is Merton's (1973).",
       "unit_note": "annualized",
-      "qudt_unit": "PERCENT"
+      "qudt_unit": "PERCENT",
+      "valid_under": "ContinuousDividendScope",
+      "incompatible_with": ["NoDividendsAssumption"]
     }
   ],
 
@@ -92,7 +106,9 @@
       "local_name": "NoDividendsAssumption",
       "label": "no dividends during the option's life",
       "definition": "The underlying pays no dividends before expiration. Relaxed by Merton's (1973) continuous-dividend-yield extension, captured as the optional DividendYield input above.",
-      "evidence_ref": "black-scholes-1973"
+      "evidence_ref": "black-scholes-1973",
+      "valid_under": "OriginalScope",
+      "incompatible_with": ["DividendYield"]
     },
     {
       "local_name": "NoArbitrageAssumption",
@@ -139,7 +155,8 @@
       "latex": "\\frac{\\partial V}{\\partial t} + \\frac{1}{2}\\sigma^2 S^2 \\frac{\\partial^2 V}{\\partial S^2} + (r-q) S \\frac{\\partial V}{\\partial S} - rV = 0",
       "content_mathml": "<apply><eq/><apply><plus/><apply><diff/><bvar><ci>t</ci></bvar><ci>V</ci></apply><apply><times/><cn>0.5</cn><apply><power/><ci>sigma</ci><cn>2</cn></apply><apply><power/><ci>S</ci><cn>2</cn></apply><apply><diff/><bvar><ci>S</ci><degree><cn>2</cn></degree></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci><ci>q</ci></apply><ci>S</ci><apply><diff/><bvar><ci>S</ci></bvar><ci>V</ci></apply></apply><apply><times/><apply><minus/><ci>r</ci></apply><ci>V</ci></apply></apply><cn>0</cn></apply>",
       "qualitative_only": false,
-      "evidence_ref": "black-scholes-1973"
+      "evidence_ref": "black-scholes-1973",
+      "valid_under": "ContinuousDividendScope"
     },
     {
       "local_name": "CallFormula",
@@ -147,7 +164,8 @@
       "latex": "C = S e^{-qT} N(d_1) - K e^{-rT} N(d_2), \\quad d_1 = \\frac{\\ln(S/K) + (r - q + \\sigma^2/2)T}{\\sigma\\sqrt{T}}, \\quad d_2 = d_1 - \\sigma\\sqrt{T}",
       "content_mathml": "<apply><eq/><ci>C</ci><apply><minus/><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d1</ci></apply></apply><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><ci>d2</ci></apply></apply></apply></apply>",
       "qualitative_only": false,
-      "evidence_ref": "merton-1973"
+      "evidence_ref": "merton-1973",
+      "valid_under": "ContinuousDividendScope"
     },
     {
       "local_name": "PutFormula",
@@ -155,7 +173,8 @@
       "latex": "P = K e^{-rT} N(-d_2) - S e^{-qT} N(-d_1)",
       "content_mathml": "<apply><eq/><ci>P</ci><apply><minus/><apply><times/><ci>K</ci><apply><exp/><apply><times/><apply><minus/><ci>r</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d2</ci></apply></apply></apply><apply><times/><ci>S</ci><apply><exp/><apply><times/><apply><minus/><ci>q</ci></apply><ci>T</ci></apply></apply><apply><csymbol>N</csymbol><apply><minus/><ci>d1</ci></apply></apply></apply></apply></apply>",
       "qualitative_only": false,
-      "evidence_ref": "merton-1973"
+      "evidence_ref": "merton-1973",
+      "valid_under": "ContinuousDividendScope"
     }
   ],
 
@@ -181,6 +200,7 @@
       "doi": "10.1086/260062",
       "url": "https://www.journals.uchicago.edu/doi/10.1086/260062",
       "source_type": "PeerReviewedPaper",
+      "source_role": "original",
       "retrieval_date": "2026-09-07",
       "claim_text": "Presents the no-arbitrage/riskless-hedge derivation of the option pricing formula under geometric Brownian motion, constant volatility and interest rate, frictionless markets, and no dividends (the base assumptions and the PDE)."
     },
@@ -195,6 +215,7 @@
       "pages": "141-183",
       "url": "https://www.jstor.org/stable/3003143",
       "source_type": "PeerReviewedPaper",
+      "source_role": "foundational",
       "retrieval_date": "2026-09-07",
       "claim_text": "Provides a rigorous alternative derivation of the Black-Scholes formula and extends it to a continuous, constant dividend yield - the closed-form call/put expressions used here include Merton's dividend-yield term q."
     },
@@ -210,6 +231,7 @@
       "doi": "10.1093/rfs/6.2.327",
       "url": "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747",
       "source_type": "PeerReviewedPaper",
+      "source_role": "extension",
       "retrieval_date": "2026-09-07",
       "claim_text": "States that correlation between volatility and the spot asset's price is important for explaining return skewness and strike-price biases in the Black-Scholes (1973) model - i.e. the constant-volatility assumption does not match observed option prices."
     }

@@ -161,11 +161,18 @@ class BudgetProfile:
 
 
 PROFILES: dict[str, BudgetProfile] = {
-    "single_node": BudgetProfile("single_node", 4000, 8, 2, 40, True, 180),
-    "comparison":  BudgetProfile("comparison",  6000, 10, 3, 60, True, 220),
+    # The prompt wire format carries only fact ids, canonical statements and
+    # required tool handles; provenance and typing remain in the Python
+    # ledger. That keeps even the widest approved model complete below 4k.
+    "single_node": BudgetProfile("single_node", 4000, 8, 2, 70, True, 180),
+    "comparison":  BudgetProfile("comparison",  4000, 10, 3, 60, True, 220),
     "research":    BudgetProfile("research",    3000, 6, 1, 20, False, 180),
     "expand":      BudgetProfile("expand",      2000, 1, 1, 30, False, 120),
-    "evidence":    BudgetProfile("evidence",    2000, 6, 2, 15, True, 120),
+    # One evidence call may batch up to six exact source URIs. The character
+    # ceiling remains the hard limiter; the wider fact count prevents a
+    # three-paper bibliography from being cut merely because each Evidence
+    # node has the same six small metadata fields.
+    "evidence":    BudgetProfile("evidence",    3000, 6, 6, 40, True, 120),
 }
 
 DEFAULT_PROFILE = "single_node"
@@ -194,6 +201,7 @@ class ContextBudget:
     profile: BudgetProfile
     max_tokens: int
     _used_chars: int = field(default=0, init=False)
+    _used_text: str = field(default="", init=False, repr=False)
     _items: int = field(default=0, init=False)
     truncation_reason: Optional[str] = field(default=None, init=False)
 
@@ -235,16 +243,24 @@ class ContextBudget:
         if self._used_chars + len(text) > self.spendable_chars:
             self.truncation_reason = "token_budget"
             return False
+        candidate = self._used_text + text
+        if estimate_tokens(candidate) > self.max_tokens - self.reserve_tokens:
+            self.truncation_reason = "token_budget"
+            return False
         self._used_chars += len(text)
+        self._used_text = candidate
         self._items += 1
         return True
 
     def force_note(self, text: str) -> bool:
         """Spends the reserve on a truncation notice. Still refuses to breach
         the absolute char ceiling."""
-        if self._used_chars + len(text) > self.max_chars:
+        candidate = self._used_text + text
+        if (self._used_chars + len(text) > self.max_chars
+                or estimate_tokens(candidate) > self.max_tokens):
             return False
         self._used_chars += len(text)
+        self._used_text = candidate
         return True
 
     # -- read-out ----------------------------------------------------
@@ -254,7 +270,7 @@ class ContextBudget:
 
     @property
     def used_tokens(self) -> int:
-        return math.ceil(self._used_chars / CHARS_PER_TOKEN)
+        return estimate_tokens(self._used_text)
 
     @property
     def items(self) -> int:
@@ -268,7 +284,9 @@ class ContextBudget:
 
     @property
     def utilization(self) -> float:
-        return round(self._used_chars / self.max_chars, 4) if self.max_chars else 0.0
+        char_use = self._used_chars / self.max_chars if self.max_chars else 0.0
+        token_use = self.used_tokens / self.max_tokens if self.max_tokens else 0.0
+        return round(max(char_use, token_use), 4)
 
     def finish(self, more_available: bool) -> None:
         """Records why packing ended, if it hasn't already been recorded."""

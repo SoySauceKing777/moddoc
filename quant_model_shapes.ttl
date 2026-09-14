@@ -23,6 +23,10 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix qf: <http://learning.local/quantmodel#> .
+@prefix fibo-fbc-fi-fi: <https://spec.edmcouncil.org/fibo/ontology/FBC/FinancialInstruments/FinancialInstruments/> .
+@prefix fibo-der-drc-opt: <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Options/> .
+@prefix fibo-der-drc-swp: <https://spec.edmcouncil.org/fibo/ontology/DER/DerivativesContracts/Swaps/> .
+@prefix fibo-der-rtd-irswp: <https://spec.edmcouncil.org/fibo/ontology/DER/RateDerivatives/IRSwaps/> .
 
 qf:QuantitativeModelShape a sh:NodeShape ;
     sh:targetClass qf:QuantitativeModel ;
@@ -36,7 +40,7 @@ qf:QuantitativeModelShape a sh:NodeShape ;
     ] ;
     sh:property [
         sh:path qf:hasSource ; sh:minCount 1 ; sh:class qf:Evidence ;
-        sh:message "A model must cite at least one qf:Evidence individual via qf:hasSource - an authoritative source is a hard requirement for approval, not optional metadata."@en ;
+        sh:message "A model must cite at least one qf:Evidence individual via qf:hasSource - the source and its authority level must be visible for review."@en ;
     ] ;
     sh:property [
         sh:path qf:hasInput ; sh:minCount 1 ; sh:class qf:ModelInput ;
@@ -56,21 +60,39 @@ qf:QuantitativeModelShape a sh:NodeShape ;
         sh:in ( qf:Draft qf:NeedsReview qf:Approved qf:Deprecated ) ;
         sh:message "A model must have exactly one qf:reviewStatus, from the closed set {Draft, NeedsReview, Approved, Deprecated}."@en ;
     ] ;
-    sh:property [
-        sh:path qf:supportsEarlyExercise ; sh:minCount 1 ; sh:maxCount 1 ;
-        sh:datatype xsd:boolean ;
-        sh:message "A model must explicitly state whether it supports early exercise (true/false) - this must never be left to be assumed from the exercise-convention field alone."@en ;
-    ] ;
-    sh:property [
-        sh:path qf:requiresExerciseConvention ; sh:minCount 1 ;
-        sh:message "A model must state which FIBO ExerciseConvention its base form, as documented, targets."@en ;
-    ] ;
+    # ---- ENRICHABLE FIELDS: sh:Warning, not sh:Violation ----------------
+    #
+    # These four are still REQUIRED for approval, but they are model-specific
+    # facts that often need targeted digging, and demanding them at DRAFT time
+    # was actively harmful: a draft could not be written without them, so when
+    # the specialist that owned them failed, the coordinator filled them from
+    # its own priors to get the record through. That is how a Variance Gamma
+    # draft came to assert European exercise with no evidence behind it.
+    #
+    # Warning severity gives the pipeline two stages from ONE shapes file:
+    #   draft     validate_shacl(stage="draft")    - allow_warnings=True, so an
+    #                                                incomplete draft is legal
+    #                                                as long as it DECLARES the
+    #                                                gap (qf:fieldNotDetermined)
+    #   approval  validate_shacl(stage="approval") - allow_warnings=False, so
+    #                                                these become blocking
+    #
+    # A draft is allowed to be incomplete. That is what "draft" means. What it
+    # is not allowed to do is look complete when it isn't.
+    # The two EXERCISE fields moved out of this shape - see
+    # qf:EarlyExerciseStatedShape and qf:ExerciseConventionStatedShape below.
+    # Required here, they demanded an option-exercise convention from every
+    # model in the graph, so a survival model or a discounted-cash-flow model
+    # could never be approved: it was asked for a fact that does not exist for
+    # it, and the evidence gates correctly refuse to invent one.
     sh:property [
         sh:path qf:modelFamily ; sh:minCount 1 ; sh:class qf:ModelFamily ;
+        sh:severity sh:Warning ;
         sh:message "A model must be assigned a qf:modelFamily."@en ;
     ] ;
     sh:property [
         sh:path qf:numericalMethod ; sh:minCount 1 ; sh:class qf:NumericalMethod ;
+        sh:severity sh:Warning ;
         sh:message "A model must name its qf:numericalMethod."@en ;
     ] ;
     sh:property [
@@ -83,6 +105,51 @@ qf:QuantitativeModelShape a sh:NodeShape ;
     ) ;
     sh:message "A model must have at least one qf:hasEquation, or be directly marked qf:qualitativeOnly true if it has no equation by design (e.g. a purely descriptive methodology)."@en .
 
+# Exercise semantics are optional metadata. Some models describe a process,
+# curve, or non-option product and have no meaningful European/American
+# convention. When exercise facts are present, their datatype and consistency
+# are checked by quant_model_graph.validate_provenance(); absent facts produce
+# no SHACL finding and do not require an artificial not-applicable marker.
+
+# The instrument link is a checked vocabulary, and this is the only check that
+# sees a hand-edited Turtle file. The Python writers gate qf:appliesTo against
+# the same list, but they resolve a CURIE by its PREFIX alone: everything under
+# a real FIBO namespace looks equally valid to them, so the constraint has to
+# be stated somewhere that inspects the resulting URI. An invented class
+# (fibo-der-drc-opt:BarrierOption) is a hard defect rather than a warning - it
+# is a dangling reference no reasoner or query can follow, and it is indistin-
+# guishable from a real link by eye.
+#
+# No sh:minCount. A model that prices no contract has no instrument class, and
+# one that prices a contract this profile cannot name uses qf:appliesToText.
+qf:InstrumentLinkShape a sh:NodeShape ;
+    sh:targetClass qf:QuantitativeModel ;
+    sh:property [
+        sh:path qf:appliesTo ;
+        sh:nodeKind sh:IRI ;
+        sh:in (
+            fibo-der-drc-opt:EquityOption
+            fibo-der-drc-opt:VanillaOption
+            fibo-fbc-fi-fi:Option
+            fibo-der-rtd-irswp:FixedFloatInterestRateSwap
+            fibo-der-rtd-irswp:InterestRateSwap
+            fibo-der-drc-swp:RatesSwap
+            fibo-der-drc-swp:Swap
+            fibo-fbc-fi-fi:DerivativeInstrument
+            fibo-fbc-fi-fi:FinancialInstrument
+        ) ;
+        sh:message "qf:appliesTo must name a FIBO instrument class that fibo_ontology.ttl actually declares beneath fibo-fbc-fi-fi:FinancialInstrument - see research_pipeline.INSTRUMENT_CLASS_CURIES, which the same list is tested against."@en ;
+    ] .
+
+qf:InstrumentTextShape a sh:NodeShape ;
+    sh:targetClass qf:QuantitativeModel ;
+    sh:property [
+        sh:path qf:appliesToText ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:message "qf:appliesToText must preserve non-empty source wording for an instrument not represented by an exact local FIBO class."@en ;
+    ] .
+
 qf:EvidenceShape a sh:NodeShape ;
     sh:targetClass qf:Evidence ;
     sh:property [ sh:path <http://purl.org/dc/terms/title> ; sh:minCount 1 ;
@@ -90,7 +157,25 @@ qf:EvidenceShape a sh:NodeShape ;
     sh:property [ sh:path qf:claimText ; sh:minCount 1 ;
         sh:message "Evidence must have qf:claimText - the specific claim it supports, not just a bare citation."@en ] ;
     sh:property [ sh:path qf:retrievalDate ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ;
-        sh:message "Evidence must record when it was retrieved/consulted."@en ] .
+        sh:message "Evidence must record when it was retrieved/consulted."@en ] ;
+    sh:property [ sh:path qf:sourceRole ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:class qf:SourceRole ; sh:severity sh:Warning ;
+        sh:message "Evidence should carry exactly one semantic qf:sourceRole so original, extension, validation, and secondary sources cannot be conflated. Missing roles are tolerated in drafts but block approval."@en ] ;
+    sh:property [ sh:path qf:sourceRole ;
+        sh:not [ sh:hasValue qf:UnclassifiedSource ] ;
+        sh:severity sh:Warning ;
+        sh:message "An unclassified source role is acceptable while drafting but must be resolved before approval."@en ] .
+
+qf:ScopedFactShape a sh:NodeShape ;
+    sh:targetSubjectsOf qf:validUnder ;
+    sh:property [ sh:path qf:validUnder ; sh:minCount 1 ; sh:class qf:ModelScope ;
+        sh:message "Every qf:validUnder target must be a named qf:ModelScope."@en ] .
+
+qf:IncompatibleFactShape a sh:NodeShape ;
+    sh:targetSubjectsOf qf:incompatibleWith ;
+    sh:property [ sh:path qf:validUnder ; sh:minCount 1 ;
+        sh:class qf:ModelScope ;
+        sh:message "A fact declared qf:incompatibleWith another fact must state its own qf:validUnder scope so retrieval can qualify rather than flatten the pair."@en ] .
 
 qf:AssumptionShape a sh:NodeShape ;
     sh:targetClass qf:Assumption ;

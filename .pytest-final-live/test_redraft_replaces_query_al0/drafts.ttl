@@ -1,0 +1,106 @@
+# quant_model_drafts.ttl
+#
+# =====================================================================
+# AGENT-DRAFTED, UNAPPROVED MODEL METADATA. NEVER AUTHORITATIVE.
+#
+# Every qf:QuantitativeModel individual in this file is qf:Draft or
+# qf:NeedsReview - never qf:Approved (promotion moves a model OUT of this
+# file into quant_model_ontology.ttl; see quant_model_graph.py's
+# promote()). quant_model_graph.py's query_model() - the only function
+# retrieval_agent.py's query_quant_model tool calls - never reads this
+# file's contents as fact; it only reports whether a model has been
+# approved. See quant_model_graph.py's query_model()/lookup_any()
+# docstrings and tests/test_quant_models.py's
+# test_unapproved_draft_not_returned_* tests for the guardrail this file
+# existing, on its own, must never bypass.
+#
+# WHOLLY MACHINE-WRITTEN: every triple below comes from
+# quant_model_agent.py's build_draft_graph(), applied to a structured
+# evidence record under quant_model_sources/*.json (or, for a live
+# research run, to a record research_via_agent() extracted via
+# WebSearch - see that function's strict JSON-only system prompt). No
+# triple here was hand-typed directly into this file. Like
+# quant_model_ontology.ttl, this file's content below the @prefix block
+# is re-serialized (alphabetically, rdflib's default) on every draft/
+# promote run - do not hand-edit it; edit the evidence JSON and re-run
+# `python quant_model_agent.py draft <model-key>` instead.
+#
+# Individuals here follow the naming convention
+# qf:<ModelLocalName>_<FieldLocalName> (e.g. qf:HestonModel_VolOfVol) so
+# that quant_model_graph.py's extract_model_subgraph() can isolate one
+# model's full record - and promote it - without touching any other
+# model's draft sitting in this same file.
+# =====================================================================
+
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ns1: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ns1:AliasTestModel a ns1:PricingModel,
+        ns1:QuantitativeModel ;
+    rdfs:label "Alias test model"@en ;
+    ns1:draftedBy "quant_model_agent.py" ;
+    ns1:hasAssumption ns1:AliasTestModel_Assumption ;
+    ns1:hasCalibrationParameter ns1:AliasTestModel_FinalParameter ;
+    ns1:hasEquation ns1:AliasTestModel_Equation ;
+    ns1:hasInput ns1:AliasTestModel_Input ;
+    ns1:hasLimitation ns1:AliasTestModel_Limitation ;
+    ns1:hasOutput ns1:AliasTestModel_Output ;
+    ns1:hasSource ns1:AliasTestModel_Evidence_Paper1 ;
+    ns1:implementedBy ns1:ImplementationUnavailable ;
+    ns1:modelFamily ns1:TestModelFamily ;
+    ns1:numericalMethod ns1:TestNumericalMethod ;
+    ns1:requiresExerciseConvention <https://spec.edmcouncil.org/fibo/ontology/SEC/Debt/ExerciseConventions/EuropeanExerciseConvention> ;
+    ns1:reviewStatus ns1:NeedsReview ;
+    ns1:supportsEarlyExercise false ;
+    skos:definition "A test model."@en .
+
+ns1:AliasTestModel_Assumption a ns1:Assumption ;
+    rdfs:label "assumption"@en ;
+    ns1:sourceEvidence ns1:AliasTestModel_Evidence_Paper1 ;
+    skos:definition "An assumption."@en .
+
+ns1:AliasTestModel_Equation a ns1:Equation ;
+    rdfs:label "equation"@en ;
+    ns1:qualitativeOnly true ;
+    ns1:sourceEvidence ns1:AliasTestModel_Evidence_Paper1 ;
+    skos:definition "equation"@en .
+
+ns1:AliasTestModel_FinalParameter a ns1:CalibrationParameter ;
+    rdfs:label "finalparameter"@en ;
+    ns1:sourceEvidence ns1:AliasTestModel_Evidence_Paper1 ;
+    skos:definition "The FinalParameter parameter."@en .
+
+ns1:AliasTestModel_Input a ns1:ModelInput ;
+    rdfs:label "input"@en ;
+    skos:definition "An input."@en .
+
+ns1:AliasTestModel_Limitation a ns1:Limitation ;
+    rdfs:label "limitation"@en ;
+    ns1:sourceEvidence ns1:AliasTestModel_Evidence_Paper1 ;
+    skos:definition "A limitation."@en .
+
+ns1:AliasTestModel_Output a ns1:ModelOutput ;
+    rdfs:label "output"@en ;
+    skos:definition "An output."@en .
+
+ns1:TestModelFamily a ns1:ModelFamily ;
+    rdfs:label "Test Model Family"@en .
+
+ns1:TestNumericalMethod a ns1:NumericalMethod ;
+    rdfs:label "Test Numerical Method"@en .
+
+ns1:AliasTestModel_Evidence_Paper1 a ns1:Evidence ;
+    rdfs:label "Cache Test Model Paper"@en ;
+    ns1:claimText "Defines the Cache test model." ;
+    ns1:retrievalDate "2026-09-10"^^xsd:date ;
+    ns1:sourceRole ns1:UnclassifiedSource ;
+    ns1:sourceType ns1:PeerReviewedPaper ;
+    ns1:sourceURL "https://example.test/paper"^^xsd:anyURI ;
+    dcterms:bibliographicCitation "A. Author (2000). \"Cache Test Model Paper.\" Journal pp. 1-10." ;
+    dcterms:creator "A. Author" ;
+    dcterms:issued "2000" ;
+    dcterms:title "Cache Test Model Paper" .
+

@@ -5,11 +5,17 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+.pytest-tmp-*/
 
 # Context retrieval layer: build artifacts, regenerate with
 #   python context_index.py build
 context_index.json
 context_vectors.npz
 .context_cache/
+quant_model_sources/.consensus_cache/
+quant_model_sources/.research_cache/
+quant_model_sources/.research_debug/
+quant_model_sources/consensus_tool_log.jsonl
 context_metrics.jsonl
 models/

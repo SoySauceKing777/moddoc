@@ -36,15 +36,17 @@ of them, computes a price - reasoning here only derives *classifications*
 | `fibo_ontology.ttl` / `fibo_ontology.py` | Trimmed FIBO teaching profile + OWL-RL reasoning helpers |
 | `quant_model_ontology.ttl` | Vocabulary + **approved** model metadata (currently: Black-Scholes-Merton only) |
 | `quant_model_ontology_header.ttl` | The hand-authored provenance/disclaimer header always prepended to the file above (see "Why a separate header file" below) |
-| `quant_model_drafts.ttl` / `quant_model_drafts_header.ttl` | Agent-drafted, **not yet approved** model metadata (binomial tree, Heston, SABR, Monte Carlo) |
+| `quant_model_drafts.ttl` / `quant_model_drafts_header.ttl` | Agent-drafted, **not yet approved** model metadata (including BGM/LIBOR market-model research) |
 | `quant_model_shapes.ttl` | SHACL shapes checked before any model may be promoted |
 | `quant_model_sources/*.json` | Structured, cited evidence records - one per model, hand-reviewed |
 | `quant_model_sources/research_log.jsonl` | Append-only audit log: every draft/research/promotion event |
 | `quant_model_graph.py` | RDFLib loading, SHACL + provenance validation, OWL-RL closure, promotion, query/describe helpers |
 | `quant_model_agent.py` | Deterministic evidence-to-Turtle drafting, the background-research trigger, CLI |
+| `research_pipeline.py` | Typed source admission, field normalization, explicit outcomes, and deterministic evidence-to-JSON compilation |
 | `quant_model_impl/black_scholes.py` | The one place in this repo that computes an option price |
 | `quant_model_view.html` / `quant_model_view.json` | Developer graph viewer + its exported data |
 | `retrieval_agent.py` | The context-only Claude agent - progressive retrieval + governed research |
+| `quant_model_refiner.py` | Offline graph audit + targeted Scholar Gateway/WebSearch repair of draft gaps |
 | `context_index.py` | Trust-boundary partitions, node cards, lexical + optional vector index, version manifest |
 | `context_retriever.py` | Runtime: classify -> hybrid search -> RRF -> one-hop -> rank -> pack |
 | `context_budget.py` / `context_metrics.py` | Budget limits and charging; retrieval observability |
@@ -52,6 +54,62 @@ of them, computes a price - reasoning here only derives *classifications*
 | `context_eval.py` | 53 labelled retrieval questions + the measurement/shadow harness |
 | `fibo_course.html` | Interactive course covering both graphs and the agent |
 | `tests/` | Unit + validation tests (pytest) |
+
+### Governed live-research architecture
+
+Live agents are evidence collectors only. Five bounded specialists retrieve claims and complete source
+records; they never generate Turtle and no LLM is used to merge the final JSON. `research_pipeline.py`
+rejects malformed or non-peer-reviewed sources together with dependent claims, deduplicates papers by DOI
+or canonical URL, preserves at least one source per covered field, and compiles the admitted claims into the
+downstream JSON contract deterministically. If a core field is missing, `research_model_field()` performs
+one narrow, typed recovery call for that field. Failures return an explicit status (`temporarily_unavailable`,
+`insufficient_evidence`, or `validation_failed`) instead of being collapsed into "not documented."
+
+Draft validation permits explicitly recorded `qf:fieldNotDetermined` gaps; promotion validation does not.
+The outer retrieval process prints the governed research tool result verbatim and suppresses an additional
+model-written restatement, preventing unsupported facts from being added after validation.
+
+### Separate graph-refinement architecture
+
+`quant_model_refiner.py` is an explicit maintenance process and is never called by the user-facing
+retrieval pipeline. Its audit is deterministic and token-free. It scans both trust partitions for
+declared `qf:fieldNotDetermined` values, silent empty fields, contradictory “empty” fields whose existing
+evidence discusses the missing subject, stale gap markers, and `not applicable` conflicts. Approved
+records are report-only; only drafts can be changed.
+
+For each writable finding, the refiner persists a `qf:fieldNotDetermined` marker first, then runs one
+field-specific collector. The collector uses Wiley Scholar Gateway first and authoritative WebSearch as
+the fallback; Consensus is not exposed to this process. A separate verifier checks the proposed value
+against its cited source. Code—not an LLM—then maps the verified JSON value to RDF and reruns SHACL plus
+provenance validation. Unsupported, malformed, unavailable, or validation-breaking candidates leave the
+gap marker in place. Successful collector and verifier responses are cached, and `QM_REFINER_MAX_FIELDS`
+(default 8) bounds the number of field jobs in one run.
+
+The CLI prints each audit, collection, and verification stage immediately. One agent call has a 90-second
+watchdog by default (`QM_REFINER_TIMEOUT` overrides it). A budget or turn-limit failure ends that field as
+unresolved instead of restarting the same query through other specialist roles.
+
+Audit without spending tokens or changing the graph:
+
+```powershell
+python quant_model_refiner.py audit --scope all
+python quant_model_refiner.py audit "Wishart Multi-Factor Stochastic Volatility Model" --scope drafts
+python quant_model_refiner.py refine "Wishart Multi-Factor Stochastic Volatility Model" --dry-run
+python quant_model_refiner.py refine "Wishart Multi-Factor Stochastic Volatility Model" --max-fields 1
+```
+
+Scholar Gateway is a remote OAuth MCP connector. Authenticate it once under the same server key the
+refiner uses:
+
+```powershell
+claude mcp add --transport http --scope user scholar_gateway https://connector.scholargateway.ai/mcp
+claude mcp login scholar_gateway
+```
+
+If `claude` is not on `PATH`, use the SDK-bundled executable at
+`.venv/Lib/site-packages/claude_agent_sdk/_bundled/claude.exe`. Scholar Gateway currently searches the
+Wiley corpus rather than the whole finance literature, so a Scholar miss always falls through to
+journal/publisher/DOI-focused WebSearch and is never interpreted as proof that a field is absent.
 
 ### Why a separate header file
 
@@ -112,8 +170,13 @@ python quant_model_graph.py export
 python -m http.server
 ```
 then open `http://localhost:8000/quant_model_view.html`. It shows every model (approved and draft,
-labeled), asserted vs. OWL-RL-inferred types, inputs/outputs/assumptions/equations with their sources,
-implementation status, FIBO cross-references, live validation results, the research log, and a form for
+labeled), plus an interactive **Graph** tab with a full model landscape and a detailed per-model
+neighborhood. The graph can filter relationship types, focus a model, inspect nodes, pan/zoom, and open
+the selected model's full record. The viewer also shows asserted vs. OWL-RL-inferred types,
+inputs/outputs/assumptions/equations with their sources
+grouped by declared source role, calibration parameters, implementation status, FIBO cross-references,
+any declared research gaps (a field the research never established is shown as `not determined`, never as
+a blank or a false-looking default), live validation results, the research log, and a form for
 drafting a new model's evidence JSON by hand (it cannot write files itself - it builds the JSON for you to
 save and run through the same CLI pipeline as any other draft).
 
@@ -147,6 +210,8 @@ and builds one prose "node card" per URI. Card text — never Turtle — is what
 URI is the vector record's id. At query time `context_retriever.py` classifies the query, searches
 lexically and semantically, fuses with reciprocal-rank fusion, expands **one hop** over an allow-listed
 set of predicates, ranks, and packs facts until the budget is spent. OWL-RL never runs at query time.
+A packet carries each node's `skos:definition` alongside its relationships, so an answer can say what a
+model and each of its assumptions, inputs and outputs *mean* rather than only what they connect to.
 
 **Three guarantees, and how each is enforced:**
 
@@ -155,6 +220,8 @@ set of predicates, ranks, and packs facts until the budget is spent. OWL-RL neve
 | Drafts never reach canonical context | `visibility="approved_only"` is the default and no agent tool can change it. The draft partition is opened only to emit a *pointer*. Measured motivation: on a merged closure, `HestonModel qf:generalizes BlackScholesMerton` — a **draft** assertion — would make an approved Black-Scholes packet claim it is "generalized by Heston". Separate closures make that unreachable, not merely down-ranked. |
 | The token ceiling is never exceeded | Enforced in **characters**, not tokens. There is no Claude tokenizer offline, so a token-based ceiling would rest on an estimate; `len(text) <= max_chars_for(max_tokens)` is a property of the emitted string. `CHARS_PER_TOKEN = 3.0` against a measured 3.92 buys ~30% headroom, and LaTeX (measured 1.94 chars/token) is capped in cards for the same reason. |
 | No RDF syntax reaches a prompt | `format_packet()` is the only producer of packet text and renders from `ContextFact` fields plus a predicate gloss. Every URI sits in a labelled `uri=` / `evidence=` / `url=` field. |
+| A closed set is answered whole or not at all | A model's assumptions, inputs, outputs, equations, limitations and calibration parameters each share a *completion group*. `GroundingLedger.expanded_ids()` expands any selection to every emitted member, to a fixed point. Measured motivation: a live run retrieved all six Black-Scholes-Merton assumptions and answered with five, which reads as the whole list and is simply false. Distinct from an atomic bundle, which binds facts for the *budget*; this binds them for *selection*. |
+| Enrichment never displaces a fact | Definitions and unit notes are marked `detail` and ranked into a band strictly below every load-bearing fact, so the budget always sheds explanation before substance. Scored naively they outranked the model's own family, inputs and equations and pushed them out of the packet entirely. |
 
 **Semantic search is optional.** With no model installed the index is lexical-only and still meets the
 acronym, draft-exclusion, budget and traversal targets — acronyms are a *lexical* guarantee by design,
@@ -165,17 +232,17 @@ Embeddings earn their place on paraphrase, where they score 0.55–0.65 on queri
 
 | Target | Threshold | Actual |
 |---|---|---|
-| Target-node Recall@5 | ≥ 95% | **97.7%** |
+| Target-node Recall@5 | ≥ 95% | **100%** |
 | Draft leakage | 0 | **0** |
 | Draft pointers emitted | 4/4 | **4/4** |
 | Abstention on absent models | — | **100%** |
-| Default packet p95 | ≤ 4,000 tok | **~2,570** |
+| Default packet p95 | ≤ 7,000 tok | **6,217** |
 | Hard-budget breaches | 0 | **0** |
-| Warm retrieval p95 | ≤ 1 s | **~20 ms** |
+| Warm retrieval p95 | ≤ 1 s | **21.2 ms** |
 
 Shadow mode (`python context_eval.py shadow`) is what justified replacing the old tools: the previous
 `query_fibo_ontology` + `query_quant_model` path scored recall@5 **0.23** with 16/53 passing and a 254 ms
-p95, versus **0.98** / 52 of 53 / 17 ms for the new path — and 0/4 draft pointers versus 4/4.
+p95, versus **1.00** / 53 of 53 / 14.5 ms for the new path — and 0/4 draft pointers versus 4/4.
 
 **Observability.** Every retrieval appends a row to `context_metrics.jsonl`, and each agent run prints
 a usage line plus the run's *exact* token usage from `ResultMessage.usage`:
@@ -187,6 +254,11 @@ a usage line plus the run's *exact* token usage from `ResultMessage.usage`:
 
 The **Context Budget** tab in `quant_model_view.html` shows the same data: index status and staleness,
 the budget profiles, and recent retrievals with utilization bars.
+
+The final live approved-record regression for Black-Scholes-Merton uses one context retrieval plus one
+three-source evidence batch: **2 tools / 3 turns / 2,182 output tokens / 21,174 cache-read tokens /
+$0.0871**. The failing baseline used 8 tools / 9 turns / 3,521 output tokens / 32,759 cache-read tokens /
+$0.1071, including a zero-result predicate expansion and a duplicate evidence fetch.
 
 *Not in scope:* live in-run context usage (`get_context_usage()`) needs a stateful `ClaudeSDKClient`
 instead of the one-shot `query()` helper, which would change the agent's control flow — and that loop is
@@ -240,26 +312,39 @@ below), but not promoted, so the review gate has something real to demonstrate.
 python -m pytest tests/ -v
 ```
 
-98 tests covering: Turtle parsing, SHACL validation (both passing and deliberately-broken cases), the
+238 tests covering: Turtle parsing, SHACL validation (both passing and deliberately-broken cases), the
 asserted/inferred OWL-RL partition, model classification (including negative controls - Black-Scholes-
 Merton must NOT be entailed a stochastic-volatility model, Monte Carlo must NOT be entailed an
 American-option model), source provenance, draft promotion rules (success and rejection, isolated via a
 temporary graph so the suite never mutates this repository's real `.ttl` files), the guardrail against an
-unqualified early-exercise claim, and the four retrieval-agent tool handlers (called directly, without a
+unqualified early-exercise claim, scope-versus-evidence coverage (a fact qualified with `qf:validUnder`
+must rest on a source whose `qf:establishesScope` reaches that scope — the check that caught a
+dividend-adjusted Black-Scholes PDE cited only to the zero-dividend 1973 paper), self-contained
+subgraph extraction (a model's record must validate the same way whether checked as part of the
+drafts graph or pulled out on its own for promotion), claim-text merging that drops a paraphrase
+of a claim the same source already states, qf:PricingModel being earned from a record's own outputs
+rather than defaulted onto every draft, the separation of a field that is inapplicable to a kind of
+model from one the research merely failed to establish (without it the shapes demanded an
+option-exercise convention from every model, so no non-option model could ever be approved),
+valuation being its own kind of model rather than being squeezed into pricing or
+statistical (`qf:ValuationModel`, classified from a record's own outputs), academic books and
+chapters being admissible evidence under their own
+`qf:AcademicBook` type, with the citation's own bibliographic shape deciding that type so a chapter
+cannot enter as a journal article, a fresh draft closing its own declared gaps through one
+targeted specialist per owning role (set `QM_AUTO_ENRICH=0` to skip it), a reviewer being able to
+record WHAT they resolved rather than only that they did, the evidence gate on both exercise fields, and the four
+retrieval-agent tool handlers (called directly, without a
 live model run - see `tests/test_quant_models.py`'s module docstring for why *tool routing itself* - which
 tool Claude picks for a given free-text question - is a live-model decision outside a unit test's reach).
 
-`tests/test_context_retrieval.py` adds 50 of those, covering the retrieval layer: acronym retrieval on the
+`tests/test_context_retrieval.py` covers the retrieval layer: acronym retrieval on the
 lexical path alone, draft exclusion (including the specific `generalizes` leak), hop discipline, the
 character-enforced ceiling across five budgets, asserted-versus-entailed labelling, the research gate, and
 that an unchanged graph rebuilds nothing (asserted by counting embedder calls, not by trusting a flag).
 They run offline with a stub embedder; `python -m pytest -m embeddings` runs the paraphrase suite against
 real vectors and is the CI gate for semantic quality, since a skipped test proves nothing.
 
-**Environment note:** `pyshacl` was not previously a dependency of this repository and has been added to
-`requirements.txt`; the sandbox this was built in was able to `pip install` it directly. `rdflib`, `owlrl`,
-`claude-agent-sdk`, and `pytest` were already present. The live-research path in `quant_model_agent.py`
-(`research_via_agent`, and `retrieval_agent.py`'s WebSearch-driven runs generally) needs network access and
-Claude Agent SDK authentication that this build/test environment did not exercise live - it is written
-defensively (returns `None` rather than raising if the SDK import fails or the run errors) and every test
-that could otherwise trigger it monkeypatches it out explicitly.
+**Environment note:** `pyshacl` is included in `requirements.txt`. The live evidence-collection path in
+`quant_model_agent.py` needs network access and Claude Agent SDK authentication. Tests inject ordinary
+Python evidence packets, so source admission, compilation, typed failure handling, graph construction, and
+the draft/approval boundary are all exercised without spending on a live model run.

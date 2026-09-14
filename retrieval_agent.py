@@ -96,6 +96,8 @@ same login Claude Code itself uses. There is no separate API key to
 configure.
 """
 
+import os
+import re
 import sys
 
 # Windows' default console codepage (cp1252) can't display every character
@@ -106,19 +108,136 @@ import sys
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
+
+def _configure_utf8_stdio() -> None:
+    """Keep Windows' console code page and Python's three streams aligned."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleCP(65001)
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+        except (AttributeError, OSError):
+            pass
+    for name in ("stdin", "stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _repair_common_utf8_mojibake(text: str) -> str:
+    """Repair one or two UTF-8-as-cp1252 passes; leave clean text unchanged."""
+    repaired = text
+    for _ in range(2):
+        if not any(marker in repaired for marker in
+                   ("Ã", "Â", "â€", "âˆ", "Ï", "ï¿½")):
+            break
+        try:
+            decoded = repaired.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            break
+        if decoded == repaired:
+            break
+        repaired = decoded
+    return repaired
+
+
+_AUTHORITY_TAGS = (
+    "[FIBO fact]",
+    "[Quant-model metadata]",
+    "[Source-backed claim]",
+    "[OWL-RL entailment]",
+    "[Local teaching policy]",
+)
+
+
+def _polish_answer_text(text: str) -> str:
+    """Apply presentation-only provenance rules to a completed answer.
+
+    Claude sometimes emits one authority tag on a line above a Markdown list
+    even when asked to put it on each bullet, and twice ignored an explicit
+    instruction by appending an untagged, repetitive ``Note``.  This function
+    does not infer or rewrite claims: it only propagates an already emitted tag
+    to the immediately governed list/sentence and removes those forbidden
+    untagged trailing notes. That keeps the authority label deterministic
+    without paying for another model correction turn.
+    """
+    repaired = _repair_common_utf8_mojibake(text)
+    if not any(tag in repaired for tag in _AUTHORITY_TAGS):
+        return repaired
+
+    tag_only = re.compile(
+        r"^\s*(" + "|".join(re.escape(tag) for tag in _AUTHORITY_TAGS) + r")\s*$"
+    )
+    listed = re.compile(r"^(\s*)([-*]|\d+\.)(\s+)(.*)$")
+    note = re.compile(r"^\s*(?:\*\s*)?\(?note(?:\s+on\b|\s*:)", re.IGNORECASE)
+
+    output: list[str] = []
+    inherited_tag: str | None = None
+    skipping_note = False
+    for line in repaired.splitlines():
+        stripped = line.strip()
+
+        if skipping_note:
+            if not stripped:
+                skipping_note = False
+            continue
+        if note.match(stripped) and not any(tag in stripped for tag in _AUTHORITY_TAGS):
+            skipping_note = True
+            continue
+
+        only = tag_only.match(line)
+        if only:
+            inherited_tag = only.group(1)
+            continue
+
+        if stripped.startswith("#"):
+            inherited_tag = None
+            output.append(line)
+            continue
+
+        explicit = next((tag for tag in _AUTHORITY_TAGS if tag in line), None)
+        if explicit:
+            inherited_tag = explicit
+            output.append(line)
+            continue
+
+        item = listed.match(line)
+        if item and inherited_tag:
+            indent, marker, spacing, body = item.groups()
+            output.append(f"{indent}{marker}{spacing}{inherited_tag} {body}")
+            continue
+
+        # A short prose lead-in such as "The PDE form:" is a substantive
+        # continuation of the preceding tagged claim. Markdown equations and
+        # bold subsection labels remain structural continuations.
+        if (stripped and inherited_tag and not stripped.startswith(("$$", "```", "**"))):
+            output.append(f"{inherited_tag} {line}")
+            continue
+
+        output.append(line)
+
+    return "\n".join(output).strip()
+
+
+_configure_utf8_stdio()
+
 import anyio
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    HookMatcher,
     ResultMessage,
     TextBlock,
+    ToolResultBlock,
     ToolUseBlock,
+    UserMessage,
     create_sdk_mcp_server,
     query,
     tool,
 )
 
 import context_metrics
+import context_answer
 import context_retriever
 import fibo_ontology
 import quant_model_agent
@@ -143,29 +262,69 @@ BUILT_IN_TOOLS = ["WebSearch"]
     "product/convention graph and the APPROVED quant-model graph together (hybrid lexical + "
     "semantic search over node cards, fused by reciprocal-rank fusion), then expands one hop "
     "over an allow-listed set of predicates and returns a TOKEN-BUDGETED context packet. Each "
-    "fact comes back as a readable statement tagged with: whether it was asserted or entailed by "
-    "the reasoner, which graph it came from, its evidence URI where one exists, and a relevance "
-    "score. It returns APPROVED content only - an unapproved draft is never included, though the "
+    "line exposes a stable fact_id; its typed provenance, scope and source role remain bound in "
+    "the Python grounding ledger. Required child details such as an equation and its form share "
+    "a bundle. It returns APPROVED content only - an "
+    "unapproved draft is never included, though the "
     "packet will tell you a draft exists. If it reports NO CANONICAL CONTEXT, call "
-    "research_quant_model. Never invent a URI: only use URIs this tool printed.",
-    {"query": str, "max_tokens": int},
+    "research_quant_model. The packet is sized automatically from the question class - there is "
+    "no budget argument to set, and one call returns the whole record. Query with the "
+    "subject/model name, not "
+    "a copied checklist of field names. Never invent a URI: only use URIs this tool printed.",
+    # No max_tokens. The SDK marks every key of a dict-style schema REQUIRED,
+    # so an optional-looking budget argument is not optional: a live run that
+    # omitted it had the call rejected, retried with max_tokens=4000, and
+    # truncated a packet that fits the profile budget with room to spare.
+    # context_budget.profile_for() already sizes the packet from the query
+    # class, which is a better signal than a guess made before seeing it.
+    {"query": str},
 )
 async def _retrieve_context(args):
-    packet = context_retriever.retrieve_context(
-        args["query"], max_tokens=int(args.get("max_tokens") or 4000))
+    packet = context_retriever.retrieve_context(args["query"])
     context_metrics.append_metrics(packet.metrics)
+    context_answer.ANSWER_LEDGER.add_packet(packet)
     return {"content": [{"type": "text", "text": packet.text}]}
 
 
 @tool(
     "expand_node",
     "Drill into ONE node by URI, after retrieve_context has shown it to you. Pass the exact URI "
-    "from a packet's `uri=` field. Optionally pass `predicates` as a comma-separated list "
-    "(e.g. 'hasAssumption,hasLimitation') to restrict what is expanded. Pass mode='explain' to "
-    "ask WHY a node was classified the way it was - that returns the asserted-versus-entailed "
-    "type breakdown together with the specific OWL-RL axiom responsible, which ordinary "
-    "traversal deliberately hides. Costs budget: only expand what you actually need.",
-    {"uri": str, "predicates": str, "max_tokens": int, "mode": str},
+    "from a packet's `uri=` or `target_uri=` field. Optionally pass `predicates` as a comma-separated list "
+    "using canonical names such as 'hasAssumption,hasLimitation,hasEquation,implementedBy'. "
+    "Do not use isDefinedByEquation or isImplementedBy. Pass mode='explain' only when the user "
+    "explicitly asks why an inferred classification holds; merely labelling an entailment does "
+    "not require expansion. Mode='explain' returns the asserted-versus-entailed type breakdown "
+    "together with the specific OWL-RL axiom responsible, which ordinary "
+    "traversal deliberately hides. For an implementation target, omit predicates to receive its "
+    "type and pythonPath; there is no implementationStatus predicate. Costs budget: only expand "
+    "what you actually need.",
+    # Spelled out as JSON Schema rather than the dict shorthand: the shorthand
+    # marks EVERY key required, which silently contradicted this tool's own
+    # "omit predicates" instruction and the same line in SYSTEM_PROMPT.
+    {
+        "type": "object",
+        "properties": {
+            "uri": {
+                "type": "string",
+                "description": "Exact uri= or target_uri= value copied from a packet.",
+            },
+            "predicates": {
+                "type": "string",
+                "description": "Optional comma-separated canonical predicate names. "
+                               "Omit to receive the node's own values.",
+            },
+            "max_tokens": {
+                "type": "integer", "minimum": 200, "maximum": 8000,
+                "description": "Optional budget for this expansion. Omit for the default.",
+            },
+            "mode": {
+                "type": "string", "enum": ["expand", "explain"],
+                "description": "Omit, or 'explain' for the OWL-RL axiom behind an entailment.",
+            },
+        },
+        "required": ["uri"],
+        "additionalProperties": False,
+    },
 )
 async def _expand_node(args):
     predicates = [p for p in (args.get("predicates") or "").split(",") if p.strip()]
@@ -174,21 +333,44 @@ async def _expand_node(args):
         max_tokens=int(args.get("max_tokens") or 2000),
         mode=(args.get("mode") or "expand"))
     context_metrics.append_metrics(packet.metrics)
+    context_answer.ANSWER_LEDGER.add_packet(packet)
     return {"content": [{"type": "text", "text": packet.text}]}
 
 
 @tool(
     "get_evidence",
-    "Fetch the citation behind a claim: pass the exact URI from a fact's `evidence=` field. "
-    "Returns the source's title, full bibliographic citation, the specific claim it supports, "
-    "its URL, and when it was retrieved. Use this whenever the user asks who said something, "
-    "where a claim comes from, or how well-supported it is.",
-    {"evidence_uri": str, "max_tokens": int},
+    "Fetch citations behind claims in ONE BATCH. Pass up to six exact URIs copied from facts' "
+    "`evidence=` fields in `evidence_uris`; never invent a URI and never call this tool once per "
+    "paper. Returns each source's full bibliographic citation and exact supported claim first, "
+    "then selectable source metadata whose canonical URL remains bound in the grounding ledger. Use it when the user asks who said "
+    "something, where claims come from, or for original/cited papers.",
+    {
+        "type": "object",
+        "properties": {
+            "evidence_uris": {
+                "type": "array", "items": {"type": "string"},
+                "minItems": 1, "maxItems": 6,
+                "description": "Exact evidence= URIs copied from retrieve_context.",
+            },
+            "max_tokens": {
+                "type": "integer", "minimum": 200, "maximum": 8000,
+                "description": "One shared token budget for the complete evidence batch.",
+            },
+        },
+        "required": ["evidence_uris"],
+        "additionalProperties": False,
+    },
 )
 async def _get_evidence(args):
+    # Keep the old singular key as a handler-level compatibility path for
+    # direct callers; the MCP schema advertises only the efficient batch form.
+    evidence_uris = args.get("evidence_uris")
+    if not evidence_uris and args.get("evidence_uri"):
+        evidence_uris = [args["evidence_uri"]]
     packet = context_retriever.get_evidence(
-        args["evidence_uri"], max_tokens=int(args.get("max_tokens") or 2000))
+        evidence_uris or [], max_tokens=int(args.get("max_tokens") or 3000))
     context_metrics.append_metrics(packet.metrics)
+    context_answer.ANSWER_LEDGER.add_packet(packet)
     return {"content": [{"type": "text", "text": packet.text}]}
 
 
@@ -314,7 +496,7 @@ QUANT_MODEL_MCP_SERVER = create_sdk_mcp_server(
 # emits draft pointers (4/4 versus 0/4).
 CONTEXT_MCP_SERVER = create_sdk_mcp_server(
     name="context",
-    version="1.0.0",
+    version="1.2.0",
     tools=[_retrieve_context, _expand_node, _get_evidence],
 )
 
@@ -334,47 +516,159 @@ ALLOWED_TOOLS = BUILT_IN_TOOLS + [
 # what steers that judgment (see retrieval_agent.py's module docstring
 # and tests/test_quant_models.py's module docstring for why this specific
 # decision is not something a unit test can pin down deterministically).
-SYSTEM_PROMPT = """You are a context-engineering retrieval agent. Retrieval is PROGRESSIVE: start broad, \
-then drill down only where you need to, because every call spends a token budget that is reported after \
-the run. Route like this:
+SYSTEM_PROMPT = """You are a context-engineering retrieval agent. Retrieval is PROGRESSIVE and \
+evidence-closed: use only text returned by tools during this run, never remembered facts about a model or \
+paper. Route like this:
   - ALWAYS start with retrieve_context. It searches the FIBO product/convention graph and the APPROVED \
-quant-model graph together and returns a budgeted packet of readable facts, each tagged asserted-or-entailed, \
-with its graph source and evidence URI. Do not answer a product or model question from your own training \
-knowledge instead - this project's graph is the auditable source of truth here, not general consensus.
-  - If a fact is not detailed enough, call expand_node with the exact URI printed in its `uri=` field. \
-Never invent or guess a URI. To ask WHY something was classified a given way, call expand_node with \
+quant-model graph together. Every fact line has a stable id; its authority, provenance, scope, predicate, \
+and source role remain bound to the typed Python record rather than being repeated in prompt text. Copy a \
+fact's id into the final structured response when using it; Python renders the bound record. Search \
+with the subject/model name rather than appending the user's \
+field checklist. The tool chooses its own budget. Fields named `uri=`, \
+`target_uri=`, and `evidence=` are internal tool handles, not answer content; never print them unless the user \
+explicitly asks for graph identifiers.
+  - If the packet says PACKET STATUS: COMPLETE, answer directly from it. Do not expand a field already \
+present. A returned equation name does NOT satisfy a request for its governing equation unless an explicit \
+form is also returned: expand the equation's exact target_uri in that case. Otherwise call expand_node only \
+when an explicitly requested detail is absent or the user explicitly asks why an inference holds. Use the \
+exact URI printed in a `uri=` or `target_uri=` field and canonical predicates such as \
+hasEquation or implementedBy. When expanding an implementation target, omit predicates; do not guess a \
+status predicate. For a generic implementation-status question, an asserted implementedBy relation plus \
+review status is complete; expand only if the user asks for the callable path or implementation-node details. Never \
+invent a URI. Merely separating an entailment does not require \
 mode='explain'.
-  - For "who published this" / "what source backs that", call get_evidence with the URI from a fact's \
-`evidence=` field.
+  - When bibliographic details are requested, or when you intend to include any source/publication section, \
+make at most ONE get_evidence call and put every needed exact \
+`evidence=` URI into its evidence_uris array. Never fetch the same evidence URI twice. A citation gives no \
+permission to add remembered facts: use only its returned citation and supported-claim lines.
   - If retrieve_context reports NO CANONICAL CONTEXT, or reports only that an unapproved draft exists, \
-call research_quant_model. If it says the term may simply be unrelated, say so rather than researching.
+call research_quant_model at most once for that model in this run. After research_quant_model returns, \
+do not call Consensus, WebSearch, or expand_node for the same model. If it returns Draft, NeedsReview, \
+or DraftIncomplete, summarize the result as unapproved and stop; do not retry the research call. If it \
+says the term may simply be unrelated, say so rather than researching.
   - A request for an actual numeric price is OUT OF SCOPE in this phase. Do not calculate, estimate, or \
 call a pricing implementation. Explain that this agent currently provides model/product context only.
   - Anything else current-events/general -> WebSearch.
 
-In your final answer, label every substantive claim with exactly one of these five tags, inline, so the \
-reader always knows why they should believe it:
-  [FIBO fact] - a fact whose packet line says graph_source `fibo`, whether asserted or OWL-RL entailed.
-  [Quant-model metadata] - structural facts from an APPROVED quant-model record (family, inputs, \
-outputs, review status).
-  [Source-backed claim] - a specific claim traceable to a cited qf:Evidence record (name the source).
-  [OWL-RL entailment] - a classification derived by the reasoner, not asserted directly - say which \
-axiom/fact combination produced it when the tool told you.
-  [Local teaching policy] - an added, non-FIBO, non-universal mapping (e.g. exercise-style -> pricing \
-model).
+Authority-label contract:
+  - Do not write or infer authority tags. Select fact_ids only. The deterministic renderer reads each \
+fact's internal status and graph source and applies exactly one of [FIBO fact], [Quant-model metadata], \
+[OWL-RL entailment], [Source-backed claim], or [Local teaching policy].
+
+Final-response contract:
+  - Return the configured JSON object, never Markdown or prose: `sections` contains objects with a short \
+`title` and an ordered `fact_ids` array. Use only exact id= values returned during this run. The renderer \
+copies canonical fact statements, expands every selected bundle, adds scope qualifications and \
+machine-detected conflict clarifications, and groups complete Evidence records by its bound source role.
+  - For a normal grounded answer set status to {"kind":"none","text":"","source_urls":[]}. Use \
+`no_context` only for an unrelated/no-match result, `out_of_scope` for a numerical pricing request, and \
+`web` only after WebSearch. Do not put invitations, recaps, notes, or disclaimers in status.text.
+  - Do not select hasSource/sourceEvidence facts for presentation unless get_evidence returned that source's \
+citation and supported claim. Source-role grouping is deterministic: never encode "original" in a section \
+title as a substitute for an evidence record's declared role.
+
+For structural metadata (family, inputs, outputs, calibration parameters, method, exercise convention, \
+status), copy the returned labels and values without adding definitions, interpretations, or parenthetical \
+glosses. Elaborate only when an exact returned evidence claim supplies that elaboration.
+
+Do not call every qf:hasSource target an "original paper." Use "original" or "introduced" only when the \
+returned supported-claim text says the source presents, derives, or introduces the model; list later papers \
+in a separate Supporting Evidence section, never inside Original Sources. Cite and summarize each source \
+once only; do not repeat the same supported claim in both a field section and the bibliography. If returned \
+metadata appears contradictory, select both facts only when the packet's CONSISTENCY CHECK marks them \
+`resolution=scoped`; the renderer will qualify each scope. For `resolution=unresolved`, retain both and let \
+the renderer state the unresolved tension. Do not add a standalone Note, recap, evidentiary \
+summary, or generic capability disclaimer after the last requested section.
+Be compact and normally stay below 1,800 output \
+tokens unless the user requests more detail.
 Do not claim to have executed a numerical model or produced a price. This agent currently returns context, \
 metadata, source-backed claims, and OWL-RL classifications only.
 If research_quant_model returns a draft/NeedsReview record, or a packet reports that an unapproved draft \
-exists, make it unmistakable that it is NOT an approved canonical fact."""
+exists, make it unmistakable that it is NOT an approved canonical fact. The research_quant_model tool's \
+rendered block is governed output: after it returns, do not paraphrase, supplement, or restate it from your \
+own knowledge. End the run without another prose answer."""
 
 ALL_TOOL_INSTANCES = {
-    "fibo": FIBO_MCP_SERVER,
     "quant_model": QUANT_MODEL_MCP_SERVER,
     "context": CONTEXT_MCP_SERVER,
 }
 
 
+_RESEARCH_TOOL_NAME = "mcp__quant_model__research_quant_model"
+
+# The structured-output call IS the answer: context_answer renders the final
+# Markdown from the fact ids it carries, and any prose Claude writes afterwards
+# is discarded unread by the ResultMessage branch below. Left to run, that
+# discarded turn was the single largest line item in an approved-record lookup.
+_STRUCTURED_OUTPUT_TOOL_NAME = "StructuredOutput"
+
+
+def _tool_result_text(content) -> str:
+    """Extract text from the SDK's string or MCP content-block representation."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        if content.get("type") == "text" and content.get("text"):
+            return str(content["text"])
+        for key in ("content", "result", "tool_response"):
+            if key in content:
+                rendered = _tool_result_text(content[key])
+                if rendered:
+                    return rendered
+        return ""
+    if not isinstance(content, list):
+        return ""
+    parts: list[str] = []
+    for item in content:
+        if isinstance(item, dict) and item.get("type") == "text" and item.get("text"):
+            parts.append(str(item["text"]))
+        elif isinstance(item, TextBlock):
+            parts.append(item.text)
+    return "\n".join(parts)
+
+
+def _make_governed_stop_hook(result_holder: dict[str, str]):
+    """Stop before Claude generates a redundant restatement of governed output."""
+    async def stop_after_research(hook_input, _tool_use_id, _context):
+        if hook_input.get("tool_name") != _RESEARCH_TOOL_NAME:
+            return {}
+        rendered = _tool_result_text(hook_input.get("tool_response"))
+        if rendered:
+            result_holder["text"] = rendered
+        return {
+            "continue_": False,
+            "stopReason": "The governed research block is the final response.",
+        }
+
+    return stop_after_research
+
+
+def _make_structured_output_stop_hook(payload_holder: dict[str, object]):
+    """Stop once the grounded answer has been selected.
+
+    The payload is captured from the tool INPUT - that is where the sections
+    and fact ids live - so the console can still render even if ending the run
+    early means the SDK does not attach structured_output to the
+    ResultMessage. Whichever arrives, render_structured_answer() is the only
+    thing that turns it into prose.
+    """
+    async def stop_after_structured_output(hook_input, _tool_use_id, _context):
+        if hook_input.get("tool_name") != _STRUCTURED_OUTPUT_TOOL_NAME:
+            return {}
+        payload = hook_input.get("tool_input")
+        if payload:
+            payload_holder["payload"] = payload
+        return {
+            "continue_": False,
+            "stopReason": "The selected facts are the final response.",
+        }
+
+    return stop_after_structured_output
+
+
 async def run_retrieval(question: str) -> None:
+    governed_hook_result: dict[str, str] = {}
+    structured_hook_result: dict[str, object] = {}
     options = ClaudeAgentOptions(
         model="claude-sonnet-5",
         system_prompt=SYSTEM_PROMPT,
@@ -384,15 +678,39 @@ async def run_retrieval(question: str) -> None:
         mcp_servers=ALL_TOOL_INSTANCES,
         # ...and all of them are pre-approved.
         allowed_tools=ALLOWED_TOOLS,
+        # research_quant_model already returns a complete, deterministic,
+        # authority-labelled answer. Stop after that tool completes so Claude
+        # cannot spend thousands of output tokens generating a restatement the
+        # console is required to discard.
+        hooks={
+            "PostToolUse": [
+                HookMatcher(
+                    matcher=_RESEARCH_TOOL_NAME,
+                    hooks=[_make_governed_stop_hook(governed_hook_result)],
+                ),
+                HookMatcher(
+                    matcher=_STRUCTURED_OUTPUT_TOOL_NAME,
+                    hooks=[_make_structured_output_stop_hook(structured_hook_result)],
+                ),
+            ],
+        },
+        # Tool results arrive as replayed UserMessage/ToolResultBlock objects;
+        # this lets the console print the governed research block verbatim and
+        # suppress an unvalidated assistant restatement afterwards.
+        extra_args={"replay-user-messages": None},
+        # Claude selects returned fact ids and section order. Python renders
+        # the prose, authority labels, complete bundles, scope qualifications,
+        # and source-role headings deterministically from the run ledger.
+        output_format=context_answer.ANSWER_OUTPUT_FORMAT,
         # A tool-using turn is really "Claude asks to search/look up, gets
         # results, then answers" - at least two turns, and a
         # query_quant_model miss followed by a research_quant_model call
         # followed by an answer is three. Cap it so a confused run can't
         # keep going forever.
-        # retrieve -> expand/get_evidence -> possibly research -> answer is
-        # 4-5 tool turns before the final message, so 6 was too tight for the
-        # progressive flow.
-        max_turns=8,
+        # Batching evidence means the longest normal path is now retrieve ->
+        # one expansion -> one evidence batch -> answer. Six leaves headroom
+        # for a comparison while still stopping the retry loop seen live.
+        max_turns=6,
         # Stop rather than keep spending once this one run would cost more
         # than 25 cents - research_quant_model's live-agent fallback (see
         # quant_model_agent.py) can itself spend a small budget, so this
@@ -406,7 +724,11 @@ async def run_retrieval(question: str) -> None:
     # context metrics can be joined to the run's ACTUAL token usage afterwards.
     run_id = context_metrics.new_run_id()
     context_metrics.set_run_id(run_id)
+    context_answer.ANSWER_LEDGER.reset()
     tool_calls = 0
+    tool_names_by_id: dict[str, str] = {}
+    governed_research_printed = False
+    assistant_text_fallback: list[str] = []
 
     # query() is an async generator: it does not return one answer, it
     # YIELDS a live sequence of messages as Claude reasons. This loop is the
@@ -420,12 +742,52 @@ async def run_retrieval(question: str) -> None:
             # the actual tool call (ToolUseBlock) in the same message.
             for block in message.content:
                 if isinstance(block, TextBlock):
-                    print(f"[claude says]\n{block.text}\n")
+                    if not governed_research_printed:
+                        assistant_text_fallback.append(block.text)
                 elif isinstance(block, ToolUseBlock):
+                    # Any text before a tool call is a routing preamble, not the
+                    # final response. Keep only post-tool text as a fallback for
+                    # SDK versions that do not return structured_output.
+                    assistant_text_fallback.clear()
                     tool_calls += 1
-                    print(f"[claude calls a tool] {block.name}({block.input})\n")
+                    tool_names_by_id[block.id] = block.name
+                    rendered_input = _repair_common_utf8_mojibake(str(block.input))
+                    print(f"[claude calls a tool] {block.name}({rendered_input})\n")
+
+        elif isinstance(message, UserMessage):
+            blocks = message.content if isinstance(message.content, list) else []
+            for block in blocks:
+                if not isinstance(block, ToolResultBlock):
+                    continue
+                if tool_names_by_id.get(block.tool_use_id) != _RESEARCH_TOOL_NAME:
+                    continue
+                rendered = _tool_result_text(block.content)
+                if rendered:
+                    rendered = _repair_common_utf8_mojibake(rendered)
+                    print(f"[governed research result]\n{rendered}\n")
+                    governed_research_printed = True
 
         elif isinstance(message, ResultMessage):
+            if not governed_research_printed and governed_hook_result.get("text"):
+                rendered = _repair_common_utf8_mojibake(governed_hook_result["text"])
+                print(f"[governed research result]\n{rendered}\n")
+                governed_research_printed = True
+            if not governed_research_printed:
+                structured = getattr(message, "structured_output", None)
+                if structured is None:
+                    structured = structured_hook_result.get("payload")
+                if structured is not None:
+                    rendered_answer = context_answer.render_structured_answer(structured)
+                    print(f"[claude says]\n{rendered_answer.text}\n")
+                    if rendered_answer.errors:
+                        print("[answer validation] " + ", ".join(rendered_answer.errors))
+                else:
+                    fallback = (
+                        getattr(message, "result", None)
+                        or (assistant_text_fallback[-1] if assistant_text_fallback else "")
+                    )
+                    if fallback:
+                        print(f"[claude says]\n{_polish_answer_text(fallback)}\n")
             # The last item on the stream - not part of the conversation,
             # just metadata about the run that just finished.
             print(
@@ -471,6 +833,7 @@ def main() -> None:
     question = " ".join(sys.argv[1:]) or input(
         "Ask something (I can search the web or query the FIBO ontology): "
     )
+    question = _repair_common_utf8_mojibake(question)
     anyio.run(run_retrieval, question)
 
 

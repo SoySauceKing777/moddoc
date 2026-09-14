@@ -94,6 +94,13 @@ SYNONYMS: dict[str, str] = {
     "random": "stochastic",
     "variance": "volatility",
     "swings": "volatility",
+    # Everyday wording used when a user does not know the volatility-smile
+    # vocabulary. Expansion is deliberately lower-weight than literal terms,
+    # so "fixed leg" still remains a fixed-leg query while "one fixed number
+    # for price swings" can reach the constant-volatility limitation.
+    "fixed": "constant",
+    "quoted": "observed implied",
+    "match": "reproduce fit",
 }
 
 
@@ -133,7 +140,11 @@ PREDICATE_GLOSS: dict[str, str] = {
     "hasOutput": "produces as output",
     "hasCalibrationParameter": "calibrates the parameter",
     "hasSource": "is documented by",
+    "hasVariant": "has formulation or variant",
     "sourceEvidence": "is supported by",
+    "sourceRole": "has source role",
+    "validUnder": "is valid under",
+    "incompatibleWith": "is incompatible with",
     "implementedBy": "is implemented by",
     "requiresExerciseConvention": "applies to exercise convention",
     "appliesTo": "applies to instrument type",

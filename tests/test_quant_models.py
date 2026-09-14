@@ -26,10 +26,11 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
-from rdflib import Graph, Literal, RDF
+from rdflib import Graph, Literal, RDF, RDFS
 
 import quant_model_agent as qma
 import quant_model_graph as qmg
@@ -50,14 +51,25 @@ def test_ontology_parses_and_has_vocabulary():
     assert (QF.BlackScholesMerton, QF.reviewStatus, QF.Approved) in g
 
 
-def test_drafts_parse_and_contain_four_unapproved_models():
+def test_drafts_parse_and_contain_only_unapproved_models():
+    """Asserts the INVARIANT rather than a fixed roster.
+
+    This previously pinned the exact set {BinomialTree, Heston, SABR,
+    MonteCarlo}, which made every successful live research run break the test -
+    a passing pipeline should not look like a regression. What actually matters
+    is that nothing in the drafts file is Approved: promotion is the only way
+    into the approved graph, and it moves a model OUT of here.
+    """
     g = qmg.load_drafts()
     assert len(g) > 0
     model_names = {str(s).rsplit("#", 1)[-1] for s in g.subjects(RDF.type, QF.QuantitativeModel)}
-    assert model_names == {"BinomialTreeModel", "HestonModel", "SABRModel", "MonteCarloOptionPricing"}
+    # The four seeded models must still be here; live research may have added more.
+    assert {"BinomialTreeModel", "HestonModel", "SABRModel",
+            "MonteCarloOptionPricing"} <= model_names
     for name in model_names:
         status = list(g.objects(QF[name], QF.reviewStatus))
-        assert status == [QF.NeedsReview], f"{name} should be NeedsReview, got {status}"
+        assert status and QF.Approved not in status, f"{name} must not be Approved in drafts"
+        assert status[0] in (QF.NeedsReview, QF.Draft), f"{name} has status {status}"
 
 
 def test_shapes_file_parses():
@@ -249,6 +261,29 @@ def test_black_scholes_has_authoritative_sources_with_full_citation_fields():
         assert source["claim_text"]
         assert source["retrieval_date"]
         assert source["url"]
+        assert source["source_role"] != "UnclassifiedSource"
+    assert {source["source_role"] for source in desc["sources"]} == {
+        "OriginalSource", "FoundationalSource", "ExtensionSource",
+    }
+
+
+def test_incompatible_facts_are_accepted_only_under_disjoint_scopes():
+    g = qmg.load_ontology()
+    assert qmg.validate_provenance(QF.BlackScholesMerton, g) == []
+
+    g.remove((
+        QF.BlackScholesMerton_NoDividendsAssumption,
+        QF.validUnder,
+        QF.BlackScholesMerton_OriginalScope,
+    ))
+    g.add((
+        QF.BlackScholesMerton_NoDividendsAssumption,
+        QF.validUnder,
+        QF.BlackScholesMerton_ContinuousDividendScope,
+    ))
+
+    issues = qmg.validate_provenance(QF.BlackScholesMerton, g)
+    assert any("incompatible facts" in issue and "overlap" in issue for issue in issues)
 
 
 def test_every_assumption_and_limitation_has_source_evidence():
@@ -427,3 +462,312 @@ def test_fibo_question_routes_to_fibo_ontology_module():
 def test_quant_model_question_routes_to_query_model():
     assert qmg.query_model("Black-Scholes-Merton") is not None
     assert qmg.query_model("a completely nonexistent model xyz") is None
+
+
+# ---------------------------------------------------------------------
+# Developer viewer (quant_model_view.html + quant_model_view.json)
+#
+# The viewer is a second renderer over the SAME describe_model() dicts
+# format_model_answer() renders as text. Nothing else pins the two
+# together, and they have already drifted once: the text renderer learned
+# to print "not determined" for an unestablished field while the viewer
+# kept interpolating the raw value and showed a bare `null`. These tests
+# hold the two renderers to the same vocabulary.
+# ---------------------------------------------------------------------
+
+VIEW_HTML = (ROOT / "quant_model_view.html").read_text(encoding="utf-8")
+
+
+def test_export_view_data_carries_every_field_the_viewer_reads():
+    data = qmg.export_view_data()
+    assert data["models"], "viewer export produced no models"
+    for model in data["models"]:
+        for field in ("uri", "label", "definition", "review_status", "where",
+                      "model_family", "numerical_method", "supports_early_exercise",
+                      "asserted_types", "inferred_types", "fibo_links",
+                      "inputs", "outputs", "calibration_parameters",
+                      "equations", "assumptions", "limitations", "sources",
+                      "implementation", "not_determined",
+                      "not_applicable", "generalizes", "generalized_by",
+                      "alternative_to", "shacl_conforms", "provenance_issues"):
+            assert field in model, f"{model.get('label')!r} is missing {field!r}"
+        for source in model["sources"]:
+            # Never absent: _describe_evidence() falls back to
+            # UnclassifiedSource so the viewer can group every source.
+            assert source["source_role"]
+
+
+def test_viewer_renders_an_unestablished_field_as_not_determined():
+    """The regression that shipped a literal `null` to the reviewer."""
+    assert "${m.supports_early_exercise}" not in VIEW_HTML
+    assert "'not determined'" in VIEW_HTML
+
+    # Whichever drafts currently declare the gap, the Boolean must be absent
+    # rather than defaulted - a reviewer resolving every gap simply leaves
+    # nothing for this half of the test to check.
+    for model in qmg.export_view_data()["models"]:
+        if "supports_early_exercise" in model["not_determined"]:
+            assert model["supports_early_exercise"] is None
+
+
+def test_viewer_and_text_renderer_share_one_source_role_vocabulary():
+    text_roles = {
+        "OriginalSource", "FoundationalSource", "ExtensionSource",
+        "ValidationSource", "ImplementationSource", "SecondarySource",
+        "DiscoverySource", "UnclassifiedSource",
+    }
+    # Exactly the roles quant_model_graph.format_model_answer() groups by,
+    # and exactly the individuals the ontology declares.
+    ontology = qmg.load_ontology()
+    declared = {
+        str(role).rsplit("#", 1)[-1]
+        for role in ontology.subjects(RDF.type, QF.SourceRole)
+    }
+    assert declared == text_roles
+
+    viewer_roles = set(re.findall(r"\['(\w+Source)',", VIEW_HTML))
+    assert viewer_roles == text_roles
+
+    approved = qmg.query_model("Black-Scholes-Merton")
+    rendered = qmg.format_model_answer(approved)
+    assert "SOURCE-BACKED CLAIMS (grouped by declared source role)" in rendered
+
+
+def test_viewer_exposes_a_dependency_free_interactive_graph():
+    """The graph must remain usable from the repository's local HTTP server."""
+    for marker in (
+        'id="view-graph"',
+        'id="knowledgeGraph"',
+        'id="graphMode"',
+        'id="graphFocus"',
+        'id="graphFilters"',
+        "function buildGraphData(",
+        "function fitGraphToView(",
+        "function selectGraphNode(",
+    ):
+        assert marker in VIEW_HTML
+    assert '<script src=' not in VIEW_HTML
+
+
+def test_viewer_graph_model_relationships_resolve_inside_the_export():
+    data = qmg.export_view_data()
+    labels = {model["label"] for model in data["models"]}
+    for model in data["models"]:
+        for field in ("generalizes", "generalized_by", "alternative_to"):
+            assert set(model[field]) <= labels, (
+                f"{model['label']!r}.{field} contains a node absent from the viewer export"
+            )
+
+
+# ---------------------------------------------------------------------
+# Scope-vs-evidence coverage
+#
+# The live defect: the Black-Scholes PDE carries Merton's (r-q) dividend
+# drift and is scoped to the continuous-dividend extension, but its only
+# citation was Black & Scholes (1973) - whose own recorded claim ends
+# "...and no dividends (the base assumptions and the PDE)". SHACL passed it
+# and so did every provenance check, because nothing compared a claim's scope
+# against the scope its sources cover.
+# ---------------------------------------------------------------------
+
+def test_every_scoped_fact_rests_on_a_source_that_reaches_its_scope():
+    g = qmg.load_ontology()
+    assert qmg.validate_provenance(QF.BlackScholesMerton, g) == []
+
+
+def test_a_scoped_fact_cited_only_outside_its_scope_is_rejected():
+    g = qmg.load_ontology()
+    # Reintroduce exactly the shipped error.
+    g.remove((QF.BlackScholesMerton_PDE, QF.sourceEvidence,
+              QF.BlackScholesMerton_Evidence_Merton1973))
+
+    issues = qmg.validate_provenance(QF.BlackScholesMerton, g)
+    assert any(
+        "BlackScholesMerton_PDE" in issue
+        and "ContinuousDividendScope" in issue
+        and "none of its qf:sourceEvidence establishes that scope" in issue
+        for issue in issues
+    ), issues
+
+
+def test_evidence_that_declares_no_scope_supports_any_scope():
+    """Silence is not a counter-claim.
+
+    Requiring qf:establishesScope everywhere would turn every unscoped record
+    in the drafts graph into a wall of false positives.
+    """
+    g = qmg.load_ontology()
+    g.remove((QF.BlackScholesMerton_Evidence_Merton1973, QF.establishesScope,
+              QF.BlackScholesMerton_ContinuousDividendScope))
+    g.remove((QF.BlackScholesMerton_Evidence_BlackScholes1973, QF.establishesScope,
+              QF.BlackScholesMerton_OriginalScope))
+    assert qmg.validate_provenance(QF.BlackScholesMerton, g) == []
+
+
+def test_the_dividend_adjusted_pde_cites_mertons_extension():
+    g = qmg.load_ontology()
+    cited = set(g.objects(QF.BlackScholesMerton_PDE, QF.sourceEvidence))
+    latex = str(next(iter(g.objects(QF.BlackScholesMerton_PDE, QF.latex))))
+    assert "(r-q)" in latex
+    assert QF.BlackScholesMerton_Evidence_Merton1973 in cited
+    assert QF.BlackScholesMerton_Evidence_BlackScholes1973 in cited
+
+
+# ---------------------------------------------------------------------
+# Subgraph extraction must be self-contained
+#
+# A model's record is validated twice against different graphs: the whole
+# built graph at draft time, and the EXTRACTED subgraph at promotion time and
+# in the viewer. Any individual the walk fails to follow makes those two
+# disagree - the draft passes, and approval fails forever on triples that are
+# plainly present in the file. It has happened twice: once for modelFamily and
+# numericalMethod, then again for the scope individuals behind qf:validUnder.
+# ---------------------------------------------------------------------
+
+def test_extraction_carries_every_individual_a_model_owns():
+    """Per-model namespacing is the contract; the walk must honour it.
+
+    Sub-resources are minted as qf:<ModelLocalName>_<Field> precisely so
+    extraction knows where one model's record ends. Any such URI referenced by
+    the subgraph must arrive complete, whatever predicate points at it.
+    """
+    drafts = qmg.load_drafts()
+    for model_uri in sorted(set(drafts.subjects(RDF.type, QF.QuantitativeModel)), key=str):
+        prefix = str(model_uri).rsplit("#", 1)[-1] + "_"
+        subgraph = qmg.extract_model_subgraph(drafts, model_uri)
+        referenced = {
+            obj for obj in subgraph.objects(None, None)
+            if isinstance(obj, type(model_uri))
+            and str(obj).rsplit("#", 1)[-1].startswith(prefix)
+        }
+        for uri in referenced:
+            missing = set(drafts.triples((uri, None, None))) - set(subgraph)
+            assert not missing, (
+                f"{prefix}record left {len(missing)} triple(s) of {uri} behind: "
+                f"{sorted(str(t[1]) for t in missing)}"
+            )
+
+
+def test_a_scope_survives_extraction_as_a_typed_model_scope():
+    """The specific shape SHACL checks, on the draft that exposed the gap."""
+    drafts = qmg.load_drafts()
+    model_uri = qmg.find_model(drafts, "Discounted Cash Flow")
+    assert model_uri is not None
+    subgraph = qmg.extract_model_subgraph(drafts, model_uri)
+    scopes = set(subgraph.objects(None, QF.validUnder))
+    assert scopes, "this draft is the regression fixture and must carry scopes"
+    for scope in scopes:
+        assert (scope, RDF.type, QF.ModelScope) in subgraph
+
+
+def test_draft_stage_verdict_is_the_same_on_the_extracted_record():
+    """What the pipeline validated must be what promotion validates."""
+    drafts = qmg.load_drafts()
+    ontology = qmg.load_ontology()
+    for model_uri in sorted(set(drafts.subjects(RDF.type, QF.QuantitativeModel)), key=str):
+        check = Graph()
+        for triple in ontology:
+            check.add(triple)
+        for triple in qmg.extract_model_subgraph(drafts, model_uri):
+            check.add(triple)
+        conforms, report = qmg.validate_shacl(check, stage="draft")
+        assert conforms, f"{model_uri} fails draft SHACL once extracted:\n{report[:900]}"
+
+
+def test_an_unestablished_field_never_renders_as_none():
+    """"Model family: None" shipped to a reviewer three lines above a
+    RESEARCH GAPS block that correctly named model_family as unresolved."""
+    asserted, inferred, combined = qmg.reason(qmg.combined_asserted())
+    drafts = qmg.load_drafts()
+    for model_uri in sorted(set(drafts.subjects(RDF.type, QF.QuantitativeModel)), key=str):
+        desc = qmg.describe_model(model_uri, asserted, inferred, combined)
+        text = qmg.format_model_answer(desc, authority="draft")
+        header = text.split("\n\n", 1)[0]
+        assert ": None" not in header and " None;" not in header, header
+        for field in ("model_family", "numerical_method"):
+            if desc[field] is None:
+                assert "not determined" in header
+
+
+# ---------------------------------------------------------------------
+# The ontology covers models that are not pricing models
+#
+# qf:QuantitativeModelShape required an option-exercise convention from every
+# model it targets, which is every model. A survival model or a
+# discounted-cash-flow model was therefore asked for a fact that does not
+# exist for it, the evidence gates correctly refused to invent one, and the
+# record could never be approved. "Does not apply" and "was not established"
+# are different claims and now have different vocabulary.
+# ---------------------------------------------------------------------
+
+def test_a_model_that_prices_nothing_exercisable_can_still_be_approved():
+    """The exercise fields must not be an unclearable blocker."""
+    drafts = qmg.load_drafts()
+    ontology = qmg.load_ontology()
+    model_uri = qmg.find_model(drafts, "discrete hazard rate")
+    assert model_uri is not None
+
+    check = Graph()
+    for triple in ontology:
+        check.add(triple)
+    for triple in qmg.extract_model_subgraph(drafts, model_uri):
+        check.add(triple)
+
+    conforms, report = qmg.validate_shacl(check, stage="approval")
+    blockers = [
+        line for line in report.splitlines()
+        if "ExerciseConvention" in line or "early exercise" in line
+    ]
+    assert not blockers, f"exercise still blocks a non-option model:\n{blockers}"
+
+    issues = qmg.validate_provenance(model_uri, check, stage="approval")
+    assert not any("exercise" in issue.lower() for issue in issues), issues
+    # What DOES block it is a real gap a reviewer can close.
+    assert not conforms
+    assert any("model_family" in issue for issue in issues)
+
+
+def test_inapplicable_and_undetermined_are_different_claims():
+    drafts = qmg.load_drafts()
+    model_uri = qmg.find_model(drafts, "discrete hazard rate")
+    asserted, inferred, combined = qmg.reason(qmg.combined_asserted())
+    desc = qmg.describe_model(model_uri, asserted, inferred, combined)
+
+    assert "supports_early_exercise" in desc["not_applicable"]
+    assert "supports_early_exercise" not in desc["not_determined"]
+    assert desc["not_determined"], "a real research gap should remain"
+
+    text = qmg.format_model_answer(desc, authority="draft")
+    assert "NOT APPLICABLE TO THIS KIND OF MODEL" in text
+    assert "RESEARCH GAPS" in text
+    assert "Supports early exercise: not applicable" in text
+
+
+def test_no_record_declares_a_field_both_missing_and_meaningless():
+    drafts = qmg.load_drafts()
+    ontology = qmg.load_ontology()
+    for model_uri in sorted(set(drafts.subjects(RDF.type, QF.QuantitativeModel)), key=str):
+        check = Graph()
+        for triple in ontology:
+            check.add(triple)
+        for triple in qmg.extract_model_subgraph(drafts, model_uri):
+            check.add(triple)
+        issues = qmg.validate_provenance(model_uri, check, stage="draft")
+        assert not any("simultaneously unresolved" in issue for issue in issues), issues
+        assert not any("declared qf:fieldNotApplicable but a value" in issue
+                       for issue in issues), issues
+
+
+def test_the_taxonomy_has_a_home_for_a_model_that_prices_nothing():
+    ontology = qmg.load_ontology()
+    families = {
+        str(cls).rsplit("#", 1)[-1]
+        for cls in ontology.subjects(RDFS.subClassOf, QF.QuantitativeModel)
+    }
+    assert {"PricingModel", "RiskModel", "StochasticModel", "StatisticalModel"} <= families
+
+    drafts = qmg.load_drafts()
+    hazard = qmg.find_model(drafts, "discrete hazard rate")
+    types = set(drafts.objects(hazard, RDF.type))
+    assert QF.StatisticalModel in types
+    assert QF.PricingModel not in types

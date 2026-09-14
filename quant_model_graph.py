@@ -60,6 +60,8 @@ from rdflib.namespace import OWL
 from rdflib.namespace import XSD
 import owlrl
 
+import research_pipeline as rp
+
 ROOT = Path(__file__).parent
 ONTOLOGY_PATH = ROOT / "quant_model_ontology.ttl"
 ONTOLOGY_HEADER_PATH = ROOT / "quant_model_ontology_header.ttl"
@@ -69,6 +71,23 @@ SHAPES_PATH = ROOT / "quant_model_shapes.ttl"
 SOURCES_DIR = ROOT / "quant_model_sources"
 RESEARCH_LOG_PATH = SOURCES_DIR / "research_log.jsonl"
 VIEW_DATA_PATH = ROOT / "quant_model_view.json"
+
+
+def harden_stdio() -> None:
+    """Make this process printable regardless of the console's code page.
+
+    Windows Store Python inherits a legacy CP-1252 console. Every CLI here
+    prints research-derived prose - model names, SHACL reports, JSON findings -
+    and scholarly claims legitimately contain characters CP-1252 cannot encode
+    (a variance approximation written with an actual U+2248). Without this the
+    work succeeds, the graph is written, and only the final print raises
+    UnicodeEncodeError, so a caller reading the exit code concludes the whole
+    action failed. Every ``main()`` in this project calls it first.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
 
 QF = Namespace("http://learning.local/quantmodel#")
 DCT = Namespace("http://purl.org/dc/terms/")
@@ -89,6 +108,26 @@ _OWNERSHIP_PROPERTIES = [
     QF.hasEquation, QF.hasInput, QF.hasOutput, QF.hasAssumption,
     QF.hasLimitation, QF.hasCalibrationParameter, QF.implementedBy,
     QF.hasSource, QF.validatedBy,
+    # modelFamily and numericalMethod belong here too. The live research
+    # pipeline can MINT new controlled-vocabulary individuals (qf:LevyProcess,
+    # qf:FourierTransform) that the hand-written ontology never declared;
+    # build_draft_graph types them, but if the walk does not follow these two
+    # predicates the type triples are left behind. The draft then validates at
+    # draft time (validate_draft sees the whole built graph) and FAILS at
+    # promotion time (which sees only the extracted subgraph) with a confusing
+    # "must be assigned a qf:modelFamily" on a model that plainly has one.
+    QF.modelFamily, QF.numericalMethod, QF.hasVariant,
+    # qf:validUnder belongs here for the SAME reason, and was missed. Scope
+    # individuals hang off a record's CHILDREN (an equation valid under the
+    # two-stage formulation), not off the model, and the research pipeline
+    # mints them per model. Left out of the walk, a draft that validated on
+    # the whole built graph failed on its extracted subgraph with five
+    # "Every qf:validUnder target must be a named qf:ModelScope" violations
+    # against scopes that are correctly typed in the drafts file - blocking
+    # promotion permanently, and showing the record as SHACL-failing in the
+    # viewer. Had it passed, promotion would have copied the model across and
+    # left its scopes behind in the drafts file.
+    QF.validUnder,
 ]
 
 
@@ -117,6 +156,15 @@ def load_shapes() -> Graph:
     return _parse(SHAPES_PATH)
 
 
+def _invalidate_context_cache() -> None:
+    """Make a long-running retrieval process observe graph writes next call."""
+    try:
+        import context_index
+    except ImportError:
+        return
+    context_index.reset_cache()
+
+
 def _write_ontology(g: Graph) -> None:
     """Serializes `g` to quant_model_ontology.ttl, ALWAYS prepending
     quant_model_ontology_header.ttl's text first. This exists because
@@ -131,6 +179,7 @@ def _write_ontology(g: Graph) -> None:
     header = ONTOLOGY_HEADER_PATH.read_text(encoding="utf-8") if ONTOLOGY_HEADER_PATH.exists() else ""
     body = g.serialize(format="turtle")
     ONTOLOGY_PATH.write_text(header + "\n" + body, encoding="utf-8")
+    _invalidate_context_cache()
 
 
 def _write_drafts(g: Graph) -> None:
@@ -139,6 +188,7 @@ def _write_drafts(g: Graph) -> None:
     header = DRAFTS_HEADER_PATH.read_text(encoding="utf-8") if DRAFTS_HEADER_PATH.exists() else ""
     body = g.serialize(format="turtle")
     DRAFTS_PATH.write_text(header + "\n" + body, encoding="utf-8")
+    _invalidate_context_cache()
 
 
 def combined_asserted() -> Graph:
@@ -184,7 +234,22 @@ def reason(source: Graph) -> tuple[Graph, Graph, Graph]:
 # docstring for why). Requires pyshacl (added to requirements.txt).
 # ---------------------------------------------------------------------
 
-def validate_shacl(data_graph: Graph, shapes_graph: Optional[Graph] = None) -> tuple[bool, str]:
+def validate_shacl(data_graph: Graph, shapes_graph: Optional[Graph] = None,
+                   *, stage: str = "draft") -> tuple[bool, str]:
+    """Validate against quant_model_shapes.ttl at one of two strictnesses.
+
+    stage="draft"    - sh:Warning constraints are tolerated. A draft is allowed
+                       to be incomplete; the enrichable fields (exercise
+                       convention, early exercise, family, numerical method)
+                       may be missing PROVIDED the record declares the gap via
+                       qf:fieldNotDetermined. Demanding them here is what used
+                       to force the research coordinator to invent values.
+    stage="approval" - warnings become blocking. Completeness is required to
+                       become canonical, which is the right place to require it.
+
+    One shapes file, one severity distinction, two gates - rather than two shape
+    files that would drift apart.
+    """
     import pyshacl
 
     shapes_graph = shapes_graph if shapes_graph is not None else load_shapes()
@@ -194,7 +259,7 @@ def validate_shacl(data_graph: Graph, shapes_graph: Optional[Graph] = None) -> t
         inference="none",   # validate what was actually asserted, not an OWL-RL-expanded copy
         abort_on_first=False,
         allow_infos=True,
-        allow_warnings=True,
+        allow_warnings=(stage == "draft"),
     )
     return bool(conforms), results_text
 
@@ -243,11 +308,19 @@ def resolve_implementation(model_uri: URIRef, g: Graph) -> dict:
         return {"status": "broken", "python_path": python_path, "error": f"{type(exc).__name__}: {exc}"}
 
 
-def validate_provenance(model_uri: URIRef, g: Graph) -> list[str]:
-    """Returns a list of human-readable problems (empty = passes every
-    provenance/consistency gate here). Operates on the ASSERTED graph for
-    one model - callers usually pass combined_asserted() or a
-    single-model draft graph."""
+def validate_provenance(
+    model_uri: URIRef,
+    g: Graph,
+    *,
+    stage: str = "approval",
+) -> list[str]:
+    """Return human-readable provenance/consistency problems.
+
+    ``stage="draft"`` accepts enrichable fields that are explicitly recorded
+    as ``qf:fieldNotDetermined``. The default approval stage rejects those same
+    gaps. Core evidence and implementation integrity are required at both
+    stages. Callers operate on the asserted graph for one model.
+    """
 
     issues: list[str] = []
     label = next(g.objects(model_uri, RDFS.label), model_uri)
@@ -274,11 +347,26 @@ def validate_provenance(model_uri: URIRef, g: Graph) -> list[str]:
         if status_name not in REVIEW_STATUSES:
             issues.append(f"{label}: qf:reviewStatus {status_name!r} is not one of {sorted(REVIEW_STATUSES)}.")
 
+    undetermined = sorted(str(o) for o in g.objects(model_uri, QF.fieldNotDetermined))
+    undetermined_set = set(undetermined)
+    # A field declared inapplicable is a settled fact about the model, not an
+    # unresolved gap, and is therefore acceptable at BOTH stages. A survival
+    # model has no exercise convention and no further research can find one.
+    inapplicable = {str(o) for o in g.objects(model_uri, QF.fieldNotApplicable)}
+    conflicting = sorted(undetermined_set & inapplicable)
+    if conflicting:
+        issues.append(
+            f"{label}: {conflicting} are declared BOTH qf:fieldNotDetermined and "
+            "qf:fieldNotApplicable - a field cannot be simultaneously unresolved "
+            "and meaningless."
+        )
     early = list(g.objects(model_uri, QF.supportsEarlyExercise))
     exercise_conv = list(g.objects(model_uri, QF.requiresExerciseConvention))
-    if not early:
-        issues.append(f"{label}: qf:supportsEarlyExercise is not stated explicitly.")
-    elif exercise_conv:
+    # Exercise support is optional. A model may not price an exercisable
+    # product, or its source may simply not define an exercise semantic. Do not
+    # turn that absence into a fabricated false value or an approval failure;
+    # present values are still checked below for consistency.
+    if early and exercise_conv:
         supports_early = early[0].toPython() if isinstance(early[0], Literal) else None
         conv_name = str(exercise_conv[0]).rsplit("/", 1)[-1]
         # Guardrail explicitly requested for this project: a model whose
@@ -303,6 +391,99 @@ def validate_provenance(model_uri: URIRef, g: Graph) -> list[str]:
             issues.append(
                 f"{label}: requires AmericanExerciseConvention but states "
                 f"qf:supportsEarlyExercise false - inconsistent."
+            )
+
+    # Research gaps block approval. A field the pipeline could not establish is
+    # not the same as a field the model does not have, and only a human can
+    # close that difference - so a draft carrying qf:fieldNotDetermined must
+    # never be promoted on the strength of SHACL passing, which it will, since
+    # the graph shape is identical either way.
+    for field, values in (("supports_early_exercise", early),
+                          ("requires_exercise_convention", exercise_conv),
+                          ("applies_to", list(g.objects(model_uri, QF.appliesTo)) +
+                           list(g.objects(model_uri, QF.appliesToText)))):
+        if field in inapplicable and values:
+            issues.append(
+                f"{label}: {field} is declared qf:fieldNotApplicable but a value "
+                "is asserted anyway."
+            )
+
+    blocking_gaps = sorted(
+        field for field in undetermined
+        if field not in {"requires_exercise_convention", "supports_early_exercise"}
+    )
+    if blocking_gaps and stage == "approval":
+        issues.append(
+            f"{label}: research did not establish {blocking_gaps} - these fields have no "
+            f"evidence behind them and must be resolved by a reviewer before approval."
+        )
+
+    # Generic scope consistency: an explicit incompatibility is acceptable
+    # only when the two resources are qualified by disjoint formulation
+    # scopes. This never inspects model names or prose labels.
+    owned_nodes = {
+        obj for predicate in _OWNERSHIP_PROPERTIES
+        for obj in g.objects(model_uri, predicate)
+    }
+    checked_pairs: set[tuple[str, str]] = set()
+    for left in owned_nodes:
+        for right in g.objects(left, QF.incompatibleWith):
+            if right not in owned_nodes:
+                continue
+            pair = tuple(sorted((str(left), str(right))))
+            if pair in checked_pairs:
+                continue
+            checked_pairs.add(pair)
+            left_scopes = set(g.objects(left, QF.validUnder))
+            right_scopes = set(g.objects(right, QF.validUnder))
+            if not left_scopes or not right_scopes:
+                issues.append(
+                    f"{label}: incompatible facts {left} and {right} must both "
+                    "declare qf:validUnder scopes."
+                )
+            elif left_scopes & right_scopes:
+                issues.append(
+                    f"{label}: incompatible facts {left} and {right} overlap in "
+                    f"qf:validUnder scope(s) {sorted(map(str, left_scopes & right_scopes))}."
+                )
+
+    # Scope-vs-evidence coverage. A fact qualified with qf:validUnder must
+    # rest on at least one source that actually reaches that scope. The live
+    # failure this catches: the Black-Scholes PDE carries Merton's (r-q)
+    # dividend drift and is scoped to the continuous-dividend extension, but
+    # its only evidence was Black & Scholes (1973) - whose own recorded
+    # claimText ends "...and no dividends (the base assumptions and the PDE)".
+    # Both SHACL and the checks above passed it, because nothing compared a
+    # claim's scope against the scope its sources cover.
+    #
+    # Evidence that declares no qf:establishesScope is treated as
+    # scope-agnostic and satisfies any scope - silence is not a counter-claim,
+    # and requiring the property everywhere would turn every unscoped record
+    # into a wall of false positives.
+    for node in sorted(owned_nodes, key=str):
+        fact_scopes = set(g.objects(node, QF.validUnder))
+        if not fact_scopes:
+            continue
+        evidence = list(g.objects(node, QF.sourceEvidence))
+        if not evidence:
+            continue
+        covered: set = set()
+        scope_agnostic = False
+        for ev in evidence:
+            ev_scopes = set(g.objects(ev, QF.establishesScope))
+            if not ev_scopes:
+                scope_agnostic = True
+                break
+            covered |= ev_scopes
+        if scope_agnostic:
+            continue
+        uncovered = fact_scopes - covered
+        if uncovered:
+            issues.append(
+                f"{label}: {node} is scoped to "
+                f"{sorted(str(scope).rsplit('#', 1)[-1] for scope in uncovered)} "
+                "but none of its qf:sourceEvidence establishes that scope - cite a "
+                "source that covers it, or correct the fact's qf:validUnder."
             )
 
     impl_status = resolve_implementation(model_uri, g)
@@ -361,12 +542,37 @@ def find_model(g: Graph, query: str) -> Optional[URIRef]:
     Black-Scholes-Merton record for such a compound query about Heston
     (which does not exist in the approved graph at all, so it was never
     a candidate) - not as a case of an unapproved draft being mislabeled
-    approved. The observed mitigation is that a capable caller (in
-    practice, the LLM driving research_quant_model) notices the mismatch
-    and re-queries with a more specific single-model string. This
-    function does not attempt query segmentation or semantic matching -
-    that would be a meaningfully bigger change for a project-specific
-    lookup helper, not a one-line fix."""
+    approved.
+
+    THE MITIGATION THIS ONCE CLAIMED DOES NOT HOLD, and a later live run
+    proved it. It used to say a capable caller, in practice the LLM
+    driving research_quant_model, would notice the mismatch and re-query
+    with a more specific single-model string. Asked about Merton's 1974
+    structural credit model the agent did exactly that, re-querying with
+    the year, the qualifier "structural credit risk" and the paper's own
+    title, and one shared surname still matched this function to
+    Black-Scholes-Merton, which was returned to the user labelled
+    APPROVED. Do not rely on the caller being specific enough: a score
+    threshold of "greater than zero" gives it nothing to be specific
+    against, and here there was exactly one candidate to win by default.
+
+    The protection lives in the caller instead.
+    quant_model_agent._model_identity_matches() re-checks whatever this
+    returns and requires the query to COVER the record's identity rather
+    than merely touch it. Any new caller of find_model() must apply that
+    check too. This function still does not attempt query segmentation or
+    semantic matching - that would be a meaningfully bigger change for a
+    project-specific lookup helper."""
+
+    # An exact identifier is not a search. A caller holding a URI or a local
+    # name already knows which record it wants, and token overlap can only
+    # lose that certainty: "DiscountedCashFlowModel" tokenises to {discounted,
+    # cash, flow} with `model` a stopword, and a full URI tokenises to
+    # something no label matches at all.
+    stripped = query.strip()
+    for subject in set(g.subjects(RDF.type, QF.QuantitativeModel)):
+        if stripped in (str(subject), str(subject).rsplit("#", 1)[-1]):
+            return subject
 
     q_tokens = _match_tokens(query)
     if not q_tokens:
@@ -395,6 +601,7 @@ def _list_typed(g: Graph, model_uri, prop) -> list[dict]:
 
 
 def _describe_evidence(g: Graph, ev_uri) -> dict:
+    role_uri = next(iter(g.objects(ev_uri, QF.sourceRole)), None)
     return {
         "uri": str(ev_uri),
         "title": next((str(t) for t in g.objects(ev_uri, DCT.title)), None),
@@ -403,6 +610,9 @@ def _describe_evidence(g: Graph, ev_uri) -> dict:
         "url": next((str(u) for u in g.objects(ev_uri, QF.sourceURL)), None),
         "claim_text": next((str(c) for c in g.objects(ev_uri, QF.claimText)), None),
         "retrieval_date": next((str(d) for d in g.objects(ev_uri, QF.retrievalDate)), None),
+        "source_role": (
+            str(role_uri).rsplit("#", 1)[-1] if role_uri is not None else "UnclassifiedSource"
+        ),
     }
 
 
@@ -431,6 +641,7 @@ def describe_model(model_uri: URIRef, asserted: Graph, inferred: Graph, combined
     impl_check = resolve_implementation(model_uri, combined)
     fibo_links = {
         "appliesTo": [str(o).rsplit("/", 1)[-1] for o in combined.objects(model_uri, QF.appliesTo)],
+        "appliesToText": [str(o) for o in combined.objects(model_uri, QF.appliesToText)],
         "requiresExerciseConvention": [str(o).rsplit("/", 1)[-1] for o in combined.objects(model_uri, QF.requiresExerciseConvention)],
     }
 
@@ -468,6 +679,12 @@ def describe_model(model_uri: URIRef, asserted: Graph, inferred: Graph, combined
         "generalized_by": [_label(combined, s) for s in combined.subjects(QF.generalizes, model_uri)],
         "alternative_to": [_label(combined, o) for o in combined.objects(model_uri, QF.alternativeTo)],
         "review_status": review_status,
+        # Fields research could not establish. Surfaced here so the developer
+        # viewer can show them: a gap that only exists in a log file is barely
+        # better than no gap record at all, since the review that has to close
+        # it happens in the viewer.
+        "not_determined": sorted(str(o) for o in combined.objects(model_uri, QF.fieldNotDetermined)),
+        "not_applicable": sorted(str(o) for o in combined.objects(model_uri, QF.fieldNotApplicable)),
     }
 
 
@@ -517,20 +734,44 @@ def lookup_any(query: str) -> dict:
     return {"found": False, "where": None}
 
 
-def format_model_answer(desc: dict) -> str:
+def format_model_answer(desc: dict, *, authority: str = "approved") -> str:
     """Renders describe_model()'s dict as one labeled, prompt-ready block
     - the same discipline fibo_ontology.py's format_answer() uses (an
     explicit Asserted:/Entailed:/Source-backed section breakdown, not
     just a final answer). ONLY call this with a description that came
-    from query_model() (i.e. already confirmed qf:Approved) - it does
-    not itself check review status. See quant_model_agent.py's
-    format_research_answer() for the not-yet-approved case."""
+    from query_model() (i.e. already confirmed qf:Approved), unless the
+    caller explicitly passes ``authority="unapproved"`` for a draft rendered
+    inside quant_model_agent.format_research_answer()."""
+
+    authority_label = (
+        "approved"
+        if authority == "approved"
+        else "unapproved draft"
+    )
+
+    inapplicable = set(desc.get("not_applicable") or ())
+    early_exercise = desc.get("supports_early_exercise")
+    early_exercise_text = (
+        str(early_exercise)
+        if isinstance(early_exercise, bool)
+        else "not applicable to this kind of model"
+        if "supports_early_exercise" in inapplicable
+        else "not determined"
+    )
+
+    # Same rule for every other enrichable field on this header. A live draft
+    # printed "Model family: None" three lines above a RESEARCH GAPS block
+    # that correctly named model_family as unresolved.
+    def _stated(value) -> str:
+        text = "" if value is None else str(value).strip()
+        return text or "not determined"
 
     lines = [
-        f"QUANT-MODEL METADATA (approved, project-specific ontology - not an industry standard): {desc['label']}",
+        f"QUANT-MODEL METADATA ({authority_label}, project-specific ontology - not an industry standard): {desc['label']}",
         f"  Definition: {desc['definition']}",
-        f"  Model family: {desc['model_family']}; numerical method: {desc['numerical_method']}",
-        f"  Supports early exercise: {desc['supports_early_exercise']}",
+        f"  Model family: {_stated(desc['model_family'])}; "
+        f"numerical method: {_stated(desc['numerical_method'])}",
+        f"  Supports early exercise: {early_exercise_text}",
         f"  Asserted types: {', '.join(desc['asserted_types'])}",
     ]
     if desc["inferred_types"]:
@@ -539,13 +780,33 @@ def format_model_answer(desc: dict) -> str:
             "OWL-RL ENTAILMENT (derived by the reasoner, not asserted directly):",
             f"  {', '.join(desc['inferred_types'])}",
         ]
-    if desc["fibo_links"]["appliesTo"] or desc["fibo_links"]["requiresExerciseConvention"]:
+    fibo_links = desc.get("fibo_links") or {}
+    applies_to = fibo_links.get("appliesTo") or []
+    applies_to_text = fibo_links.get("appliesToText") or []
+    exercise_conventions = fibo_links.get("requiresExerciseConvention") or []
+    if applies_to or applies_to_text or exercise_conventions:
         lines += [
             "",
             "FIBO CROSS-REFERENCE (real FIBO classes this record links to, from fibo_ontology.ttl's vocabulary):",
-            f"  Applies to: {', '.join(desc['fibo_links']['appliesTo']) or '(none stated)'}",
-            f"  Requires exercise convention: {', '.join(desc['fibo_links']['requiresExerciseConvention']) or '(none stated)'}",
+            f"  Applies to: {', '.join(applies_to) or '(none stated)'}",
+            f"  Source wording: {', '.join(applies_to_text) or '(none stated)'}",
+            f"  Requires exercise convention: {', '.join(exercise_conventions) or '(none stated)'}",
         ]
+    for heading, field_name in (
+        ("INPUTS", "inputs"),
+        ("OUTPUTS", "outputs"),
+        ("CALIBRATION PARAMETERS", "calibration_parameters"),
+    ):
+        items = desc.get(field_name, []) or []
+        if not items:
+            continue
+        lines += ["", f"{heading}:"]
+        for item in items:
+            label = item.get("label") or str(item.get("uri", "")).rsplit("#", 1)[-1]
+            definition = item.get("definition")
+            lines.append(
+                f"  - {label}: {definition}" if definition else f"  - {label}"
+            )
     if desc["equations"]:
         lines += ["", "EQUATIONS:"]
         for eq in desc["equations"]:
@@ -558,19 +819,52 @@ def format_model_answer(desc: dict) -> str:
     if desc["limitations"]:
         lines += ["", "KNOWN LIMITATIONS:"] + [f"  - {l['label']}: {l['definition']}" for l in desc["limitations"]]
     if desc["sources"]:
-        lines += ["", "SOURCE-BACKED CLAIMS (authoritative sources this record cites):"]
-        for ev in desc["sources"]:
-            lines.append(f"  - {ev['citation'] or ev['title']}")
-            if ev.get("claim_text"):
-                lines.append(f"      Claim: {ev['claim_text']}")
-            if ev.get("url"):
-                lines.append(f"      {ev['url']}")
+        lines += ["", "SOURCE-BACKED CLAIMS (grouped by declared source role):"]
+        source_headings = {
+            "OriginalSource": "ORIGINAL SOURCES",
+            "FoundationalSource": "FOUNDATIONAL SOURCES",
+            "ExtensionSource": "LATER EXTENSIONS",
+            "ValidationSource": "VALIDATION EVIDENCE",
+            "ImplementationSource": "IMPLEMENTATION SOURCES",
+            "SecondarySource": "SECONDARY SOURCES",
+            "DiscoverySource": "DISCOVERY SOURCES (LEADS, NOT INDEPENDENT VERIFICATION)",
+            "UnclassifiedSource": "LINKED EVIDENCE (ROLE NOT DETERMINED)",
+        }
+        grouped_sources: dict[str, list[dict]] = {}
+        for evidence in desc["sources"]:
+            role = evidence.get("source_role") or "UnclassifiedSource"
+            if role not in source_headings:
+                role = "UnclassifiedSource"
+            grouped_sources.setdefault(role, []).append(evidence)
+        for role in source_headings:
+            evidence_items = grouped_sources.get(role, [])
+            if not evidence_items:
+                continue
+            lines += ["", source_headings[role] + ":"]
+            for ev in evidence_items:
+                lines.append(f"  - {ev['citation'] or ev['title']}")
+                if ev.get("claim_text"):
+                    lines.append(f"      Claim: {ev['claim_text']}")
+                if ev.get("url"):
+                    lines.append(f"      {ev['url']}")
     impl = desc["implementation"]
     lines += ["", f"IMPLEMENTATION: {impl['status']}" + (f" ({impl.get('python_path')})" if impl.get("python_path") else "")]
     if desc["generalizes"]:
         lines.append(f"GENERALIZES: {', '.join(desc['generalizes'])}")
     if desc["alternative_to"]:
         lines.append(f"ALTERNATIVE TO: {', '.join(desc['alternative_to'])}")
+    if desc.get("not_applicable"):
+        lines += [
+            "",
+            "NOT APPLICABLE TO THIS KIND OF MODEL (settled, not a gap):",
+            f"  {', '.join(desc['not_applicable'])}",
+        ]
+    if desc.get("not_determined"):
+        lines += [
+            "",
+            "RESEARCH GAPS (must be resolved before approval):",
+            f"  {', '.join(desc['not_determined'])}",
+        ]
     lines.append(f"REVIEW STATUS: {desc['review_status']}")
     return "\n".join(lines)
 
@@ -601,6 +895,86 @@ def extract_model_subgraph(g: Graph, model_uri: URIRef) -> Graph:
             if p in _OWNERSHIP_PROPERTIES or p == QF.sourceEvidence:
                 frontier.add(o)
     return sub
+
+
+def _contract_view(g: Graph, model_uri: URIRef) -> dict:
+    """The slice of a model rp.prices_exercisable_claims reads, out of RDF."""
+    view: dict = {}
+    for key, predicate in (("inputs", QF.hasInput), ("outputs", QF.hasOutput),
+                           ("equations", QF.hasEquation)):
+        view[key] = [
+            {"label": str(next(g.objects(node, RDFS.label), "")),
+             "definition": str(next(g.objects(node, SKOS.definition), ""))}
+            for node in g.objects(model_uri, predicate)
+        ]
+    view["applies_to"] = [str(obj) for obj in g.objects(model_uri, QF.appliesTo)]
+    view["applies_to"] += [str(obj) for obj in g.objects(model_uri, QF.appliesToText)]
+    return view
+
+
+def repair_draft_vocabulary() -> dict:
+    """Re-type controlled-vocabulary individuals that a draft references but
+    never typed, and settle the instrument link on models that price nothing.
+
+    The live research pipeline can mint new qf:ModelFamily / qf:NumericalMethod
+    individuals (qf:LevyProcess, qf:ForwardRateModel, qf:FourierTransform).
+    build_draft_graph types them, but drafts written by EARLIER versions of that
+    builder did not - so those drafts satisfy SHACL at creation time and fail it
+    later, with a confusing "must be assigned a qf:modelFamily" on a model that
+    visibly has one. Same class of problem as an unrecorded research gap: a
+    defect that only becomes visible long after the run that caused it.
+
+    The instrument half is the same class of problem one field further on.
+    qf:appliesTo went years with no producer: only the RDF builder read it, so
+    every model researched by the autonomous path carried it empty, and an
+    empty field is indistinguishable from a considered decision. Now that the
+    refiner audits it, a discounted-cash-flow or leveraged-buyout record - which
+    prices no contract at all and has no FIBO instrument class, now or ever -
+    would queue a research job that cannot succeed and block its own approval
+    forever. The compiler already settles this for new records; this settles it
+    for the ones written before it did.
+
+    Idempotent. Returns what it changed.
+    """
+    drafts = load_drafts()
+    repaired: dict[str, list[str]] = {
+        "modelFamily": [], "numericalMethod": [], "appliesToInapplicable": [],
+    }
+    for prop, cls in ((QF.modelFamily, QF.ModelFamily),
+                      (QF.numericalMethod, QF.NumericalMethod)):
+        for obj in set(drafts.objects(None, prop)):
+            if not isinstance(obj, URIRef) or (obj, RDF.type, cls) in drafts:
+                continue
+            drafts.add((obj, RDF.type, cls))
+            if not list(drafts.objects(obj, RDFS.label)):
+                local = str(obj).rsplit("#", 1)[-1]
+                spaced = re.sub(r"(?<!^)(?=[A-Z])", " ", local).lower()
+                drafts.add((obj, RDFS.label, Literal(spaced, lang="en")))
+            repaired[str(prop).rsplit("#", 1)[-1]].append(str(obj).rsplit("#", 1)[-1])
+
+    marker = Literal("applies_to")
+    for model_uri in sorted(set(drafts.subjects(RDF.type, QF.QuantitativeModel)), key=str):
+        if (list(drafts.objects(model_uri, QF.appliesTo)) or
+                list(drafts.objects(model_uri, QF.appliesToText))):
+            continue
+        settled = set(drafts.objects(model_uri, QF.fieldNotApplicable))
+        if marker in settled or rp.prices_exercisable_claims(
+                _contract_view(drafts, model_uri)):
+            continue
+        drafts.add((model_uri, QF.fieldNotApplicable, marker))
+        # A field cannot be both meaningless and an open gap.
+        drafts.remove((model_uri, QF.fieldNotDetermined, marker))
+        repaired["appliesToInapplicable"].append(str(model_uri).rsplit("#", 1)[-1])
+
+    if any(repaired.values()):
+        _write_drafts(drafts)
+        append_research_log({
+            "action": "repair_draft_vocabulary", "repaired": repaired,
+            "note": "typed controlled-vocabulary individuals left untyped by an "
+                    "earlier build_draft_graph, and settled qf:appliesTo on "
+                    "models that price no contract",
+        })
+    return repaired
 
 
 def append_research_log(record: dict) -> None:
@@ -657,7 +1031,10 @@ def promote(query: str, approver: str, notes: str = "") -> PromotionResult:
     for t in model_graph:
         check_graph.add(t)
 
-    conforms, shacl_report = validate_shacl(check_graph)
+    # Approval strictness: the enrichable fields are sh:Warning at draft time
+    # but blocking here. Becoming canonical is exactly where completeness is
+    # required.
+    conforms, shacl_report = validate_shacl(check_graph, stage="approval")
     issues = [] if conforms else [f"SHACL validation failed:\n{shacl_report}"]
     issues += validate_provenance(model_uri, check_graph)
 
@@ -813,8 +1190,9 @@ def _print_issues(label: str, issues: list[str]) -> None:
 
 
 def main() -> None:
+    harden_stdio()
     if len(sys.argv) < 2:
-        print("Usage: python quant_model_graph.py {check|validate|export}")
+        print("Usage: python quant_model_graph.py {check|validate|export|repair}")
         raise SystemExit(1)
     cmd = sys.argv[1]
 
@@ -849,6 +1227,9 @@ def main() -> None:
     elif cmd == "export":
         path = export_view_json()
         print(f"Wrote {path}")
+
+    elif cmd == "repair":
+        print(json.dumps(repair_draft_vocabulary(), indent=2))
 
     else:
         print(f"Unknown command {cmd!r}")

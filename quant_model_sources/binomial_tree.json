@@ -68,6 +68,7 @@
       "pages": "229-263",
       "url": "https://www.sciencedirect.com/science/article/abs/pii/0304405X79900151",
       "source_type": "PeerReviewedPaper",
+      "source_role": "original",
       "retrieval_date": "2026-09-07",
       "claim_text": "Develops a discrete-time binomial model requiring only elementary mathematics, which contains the Black-Scholes model as a special limiting case, and gives a simple, efficient numerical procedure for valuing options for which premature (early) exercise may be optimal."
     }

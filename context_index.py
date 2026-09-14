@@ -85,8 +85,8 @@ MODELS_DIR = ROOT / "models" / "all-MiniLM-L6-v2"
 
 # Bump either when the meaning of a card or the traversal policy changes; both
 # participate in index_version, so a change forces a rebuild.
-CARD_SCHEMA_VERSION = "1"
-ALLOWLIST_VERSION = "1"
+CARD_SCHEMA_VERSION = "2"
+ALLOWLIST_VERSION = "2"
 
 DEFINITION_CAP = 400
 CARD_TEXT_CAP = 900
@@ -109,7 +109,7 @@ SOURCE_FILES = {
 # satellite (an assumption, an input, an equation) to its parent.
 _OWNERSHIP = (QF.hasAssumption, QF.hasLimitation, QF.hasEquation, QF.hasInput,
               QF.hasOutput, QF.hasCalibrationParameter, QF.hasSource,
-              QF.implementedBy)
+              QF.implementedBy, QF.hasVariant)
 
 
 # ---------------------------------------------------------------------
@@ -335,7 +335,8 @@ def _kind_of(uri: URIRef, types: set[str], partitions: Partitions) -> str:
                     ("Evidence", "evidence"), ("Implementation", "implementation")):
         if t in types:
             return kind
-    if types & {"ReviewStatus", "SourceType", "ModelFamily", "NumericalMethod"}:
+    if types & {"ReviewStatus", "SourceType", "SourceRole", "ModelScope",
+                "ModelFamily", "NumericalMethod"}:
         return "vocabulary"
     if types & {"ObjectProperty", "DatatypeProperty", "FunctionalProperty",
                 "SymmetricProperty"}:
@@ -426,7 +427,8 @@ def build_cards(p: Partitions) -> dict[str, NodeCard]:
         elif kind == "evidence":
             cite = next((str(o) for o in objects(subj, DCT.bibliographicCitation)), "")
             claim = next((str(o) for o in objects(subj, QF.claimText)), "")
-            extra = _clip(f"{cite} {claim}", 300)
+            role = next((_local(o) for o in objects(subj, QF.sourceRole)), "UnclassifiedSource")
+            extra = _clip(f"Source role: {role}. {cite} {claim}", 300)
         elif kind == "implementation":
             path = next((str(o) for o in objects(subj, QF.pythonPath)), None)
             extra = f"Python path: {path}." if path else "No implementation available."

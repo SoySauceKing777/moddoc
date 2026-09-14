@@ -31,6 +31,7 @@ import context_eval
 import context_index
 import context_metrics
 import context_retriever as cr
+import quant_model_graph as qmg
 
 QM = "http://learning.local/quantmodel#"
 BSM = QM + "BlackScholesMerton"
@@ -155,6 +156,41 @@ def test_unknown_acronym_returns_no_canonical_candidate(isolated_index):
     assert "HJM" not in packet.text or "NO CANONICAL CONTEXT" in packet.text
 
 
+def test_named_model_profile_is_not_hijacked_by_exercise_convention(isolated_index):
+    query = ("Black-Scholes-Merton model family inputs outputs assumptions governing "
+             "equation calibration parameters numerical method exercise convention "
+             "early exercise limitations implementation")
+    index = context_index.load_index()
+    assert cr.classify_query(query, index) == "model"
+
+
+def test_everyday_constant_volatility_paraphrase_is_lexically_grounded(isolated_index):
+    query = "why does one fixed number for price swings fail to match quoted market prices"
+    rows = context_index.load_index().lexical.search(
+        query, limit=5, partitions={"approved"},
+    )
+
+    assert rows[0][0] == QM + "BlackScholesMerton_ConstantVolatilityLimitation"
+
+    packet = cr.retrieve_context(query)
+    assert packet.draft_pointer is None
+    assert QM + "BlackScholesMerton_ConstantVolatilityLimitation" in packet.candidates[:5]
+
+
+def test_positive_capability_query_penalizes_negative_capability_card():
+    query = "Which model handles American early exercise?"
+    assert cr._capability_polarity_multiplier(
+        query, "The basic method does not value early exercise.",
+    ) == 0.5
+    assert cr._capability_polarity_multiplier(
+        query, "The model supports American early exercise.",
+    ) == 1.0
+    assert cr._capability_polarity_multiplier(
+        "Which model cannot handle early exercise?",
+        "The basic method does not value early exercise.",
+    ) == 1.0
+
+
 # ---------------------------------------------------------------------
 # 2. Paraphrase - requires real embeddings
 # ---------------------------------------------------------------------
@@ -181,9 +217,37 @@ def test_draft_content_never_appears_at_default_visibility(isolated_index):
     """The core guarantee. Heston is a NeedsReview draft; asking about it must
     yield a pointer and zero draft facts."""
     packet = cr.retrieve_context("Heston stochastic volatility model")
+    assert not packet.candidates
+    assert not packet.facts, "a pointer-only model miss must not include unrelated approved facts"
     assert all(f.graph_source != "draft" for f in packet.facts)
     assert packet.draft_pointer is not None
     assert "NOT canonical" in packet.draft_pointer
+
+
+def test_pointer_only_abstention_ignores_generic_approved_model_matches(isolated_index):
+    """Question framing must not let the generic token ``model`` defeat the
+    pointer-only abstention for an exact draft identity."""
+    query = "What is the rough Bergomi rBergomi stochastic volatility model?"
+    index = context_index.load_index()
+
+    assert cr._query_names_model(query, index.cards[QM + "RoughBergomiModel"])
+    assert not cr._query_names_model(query, index.cards[BSM])
+    assert not cr._query_names_model(query, index.cards[QM + "BinomialTreeModel"])
+
+    packet = cr.retrieve_context(query)
+    assert packet.draft_pointer is not None
+    assert not packet.candidates
+    assert not packet.facts
+
+
+def test_graph_write_invalidates_the_in_process_context_index(tmp_path, monkeypatch):
+    monkeypatch.setattr(qmg, "DRAFTS_PATH", tmp_path / "drafts.ttl")
+    monkeypatch.setattr(qmg, "DRAFTS_HEADER_PATH", tmp_path / "missing-header.ttl")
+    monkeypatch.setattr(context_index, "_CACHED", object())
+
+    qmg._write_drafts(qmg.Graph())
+
+    assert context_index._CACHED is None
 
 
 def test_draft_generalizes_edge_cannot_reach_an_approved_packet(isolated_index):
@@ -220,9 +284,27 @@ def test_ordinary_question_uses_one_hop(isolated_index):
 
 
 def test_second_hop_only_when_the_first_cannot_answer(isolated_index):
-    """A plain model question stays at one hop; the trigger is specific."""
+    """Both halves of the trigger, because only asserting the one-hop half makes
+    this a duplicate of the test above - it would still pass if the second hop
+    were unreachable, which is the failure it exists to catch.
+
+    A relationship question is the cheapest reliable trigger: hop 1 reaches
+    Black-Scholes's own attributes, none of whose objects is a model card, so
+    the stated `qclass == "relationship"` condition fires. Deterministic on the
+    hashing stub - it follows from the graph shape, not from embedding scores.
+    """
     plain = cr.retrieve_context("What does Black-Scholes-Merton assume?")
     assert plain.metrics.hops_used == 1
+
+    related = cr.retrieve_context("How does Black-Scholes-Merton relate to other models?")
+    assert related.metrics.hops_used == 2
+    # The counter must reflect traversal, not merely have been incremented.
+    assert [f for f in related.facts if f.hop == 2]
+    assert related.metrics.traversed_nodes > plain.metrics.traversed_nodes
+    # A wider hop is still bound by the trust boundary: the one edge that would
+    # answer this question directly (Heston generalizes Black-Scholes) is a
+    # DRAFT assertion, and reaching further must not be a way around that.
+    assert all(f.graph_source != "draft" for f in related.facts)
 
 
 # ---------------------------------------------------------------------
@@ -247,7 +329,7 @@ def test_packets_contain_no_serialized_rdf(isolated_index, query):
     # URIs may appear only in their designated fields.
     for line in text.splitlines():
         if "http" in line:
-            assert line.strip().startswith(("uri=", "evidence=", "url=")), line
+            assert line.strip().startswith(("uri=", "target_uri=", "evidence=", "url=")), line
 
 
 def test_packet_text_is_only_produced_by_the_renderer(isolated_index):
@@ -259,16 +341,160 @@ def test_packet_text_is_only_produced_by_the_renderer(isolated_index):
         assert "^^" not in fact.statement
 
 
+def test_packet_keeps_authority_on_typed_facts_not_prompt_text(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes-Merton model")
+    asserted = next(
+        fact for fact in packet.facts
+        if "belongs to model family closed-form" in fact.statement
+    )
+    assert asserted.graph_source == "approved"
+    assert asserted.answer_tag == "[Quant-model metadata]"
+
+    entailed = next(
+        fact for fact in packet.facts
+        if "European-option pricing model" in fact.statement
+    )
+    assert entailed.status == "entailed"
+    assert entailed.answer_tag == "[OWL-RL entailment]"
+
+    sourced = next(fact for fact in packet.facts if "documented by" in fact.statement)
+    assert sourced.answer_tag == "[Source-backed claim]"
+    for redundant in ("answer_tag=", "graph_source=", "status=", "predicate="):
+        assert redundant not in packet.text
+
+
+def test_model_packet_emits_stable_fact_ids_and_complete_equation_bundles(isolated_index):
+    # No max_tokens: this test asserts an UNtruncated packet, so it has to ask
+    # for the profile's own budget rather than a number that predates the
+    # definitions the packet now carries.
+    packet = cr.retrieve_context("Black-Scholes-Merton model")
+    emitted = [fact for fact in packet.facts if fact.answer_tag]
+    equations = [fact for fact in emitted if fact.predicate == str(qmg.QF.hasEquation)]
+
+    assert equations
+    assert packet.metrics.truncation_reason is None
+    assert all(f"id={fact.fact_id}" in packet.text for fact in emitted)
+    for relationship in equations:
+        bundle = [
+            fact for fact in emitted
+            if fact.bundle_id == relationship.bundle_id and fact.atomic_bundle
+        ]
+        assert any(fact.predicate == str(qmg.QF.latex) for fact in bundle) or any(
+            fact.predicate == str(qmg.QF.qualitativeOnly) for fact in bundle
+        )
+
+
+def test_scope_conflict_is_detected_from_graph_relations(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes-Merton model", max_tokens=4000)
+
+    assert len(packet.conflicts) == 1
+    conflict = packet.conflicts[0]
+    assert conflict.resolution == "scoped"
+    assert conflict.left_scopes != conflict.right_scopes
+    assert "CONSISTENCY CHECK" in packet.text
+    assert "resolution=scoped" in packet.text
+
+
+def test_source_roles_are_explicit_and_not_inferred_from_titles(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes-Merton model", max_tokens=4000)
+    source_facts = [
+        fact for fact in packet.facts
+        if fact.predicate == str(qmg.QF.hasSource)
+    ]
+
+    assert {fact.source_role for fact in source_facts} == {
+        "original", "foundational", "extension",
+    }
+    assert "source_role=" not in packet.text
+
+
+def test_repeated_subject_uri_is_emitted_once(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes-Merton model")
+    exact_subject_lines = [
+        line for line in packet.text.splitlines()
+        if line.strip() == f"uri={BSM}"
+    ]
+    assert len(exact_subject_lines) == 1
+
+
+def test_equation_relation_exposes_a_safe_drilldown_target(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes-Merton governing equation", max_tokens=2500)
+    pde = QM + "BlackScholesMerton_PDE"
+    assert f"target_uri={pde}" in packet.text
+
+    expanded = cr.expand_node(pde, max_tokens=1000)
+    assert "has the form" in expanded.text
+    assert "\\frac{\\partial V}" in expanded.text
+
+
+def test_expand_node_normalizes_observed_agent_predicate_aliases(isolated_index):
+    packet = cr.expand_node(
+        BSM, ["isImplementedBy", "isDefinedByEquation"], max_tokens=2000,
+    )
+    predicates = {fact.predicate for fact in packet.facts}
+    assert str(qmg.QF.implementedBy) in predicates
+    assert str(qmg.QF.hasEquation) in predicates
+    assert "None of the requested predicates" not in packet.text
+
+
+def test_implementation_status_aliases_return_descriptor_instead_of_zero(isolated_index):
+    packet = cr.expand_node(
+        QM + "BlackScholesMerton_Implementation",
+        ["hasStatus", "implementationStatus", "status"],
+        max_tokens=1000,
+    )
+    predicates = {fact.predicate for fact in packet.facts}
+    assert str(qmg.QF.pythonPath) in predicates
+    assert str(qmg.RDF.type) in predicates
+    assert "None of the requested predicates" not in packet.text
+
+
+def test_evidence_batch_prioritizes_every_citation_and_claim(isolated_index):
+    uris = [
+        QM + "BlackScholesMerton_Evidence_BlackScholes1973",
+        QM + "BlackScholesMerton_Evidence_Merton1973",
+        QM + "BlackScholesMerton_Evidence_Heston1993",
+    ]
+    packet = cr.get_evidence(uris, max_tokens=3000)
+
+    assert packet.candidates == uris
+    assert packet.metrics.candidate_count == 3
+    assert packet.text.count("CONTEXT PACKET") == 1
+    for expected in (
+        "Journal of Political Economy",
+        "Bell Journal of Economics and Management Science",
+        "Review of Financial Studies",
+        "supports the claim",
+        "has source role",
+        "id=f-",
+    ):
+        assert expected in packet.text
+    assert "answer_tag=" not in packet.text
+    assert "url=http" not in packet.text
+
+
+def test_evidence_batch_deduplicates_repeated_uri(isolated_index):
+    uri = QM + "BlackScholesMerton_Evidence_BlackScholes1973"
+    packet = cr.get_evidence([uri, uri], max_tokens=1000)
+    assert packet.candidates == [uri]
+    assert packet.metrics.candidate_count == 1
+    assert packet.text.count("Journal of Political Economy") == 1
+
+
 # ---------------------------------------------------------------------
 # 7/8. Budgets
 # ---------------------------------------------------------------------
 
 def test_default_packet_is_within_the_default_budget(isolated_index):
+    """Default retrieval remains below the product's 4,000-token target."""
+    assert context_budget.PROFILES["single_node"].max_tokens == 4000
+    assert context_budget.PROFILES["comparison"].max_tokens == 4000
     for query in ["What does Black-Scholes-Merton assume?",
                   "Which paper introduced Black-Scholes?",
                   "What is a European exercise convention?"]:
         packet = cr.retrieve_context(query)
-        assert context_budget.estimate_tokens(packet.text) < 4000
+        ceiling = context_budget.PROFILES[packet.profile].max_tokens
+        assert context_budget.estimate_tokens(packet.text) < ceiling
 
 
 @pytest.mark.parametrize("max_tokens", [120, 300, 800, 2000, 4000])
@@ -337,6 +563,18 @@ def test_missing_model_suggests_research_without_fabricating(isolated_index):
     assert packet.research_suggested
     assert not packet.facts
     assert "research_quant_model" in packet.text
+
+
+def test_named_model_miss_drops_topically_related_canonical_facts(isolated_index):
+    """A research hand-off is an abstention, even when domain terms retrieve
+    a different approved model with high lexical overlap."""
+    packet = cr.retrieve_context("Garman-Kohlhagen currency option pricing model")
+
+    assert packet.research_suggested
+    assert packet.candidates == []
+    assert packet.facts == []
+    assert "Black-Scholes" not in packet.text
+    assert "American exercise" not in packet.text
 
 
 @pytest.mark.parametrize("query", ["AAPL", "What is the weather in London?"])
@@ -467,3 +705,147 @@ def test_eval_set_targets_all_exist():
     ok, problems = context_eval.validate_targets()
     assert not problems, problems
     assert len(ok) >= 40
+
+
+# ---------------------------------------------------------------------
+# Definitions, completion sets, and the detail band
+#
+# A live run of "tell me about the black scholes model" came back as 38
+# relationship triples with not one sentence of meaning in it, and listed five
+# of the model's six assumptions as though that were the whole set. Both are
+# retrieval-layer defects, and both are pinned here.
+# ---------------------------------------------------------------------
+
+def test_a_model_packet_states_what_the_model_is(isolated_index):
+    packet = cr.retrieve_context("Black-Scholes model")
+    own_definition = [
+        fact for fact in packet.facts
+        if fact.subject_uri == BSM
+        and fact.predicate == str(cr.SKOS.definition)
+        and fact.answer_tag
+    ]
+    assert own_definition, "packet described the model without ever defining it"
+    assert "geometric Brownian motion" in own_definition[0].statement
+
+
+def test_child_definitions_travel_with_the_facts_they_explain(isolated_index):
+    """Most children arrive defined, and a definition never arrives orphaned.
+
+    NOT every child: detail is the first thing the budget sheds, so demanding
+    a definition for all of them would fail the moment a wider record is added
+    - and would be asserting the opposite of the shedding rule the next test
+    pins down.
+    """
+    import context_answer
+
+    packet = cr.retrieve_context("Black-Scholes model")
+    emitted = [fact for fact in packet.facts if fact.answer_tag]
+    defined = {
+        fact.subject_uri for fact in emitted
+        if fact.predicate == str(cr.SKOS.definition)
+    }
+    children = {
+        fact.object_uri for fact in emitted
+        if fact.predicate_label in {"hasAssumption", "hasInput", "hasOutput",
+                                    "hasLimitation", "hasCalibrationParameter"}
+    }
+    assert children, "no child facts retrieved at all"
+    covered = children & defined
+    assert len(covered) >= 0.7 * len(children), (
+        f"only {len(covered)} of {len(children)} children were defined"
+    )
+
+    # Nothing is defined that the model does not actually link to.
+    model_linked = children | {BSM} | {
+        fact.object_uri for fact in emitted if fact.object_uri
+    }
+    assert defined <= model_linked
+
+    # A surviving definition is bound to its parent: selecting the parent
+    # fact renders the definition with it.
+    context_answer.ANSWER_LEDGER.reset()
+    context_answer.ANSWER_LEDGER.add_packet(packet)
+    parent = next(
+        fact for fact in emitted
+        if fact.predicate_label == "hasAssumption" and fact.object_uri in defined
+    )
+    expanded = set(context_answer.ANSWER_LEDGER.expanded_ids([parent.fact_id]))
+    assert any(
+        context_answer.ANSWER_LEDGER.facts[fid].subject_uri == parent.object_uri
+        and context_answer.ANSWER_LEDGER.facts[fid].predicate == str(cr.SKOS.definition)
+        for fid in expanded
+    )
+
+
+def test_detail_never_displaces_a_load_bearing_fact(isolated_index):
+    """Definitions rank into their own band below every substantive fact.
+
+    Scored naively they outranked the model's family, inputs and equations and
+    pushed them out of the packet entirely - a strictly worse answer than
+    having no definitions at all.
+    """
+    packet = cr.retrieve_context("Black-Scholes model")
+    detail = [fact for fact in packet.facts if fact.detail]
+    substantive = [fact for fact in packet.facts if not fact.detail]
+    assert detail and substantive
+    assert max(f.relevance for f in detail) < min(f.relevance for f in substantive)
+
+    # Under pressure, detail is what goes. Squeezed deliberately: the full
+    # profile budget now fits the whole record, so an unconstrained packet
+    # drops nothing and would assert nothing.
+    squeezed = cr.retrieve_context("Black-Scholes model", max_tokens=3000)
+    dropped = [fact for fact in squeezed.facts if not fact.answer_tag]
+    kept = [fact for fact in squeezed.facts if fact.answer_tag]
+    assert dropped, "budget of 3000 should not have fitted the whole record"
+    assert any(fact.detail for fact in dropped)
+    assert not any(not fact.detail for fact in dropped), (
+        "enrichment displaced a substantive fact"
+    )
+    substantive_dropped = [fact for fact in dropped if not fact.detail]
+    substantive_kept = [fact for fact in kept if not fact.detail]
+    assert len(substantive_kept) > len(substantive_dropped)
+
+
+def test_a_models_assumption_set_cannot_be_answered_in_part(isolated_index):
+    """The exact live failure: five of six assumptions rendered as the set."""
+    import context_answer
+
+    packet = cr.retrieve_context("Black-Scholes model")
+    context_answer.ANSWER_LEDGER.reset()
+    context_answer.ANSWER_LEDGER.add_packet(packet)
+    ledger = context_answer.ANSWER_LEDGER
+
+    assumptions = [
+        fact for fact in packet.facts
+        if fact.predicate_label == "hasAssumption" and fact.answer_tag
+    ]
+    assert len(assumptions) >= 3
+
+    partial = [fact.fact_id for fact in assumptions[:-1]]
+    expanded = set(ledger.expanded_ids(partial))
+    assert {fact.fact_id for fact in assumptions} <= expanded
+
+    # The same rule holds for every other closed set on the record.
+    for predicate in ("hasInput", "hasOutput", "hasLimitation", "hasEquation"):
+        members = [
+            fact for fact in packet.facts
+            if fact.predicate_label == predicate and fact.answer_tag
+        ]
+        if len(members) < 2:
+            continue
+        one = ledger.expanded_ids([members[0].fact_id])
+        assert {fact.fact_id for fact in members} <= set(one), predicate
+
+
+def test_evidence_scope_bookkeeping_never_reaches_a_packet(isolated_index):
+    """qf:establishesScope qualifies the SOURCE, not the claim.
+
+    Printed beside a citation it would read as though the citation itself only
+    held under that scope, so it is denied at traversal like qf:validUnder.
+    """
+    packet = cr.retrieve_context("Black-Scholes model")
+    assert not [
+        fact for fact in packet.facts
+        if fact.predicate == str(qmg.QF.establishesScope)
+    ]
+    assert "establishesScope" not in packet.text
