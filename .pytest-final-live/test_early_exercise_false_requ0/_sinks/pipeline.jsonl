@@ -1,1 +1,0 @@
-{"timestamp": 1789314902.3301415, "stage": "specialist_evidence_admission", "model": "Adaptive LIBOR Market Model", "role": "method", "normalized_evidence_refs": [], "shape_issues": [], "semantic_issues": [{"field": "supports_early_exercise", "reason": "value_not_explicitly_supported_by_source"}], "source_issues": [], "dropped_claims": []}

@@ -1,2 +1,0 @@
-{"timestamp": 1789314867.9786756, "stage": "field_specialist_fallback", "model": "Wishart Multi-Factor Stochastic Volatility Model", "field": "applies_to", "role": "method", "fallback_role": "mechanics"}
-{"timestamp": 1789314867.982517, "stage": "field_specialist_complete", "model": "Wishart Multi-Factor Stochastic Volatility Model", "field": "applies_to", "role": "method", "field_status": "not_found", "claims": 0, "sources": 1, "error": null}

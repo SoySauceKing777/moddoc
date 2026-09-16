@@ -1,12 +1,1 @@
-[
-  {
-    "id": "lead-bgm-applies-to-ai-overview-20260913",
-    "model": "Brace-Gatarek-Musiela (BGM) LIBOR Market Model",
-    "field": "applies_to",
-    "statement": "The BGM model, or LIBOR Market Model, is a multi-factor stochastic model that directly models forward LIBOR rates to price interest rate derivatives consistently with market-observed prices.",
-    "url": "",
-    "origin": "AI Overview",
-    "status": "unverified",
-    "created_at": "2026-09-13T00:00:00+00:00"
-  }
-]
+[]

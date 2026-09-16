@@ -1,0 +1,22 @@
+# models_approved.ttl
+#
+# =====================================================================
+# APPROVED MODEL RECORDS - each reviewed and promoted by a named human.
+#
+# A record reaches this file only through model_graph.promote(), which
+# re-runs the approval-stage validator from scratch against the graph
+# rather than trusting whatever review status the draft carried. Each
+# record names its reviewer in qf:approvedBy.
+#
+# Approval means a human read the record and its sources and accepted
+# it. It does not mean the sources were re-derived from first
+# principles, and it does not make the local qf: vocabulary an industry
+# standard - it is project-specific, not any published standard.
+#
+# MECHANICAL LAYOUT: everything below the @prefix block is written and
+# maintained by model_graph.py. Never hand-edit triples below the
+# prefixes - the next promotion re-serializes the whole file from the
+# in-memory graph and any hand edit is lost. This header is re-prepended
+# verbatim on every write, because rdflib's Turtle serializer does not
+# preserve source comments across a parse-modify-serialize round trip.
+# =====================================================================

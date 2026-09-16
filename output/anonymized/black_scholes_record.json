@@ -1,0 +1,564 @@
+{
+  "label": "Black-Scholes Model",
+  "definition": "The Black-Scholes option-pricing model, extracted from a sanitized model-validation document.",
+  "review_status": "Draft",
+  "drafted_by": "claude-sonnet-5",
+  "not_determined": [
+    "calibration_parameters",
+    "sources"
+  ],
+  "not_applicable": [],
+  "field_provenance": {
+    "instruments": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    },
+    "equations": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    },
+    "inputs": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    },
+    "outputs": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    },
+    "assumptions": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    },
+    "limitations": {
+      "source": "sanitized_local_document",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "status": "NeedsReview"
+    }
+  },
+  "instruments": [
+    {
+      "local_name": "FxOption",
+      "label": "FX Options",
+      "symbol": "",
+      "definition": ""
+    },
+    {
+      "local_name": "CommodityOption",
+      "label": "Simple commodity options",
+      "symbol": "",
+      "definition": ""
+    },
+    {
+      "local_name": "CapsAndFloors",
+      "label": "caps-floors",
+      "symbol": "",
+      "definition": ""
+    },
+    {
+      "local_name": "Swaption",
+      "label": "Swaptions",
+      "symbol": "",
+      "definition": ""
+    }
+  ],
+  "equations": [
+    {
+      "local_name": "GarmanKohlhagenFXOptionPrice",
+      "label": "Garman-Kohlhagen FX option pricing formula",
+      "symbol": "",
+      "definition": "Garman-Kohlhagen extension of Black-Scholes used in Murex to price a European FX call or put option with separate domestic and foreign continuously-compounded risk-free rates, where phi=1 for a call and phi=-1 for a put.",
+      "latex": "V_{Opt} = N \\left(\\phi S e^{-r_f t_d} N(\\phi d_1) - \\phi K e^{-r_d t_d} N(\\phi d_2)\\right), \\quad d_1 = \\frac{\\ln\\left(\\frac{S}{K}\\right) + (r_d t_d - r_f t_d) + \\frac{\\sigma^2}{2} t_e}{\\sigma\\sqrt{t_e}}, \\quad d_2 = d_1 - \\sigma\\sqrt{t_e}"
+    },
+    {
+      "local_name": "Black76CommodityCallOption",
+      "label": "Black-76 commodity call option price",
+      "symbol": "",
+      "definition": "Black-76 style formula, using forward price F instead of spot S, used to price a European commodity call option in Murex.",
+      "latex": "V_{EC} = e^{-r_d t_d} N \\left(F N(d_1) - K N(d_2)\\right), \\quad d_1 = \\frac{\\ln\\left(\\frac{F}{K}\\right) + \\frac{\\sigma^2}{2} t_e}{\\sigma\\sqrt{t_e}}, \\quad d_2 = d_1 - \\sigma\\sqrt{t_e}"
+    },
+    {
+      "local_name": "Black76CommodityPutOption",
+      "label": "Black-76 commodity put option price",
+      "symbol": "",
+      "definition": "Corresponding Black-76 style formula used to price a European commodity put option, using the same d1 and d2 as the commodity call formula.",
+      "latex": "V_{EP} = e^{-r_d t_d} N \\left(K N(-d_2) - F N(-d_1)\\right)"
+    },
+    {
+      "local_name": "CapletValuationFormula",
+      "label": "Caplet value formula",
+      "symbol": "",
+      "definition": "Black-76 style formula used to price an individual caplet of an interest rate cap using the forward rate F between the forward start date T_i and forward end date T_{i+1}.",
+      "latex": "\\text{Caplet Value} = N \\tau e^{-r_d (T_{i+1}-t)} \\left(F N(d_1) - K N(d_2)\\right), \\quad d_1 = \\frac{\\ln\\left(\\frac{F}{K}\\right) + \\frac{\\sigma^2}{2}(T_i - t)}{\\sigma\\sqrt{T_i - t}}, \\quad d_2 = d_1 - \\sigma\\sqrt{T_i - t}"
+    },
+    {
+      "local_name": "FloorletValuationFormula",
+      "label": "Floorlet value formula",
+      "symbol": "",
+      "definition": "Corresponding Black-76 style formula used to price an individual floorlet of an interest rate floor, using the same d1 and d2 as the caplet formula.",
+      "latex": "\\text{Floorlet value} = N \\tau e^{-r_d (T_{i+1}-t)} \\left(K N(-d_2) - F N(-d_1)\\right)"
+    },
+    {
+      "local_name": "CapTotalPriceFormula",
+      "label": "Cap total price as sum of caplets",
+      "symbol": "",
+      "definition": "The price of an interest rate cap is the sum of the prices of all individual caplets composing it.",
+      "latex": "Cap = \\sum_{i=1}^{n} Caplet_i"
+    }
+  ],
+  "inputs": [
+    {
+      "local_name": "FxSpotPrice",
+      "label": "FX spot price",
+      "symbol": "S",
+      "definition": "The FX spot price (value as of T+2), which is market data used as the underlying price in the Garman-Kohlhagen model for FX options."
+    },
+    {
+      "local_name": "FxOptionStrikePrice",
+      "label": "FX option strike price",
+      "symbol": "K",
+      "definition": "The strike price of the FX option, which is mentioned as part of the option contract."
+    },
+    {
+      "local_name": "DomesticCurrencyRiskFreeRate",
+      "label": "domestic currency risk-free rate",
+      "symbol": "r_d",
+      "definition": "The continuously compounded risk-free rate of the domestic currency, obtained by interpolating the corresponding domestic currency curve derived using the currency/basis curve and converting the rate to a continuously compounded rate."
+    },
+    {
+      "local_name": "ForeignCurrencyRiskFreeRate",
+      "label": "foreign currency risk-free rate",
+      "symbol": "r_f",
+      "definition": "The continuously compounded risk-free rate of the foreign currency, obtained by interpolating the corresponding foreign currency curve derived using the currency/basis curve and converting the rate to a continuously compounded rate."
+    },
+    {
+      "local_name": "VolatilityOfCurrencyPair",
+      "label": "volatility of currency pair",
+      "symbol": "\\sigma",
+      "definition": "The volatility of the underlying currency pair, taken from the Murex system under the header \"Smile\" and fetched from the option contract data."
+    },
+    {
+      "local_name": "FxOptionDeliveryDate",
+      "label": "FX option delivery date",
+      "symbol": "t_d",
+      "definition": "The delivery date (cash settlement date) of the FX option, fetched from the option contract data and used to compute the year fraction from spot date to delivery date."
+    },
+    {
+      "local_name": "FxOptionExpiryDate",
+      "label": "FX option expiry date",
+      "symbol": "t_e",
+      "definition": "The option expiry date of the FX option, fetched from the option contract data and used to compute the year fraction from spot date to expiry."
+    },
+    {
+      "local_name": "CommodityForwardPrice",
+      "label": "commodity forward price",
+      "symbol": "F",
+      "definition": "The commodity forward price for the expiry tenor, which is directly available in Murex."
+    },
+    {
+      "local_name": "CommodityOptionStrikePrice",
+      "label": "commodity option strike price",
+      "symbol": "K",
+      "definition": "The strike price of the commodity option, mentioned as part of the option contract."
+    },
+    {
+      "local_name": "VolatilityOfUnderlyingCommodity",
+      "label": "volatility of the underlying commodity",
+      "symbol": "\\sigma",
+      "definition": "The volatility value for the commodity option obtained from Murex, noting that Murex volatility values are only ATM vols with no smile curve captured and that for certain tenors this value is currently zero."
+    },
+    {
+      "local_name": "FxForwardRateForCommodity",
+      "label": "FX forward rate for commodity option",
+      "symbol": "",
+      "definition": "The FX forward rate for the settlement date, required when the currency of the underlying commodity and the option valuation currency are different."
+    },
+    {
+      "local_name": "VolatilityOfCurrencyPairForCommodity",
+      "label": "volatility of the currency pair for commodity option",
+      "symbol": "",
+      "definition": "The volatility of the currency pair, obtained from the currency pair's volatility surface, required when the currency of the underlying commodity and the option valuation currency are different."
+    }
+  ],
+  "outputs": [
+    {
+      "local_name": "FxOptionPrice",
+      "label": "FX option price (Garman-Kohlhagen)",
+      "symbol": "V_Opt",
+      "definition": "The Garman-Kohlhagen price of a European FX call or put option computed as $V_{Opt} = N \\cdot (\\phi \\cdot S e^{-r_f t_d} \\cdot N(\\phi d_1) - \\phi \\cdot K e^{-r_d t_d} \\cdot N(\\phi d_2))$ from spot price, strike, domestic and foreign continuously compounded risk-free rates, volatility and time to expiry/delivery."
+    },
+    {
+      "local_name": "CommodityCallOptionValue",
+      "label": "commodity European call option value",
+      "symbol": "V_EC",
+      "definition": "The value of a European call option on a commodity forward computed as $V_{EC} = e^{-r_d t_d} \\cdot N \\cdot (F \\cdot N(d_1) - K \\cdot N(d_2))$ using the Black-76 formula with forward price F."
+    },
+    {
+      "local_name": "CommodityPutOptionValue",
+      "label": "commodity European put option value",
+      "symbol": "V_EP",
+      "definition": "The value of a European put option on a commodity forward computed as $V_{EP} = e^{-r_d t_d} \\cdot N \\cdot (K \\cdot N(-d_2) - F \\cdot N(-d_1))$ using the Black-76 formula with forward price F."
+    },
+    {
+      "local_name": "CapletValue",
+      "label": "caplet value",
+      "symbol": "Caplet",
+      "definition": "The value of an individual caplet (European call option on a forward interest rate) computed as $Caplet\\,Value = N \\cdot \\tau \\cdot e^{-r_d(T_{i+1}-t)} \\cdot (F \\cdot N(d_1) - K \\cdot N(d_2))$."
+    },
+    {
+      "local_name": "FloorletValue",
+      "label": "floorlet value",
+      "symbol": "Floorlet",
+      "definition": "The value of an individual floorlet (European put option on a forward interest rate) computed as $Floorlet\\,value = N \\cdot \\tau \\cdot e^{-r_d(T_{i+1}-t)} \\cdot (K \\cdot N(-d_2) - F \\cdot N(-d_1))$."
+    },
+    {
+      "local_name": "CapPrice",
+      "label": "interest rate cap price",
+      "symbol": "Cap",
+      "definition": "The price of the cap, computed as the sum of the prices of its constituent caplets: $Cap = \\sum_{i=1}^{n} Caplet$."
+    },
+    {
+      "local_name": "FloorPrice",
+      "label": "interest rate floor price",
+      "symbol": "Floor",
+      "definition": "The price of the floor, computed as the sum of the prices of its constituent floorlets: $Floor = \\sum_{i=1}^{n} Floorlet$."
+    },
+    {
+      "local_name": "PayerSwaptionPrice",
+      "label": "payer swaption price",
+      "symbol": "Payer Swaption",
+      "definition": "The Black-76 price of a payer swaption computed as $Payer\\,Swaption = e^{-r_d t_d} \\cdot N \\cdot (F \\cdot N(d_1) - K \\cdot N(d_2))$ using the floating leg value F and fixed leg value K of the underlying swap."
+    }
+  ],
+  "assumptions": [
+    {
+      "local_name": "InterestRateParityHolds",
+      "label": "interest rate parity holds",
+      "symbol": "",
+      "definition": "The Garman-Kohlhagen extension of the Black-Scholes model used for FX Options relies on the implicit assumption that interest rate parity holds in the global market."
+    },
+    {
+      "local_name": "BlackScholesModelAssumptionsApply",
+      "label": "Black-Scholes model assumptions apply",
+      "symbol": "",
+      "definition": "The underlying model used is the Black-Scholes model and its extensions, so all the model assumptions for the Black-Scholes model are applicable to this model as well."
+    },
+    {
+      "local_name": "LognormalForwardRateForCapletsFloorlets",
+      "label": "log-normally distributed forward interest rate",
+      "symbol": "",
+      "definition": "For caps and swaptions, each individual caplet (or floorlet) is assumed to be priced as a call (or a put) option on a log-normally distributed interest rate."
+    },
+    {
+      "local_name": "EuropeanStyleExercise",
+      "label": "European-style options",
+      "symbol": "",
+      "definition": "The Black-Scholes-Merton formula (and its adaptations used for FX options, commodity options, caps/floors and swaptions) is used to calculate the theoretical value of European-style options."
+    }
+  ],
+  "limitations": [
+    {
+      "local_name": "OneFactorLognormalShortRateAssumption",
+      "label": "assumes one-factor lognormal short-rate dynamics for caps/floors and swaptions",
+      "symbol": "",
+      "definition": "For caps, floors and swaptions, each caplet or floorlet is priced as a call or put on a log-normally distributed interest rate under a one-factor model, which does not model a second factor and therefore cannot represent expected twists in the yield curve, making its interest rate dynamics less reflective of the actual economic environment than a two-factor model."
+    },
+    {
+      "local_name": "InterestRateParityAssumption",
+      "label": "assumes interest rate parity holds for FX options",
+      "symbol": "",
+      "definition": "The Garman-Kohlhagen extension used for FX options implicitly assumes that interest rate parity holds in the global market, in addition to the other assumptions of the Black-Scholes model."
+    },
+    {
+      "local_name": "NoVolatilitySmileForCommodityOptions",
+      "label": "uses only ATM volatility with no smile captured for commodity options",
+      "symbol": "",
+      "definition": "The volatility values used in Murex for commodity options are only at-the-money volatilities, with no smile curve captured, so the model does not reflect variation of implied volatility across strikes."
+    }
+  ],
+  "sources": [
+    {
+      "id": "sanitized-black-scholes-document",
+      "title": "Sanitized Black-Scholes Model document",
+      "url": "https://learning.local/quantmodel/source/sanitized-black-scholes-document",
+      "source_type": "LocalSanitizedDocument",
+      "source_role": "primary",
+      "claim_text": "Page-aware sanitized source retained locally for review.",
+      "retrieval_date": "2026-09-15"
+    }
+  ]
+}

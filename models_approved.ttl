@@ -1,0 +1,532 @@
+# models_approved.ttl
+#
+# =====================================================================
+# APPROVED MODEL RECORDS - each reviewed and promoted by a named human.
+#
+# A record reaches this file only through model_graph.promote(), which
+# re-runs the approval-stage validator from scratch against the graph
+# rather than trusting whatever review status the draft carried. Each
+# record names its reviewer in qf:approvedBy.
+#
+# Approval means a human read the record and its sources and accepted
+# it. It does not mean the sources were re-derived from first
+# principles, and it does not make the local qf: vocabulary an industry
+# standard - it is project-specific, not any published standard.
+#
+# MECHANICAL LAYOUT: everything below the @prefix block is written and
+# maintained by model_graph.py. Never hand-edit triples below the
+# prefixes - the next promotion re-serializes the whole file from the
+# in-memory graph and any hand edit is lost. This header is re-prepended
+# verbatim on every write, because rdflib's Turtle serializer does not
+# preserve source comments across a parse-modify-serialize round trip.
+# =====================================================================
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:BlackScholesMertonModel a qf:QuantitativeModel ;
+    rdfs:label "Black-Scholes-Merton Model" ;
+    qf:approvedBy "Tafara Kanyemba" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldProvenance qf:BlackScholesMertonModel_Prov_Assumptions,
+        qf:BlackScholesMertonModel_Prov_CalibrationParameters,
+        qf:BlackScholesMertonModel_Prov_Equations,
+        qf:BlackScholesMertonModel_Prov_Inputs,
+        qf:BlackScholesMertonModel_Prov_Instruments,
+        qf:BlackScholesMertonModel_Prov_Limitations,
+        qf:BlackScholesMertonModel_Prov_Outputs,
+        qf:BlackScholesMertonModel_Prov_Sources ;
+    qf:hasAssumption qf:BlackScholesMertonModel_As_ConstantRiskFreeRate,
+        qf:BlackScholesMertonModel_As_ConstantVolatility,
+        qf:BlackScholesMertonModel_As_ContinuousTrading,
+        qf:BlackScholesMertonModel_As_EuropeanExercise,
+        qf:BlackScholesMertonModel_As_FrictionlessMarkets,
+        qf:BlackScholesMertonModel_As_GeometricBrownianMotion,
+        qf:BlackScholesMertonModel_As_NoArbitrage,
+        qf:BlackScholesMertonModel_As_NoDividends,
+        qf:BlackScholesMertonModel_As_UnrestrictedShortSelling ;
+    qf:hasCalibrationParameter qf:BlackScholesMertonModel_Cp_VolatilityOfTheUnderlyingAsset ;
+    qf:hasEquation qf:BlackScholesMertonModel_Eq_AssetPriceDynamics,
+        qf:BlackScholesMertonModel_Eq_BlackScholesMertonPartialDifferentialEquation,
+        qf:BlackScholesMertonModel_Eq_BlackScholesPartialDifferentialEquation,
+        qf:BlackScholesMertonModel_Eq_D1Parameter,
+        qf:BlackScholesMertonModel_Eq_D2Parameter,
+        qf:BlackScholesMertonModel_Eq_EuropeanCallOptionPricingFormula ;
+    qf:hasInput qf:BlackScholesMertonModel_In_RiskFreeInterestRate,
+        qf:BlackScholesMertonModel_In_SpotPrice,
+        qf:BlackScholesMertonModel_In_StrikePrice,
+        qf:BlackScholesMertonModel_In_TimeToExpiration,
+        qf:BlackScholesMertonModel_In_VolatilityOfUnderlying ;
+    qf:hasLimitation qf:BlackScholesMertonModel_Li_ConstantRiskFreeRateAndDividendYield,
+        qf:BlackScholesMertonModel_Li_ConstantVolatility,
+        qf:BlackScholesMertonModel_Li_EuropeanExerciseOnly,
+        qf:BlackScholesMertonModel_Li_LognormalReturns ;
+    qf:hasOutput qf:BlackScholesMertonModel_Out_EuropeanCallOptionPrice,
+        qf:BlackScholesMertonModel_Out_EuropeanPutOptionPrice ;
+    qf:hasSource qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b,
+        qf:BlackScholesMertonModel_Ev_Aio218cf696297b,
+        qf:BlackScholesMertonModel_Ev_Aio2d6f54b13c78,
+        qf:BlackScholesMertonModel_Ev_AioF288499a0551,
+        qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf,
+        qf:BlackScholesMertonModel_Ev_HttpWwwJstorOrgStable3003143,
+        qf:BlackScholesMertonModel_Ev_HttpsDoiOrg101086260062,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078ContinuousFEBlackScholesCtsTimePdf,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078FoundationsFEBlackScholesPdf,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwMontanaEduEbelascoAgec421HullslidesCh13HullPdf,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwOptionseducationOrgAdvancedconceptsBlackScholesFormula,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    qf:pricesInstrument qf:Instrument_CurrencyOption,
+        qf:Instrument_EuropeanOption,
+        qf:Instrument_StockOption ;
+    qf:reviewStatus qf:Approved ;
+    dct:modified "2026-09-15T04:03:45.735960+00:00" ;
+    skos:definition "A closed-form mathematical model for pricing European-style options on a non-dividend-paying underlying asset, based on a stochastic differential equation describing the evolution of the asset's price under geometric Brownian motion. It belongs to the family of no-arbitrage option-pricing models and is the foundational member from which many later derivative-pricing extensions (dividend-paying assets, American options, stochastic volatility, etc.) descend." .
+
+qf:BlackScholesMertonModel_As_ConstantRiskFreeRate a qf:Assumption ;
+    rdfs:label "constant risk-free interest rate" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    qf:symbol "r" ;
+    skos:definition "The risk-free interest rate is constant, known, and the same for borrowing and lending over the option's life." .
+
+qf:BlackScholesMertonModel_As_ConstantVolatility a qf:Assumption ;
+    rdfs:label "constant volatility" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    qf:symbol "sigma" ;
+    skos:definition "The volatility of the underlying asset's returns is constant and known over the life of the option." .
+
+qf:BlackScholesMertonModel_As_ContinuousTrading a qf:Assumption ;
+    rdfs:label "continuous trading" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "Trading in the underlying asset and the risk-free asset can occur continuously in any amount." .
+
+qf:BlackScholesMertonModel_As_EuropeanExercise a qf:Assumption ;
+    rdfs:label "European-style exercise" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "The option can be exercised only at expiration, not before." .
+
+qf:BlackScholesMertonModel_As_FrictionlessMarkets a qf:Assumption ;
+    rdfs:label "frictionless markets" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "There are no transaction costs or taxes, and assets are perfectly divisible." .
+
+qf:BlackScholesMertonModel_As_GeometricBrownianMotion a qf:Assumption ;
+    rdfs:label "geometric Brownian motion price dynamics" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    qf:symbol "dS = mu S dt + sigma S dW" ;
+    skos:definition "The underlying asset's price is assumed to evolve as a geometric Brownian motion, giving continuous price paths, no jumps, and log-normally distributed prices at any future date." .
+
+qf:BlackScholesMertonModel_As_NoArbitrage a qf:Assumption ;
+    rdfs:label "no arbitrage" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "There are no arbitrage opportunities available in the market, precluding riskless profit in excess of the risk-free rate." .
+
+qf:BlackScholesMertonModel_As_NoDividends a qf:Assumption ;
+    rdfs:label "no dividends" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "The underlying asset pays no dividends (or other distributions) during the life of the option." .
+
+qf:BlackScholesMertonModel_As_UnrestrictedShortSelling a qf:Assumption ;
+    rdfs:label "unrestricted short selling" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf ;
+    skos:definition "Short selling of the underlying asset is permitted without restriction or penalty." .
+
+qf:BlackScholesMertonModel_Cp_VolatilityOfTheUnderlyingAsset a qf:CalibrationParameter ;
+    rdfs:label "volatility of the underlying asset (implied volatility)" ;
+    qf:concept qf:Concept_VolatilityOfTheUnderlyingAsset ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio218cf696297b ;
+    qf:symbol "sigma" ;
+    skos:definition "The constant standard deviation of the underlying asset's log-returns that, when plugged into the Black-Scholes-Merton formula, reproduces an observed market option price; since it cannot be observed directly, it is fitted (implied) from market option prices." .
+
+qf:BlackScholesMertonModel_Eq_AssetPriceDynamics a qf:Equation ;
+    rdfs:label "asset price dynamics" ;
+    qf:latex "dS_t = \\mu S_t dt + \\sigma S_t dW_t" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "The underlying non-dividend-paying asset price follows a geometric Brownian motion with constant drift and volatility, driven by a standard Wiener process." .
+
+qf:BlackScholesMertonModel_Eq_BlackScholesMertonPartialDifferentialEquation a qf:Equation ;
+    rdfs:label "Black-Scholes-Merton partial differential equation" ;
+    qf:latex "\\frac{\\partial V}{\\partial t} + \\frac{1}{2}\\sigma^2 S^2 \\frac{\\partial^2 V}{\\partial S^2} + rS\\frac{\\partial V}{\\partial S} - rV = 0" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "A second-order linear parabolic PDE that the value of any derivative written on the underlying asset must satisfy under the no-arbitrage assumption, relating the option's time decay, convexity (gamma) term, and delta term to the risk-free rate of return on the option." .
+
+qf:BlackScholesMertonModel_Eq_BlackScholesPartialDifferentialEquation a qf:Equation ;
+    rdfs:label "Black-Scholes partial differential equation" ;
+    qf:latex "\\frac{\\partial V}{\\partial t} + \\tfrac{1}{2}\\sigma^2 S^2\\frac{\\partial^2 V}{\\partial S^2} + rS\\frac{\\partial V}{\\partial S} - rV = 0" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "A no-arbitrage, delta-hedging argument combined with Itô's lemma shows that any derivative's price as a function of the underlying price and time must satisfy this second-order linear PDE." .
+
+qf:BlackScholesMertonModel_Eq_D1Parameter a qf:Equation ;
+    rdfs:label "d1 parameter" ;
+    qf:latex "d_1 = \\frac{\\ln(S/K)+(r+\\sigma^2/2)(T-t)}{\\sigma\\sqrt{T-t}}" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "An auxiliary standardized quantity used in the Black-Scholes formula, related to the probability-weighted moneyness of the option under the risk-neutral measure." .
+
+qf:BlackScholesMertonModel_Eq_D2Parameter a qf:Equation ;
+    rdfs:label "d2 parameter" ;
+    qf:latex "d_2 = d_1 - \\sigma\\sqrt{T-t}" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "The second auxiliary quantity in the Black-Scholes formula, equal to d1 shifted by the volatility scaling term; N(d2) is the risk-neutral probability the option expires in the money." .
+
+qf:BlackScholesMertonModel_Eq_EuropeanCallOptionPricingFormula a qf:Equation ;
+    rdfs:label "European call option pricing formula" ;
+    qf:latex "C(S,t) = S\\,N(d_1) - K e^{-r(T-t)}N(d_2)" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf ;
+    skos:definition "The closed-form solution of the Black-Scholes PDE for a European call option on a non-dividend-paying asset, given the terminal payoff condition." .
+
+qf:BlackScholesMertonModel_Ev_HttpWwwJstorOrgStable3003143 a qf:Evidence ;
+    qf:sourceRole "unclassified" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "http://www.jstor.org/stable/3003143"^^xsd:anyURI ;
+    dct:creator "Robert C. Merton" ;
+    dct:issued "1973" ;
+    dct:title "Theory of Rational Option Pricing" .
+
+qf:BlackScholesMertonModel_Ev_HttpsDoiOrg101086260062 a qf:Evidence ;
+    qf:sourceRole "unclassified" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1086/260062"^^xsd:anyURI ;
+    dct:creator "Fischer Black, Myron Scholes" ;
+    dct:issued "1973" ;
+    dct:title "The Pricing of Options and Corporate Liabilities" .
+
+qf:BlackScholesMertonModel_In_RiskFreeInterestRate a qf:ModelInput ;
+    rdfs:label "risk-free interest rate" ;
+    qf:concept qf:Concept_RiskFreeInterestRate ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b ;
+    qf:symbol "r" ;
+    skos:definition "The continuously compounded annualized return on a risk-free instrument whose maturity matches the option's life." .
+
+qf:BlackScholesMertonModel_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "spot price of the underlying asset" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b ;
+    qf:symbol "S" ;
+    skos:definition "The current observed market price of the underlying asset (e.g., stock) at the time of valuation." .
+
+qf:BlackScholesMertonModel_In_StrikePrice a qf:ModelInput ;
+    rdfs:label "strike (exercise) price" ;
+    qf:concept qf:Concept_StrikePrice ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b ;
+    qf:symbol "K" ;
+    skos:definition "The fixed price specified in the option contract at which the holder may buy (call) or sell (put) the underlying asset." .
+
+qf:BlackScholesMertonModel_In_TimeToExpiration a qf:ModelInput ;
+    rdfs:label "time to expiration" ;
+    qf:concept qf:Concept_TimeToExpiration ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b ;
+    qf:symbol "T" ;
+    skos:definition "The remaining time, expressed in years, until the option contract expires." .
+
+qf:BlackScholesMertonModel_In_VolatilityOfUnderlying a qf:ModelInput ;
+    rdfs:label "volatility of the underlying asset's returns" ;
+    qf:concept qf:Concept_VolatilityOfUnderlying ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b ;
+    qf:symbol "sigma" ;
+    skos:definition "The annualized standard deviation of the continuously compounded returns of the underlying asset, supplied as an input to the pricing formula." .
+
+qf:BlackScholesMertonModel_Li_ConstantRiskFreeRateAndDividendYield a qf:Limitation ;
+    rdfs:label "r, q constant" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_AioF288499a0551 ;
+    skos:definition "BSM assumes a fixed, known risk-free rate and dividend yield over the option's life, which departs from reality when rates or dividend policy change." .
+
+qf:BlackScholesMertonModel_Li_ConstantVolatility a qf:Limitation ;
+    rdfs:label "σ (constant volatility)" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_AioF288499a0551 ;
+    skos:definition "BSM assumes volatility of the underlying is constant over the option's life, but market-implied volatilities vary by strike (smile/skew) and maturity (term structure), so no single value reprices the whole options chain." .
+
+qf:BlackScholesMertonModel_Li_EuropeanExerciseOnly a qf:Limitation ;
+    rdfs:label "no early exercise" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_AioF288499a0551 ;
+    skos:definition "The closed-form BSM formula values only European-style options and does not account for the value of early exercise present in American options." .
+
+qf:BlackScholesMertonModel_Li_LognormalReturns a qf:Limitation ;
+    rdfs:label "Gaussian log-returns" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_AioF288499a0551 ;
+    skos:definition "BSM assumes log-returns are normally distributed with thin tails, but actual returns display fat tails/excess kurtosis, causing systematic mispricing of extreme-move-sensitive options." .
+
+qf:BlackScholesMertonModel_Out_EuropeanCallOptionPrice a qf:ModelOutput ;
+    rdfs:label "European call option price" ;
+    qf:concept qf:Concept_EuropeanCallOptionPrice ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwOptionseducationOrgAdvancedconceptsBlackScholesFormula ;
+    qf:symbol "C" ;
+    skos:definition "The no-arbitrage present value of a European call option, C = S0*Phi(d1) - K*e^(-rT)*Phi(d2), where Phi is the standard normal CDF." .
+
+qf:BlackScholesMertonModel_Out_EuropeanPutOptionPrice a qf:ModelOutput ;
+    rdfs:label "European put option price" ;
+    qf:concept qf:Concept_EuropeanPutOptionPrice ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwOptionseducationOrgAdvancedconceptsBlackScholesFormula ;
+    qf:symbol "P" ;
+    skos:definition "The no-arbitrage present value of a European put option, P = K*e^(-rT)*Phi(-d2) - S0*Phi(-d1), obtainable directly or via put-call parity from the call price." .
+
+qf:BlackScholesMertonModel_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "assumptions" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf .
+
+qf:BlackScholesMertonModel_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 3 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "calibration_parameters" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio218cf696297b,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078ContinuousFEBlackScholesCtsTimePdf .
+
+qf:BlackScholesMertonModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "equations" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf .
+
+qf:BlackScholesMertonModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 3 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "inputs" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b,
+        qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078FoundationsFEBlackScholesPdf .
+
+qf:BlackScholesMertonModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "uncertain" ;
+    qf:field "instruments" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwMontanaEduEbelascoAgec421HullslidesCh13HullPdf .
+
+qf:BlackScholesMertonModel_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "limitations" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_AioF288499a0551 .
+
+qf:BlackScholesMertonModel_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 3 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "outputs" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_HttpsWwwOptionseducationOrgAdvancedconceptsBlackScholesFormula .
+
+qf:BlackScholesMertonModel_Prov_Sources a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "sources" ;
+    qf:method "agent" ;
+    qf:sourceEvidence qf:BlackScholesMertonModel_Ev_Aio2d6f54b13c78 .
+
+qf:Concept_EuropeanCallOptionPrice a qf:Concept ;
+    rdfs:label "EuropeanCallOptionPrice" .
+
+qf:Concept_EuropeanPutOptionPrice a qf:Concept ;
+    rdfs:label "EuropeanPutOptionPrice" .
+
+qf:Concept_RiskFreeInterestRate a qf:Concept ;
+    rdfs:label "RiskFreeInterestRate" .
+
+qf:Concept_SpotPrice a qf:Concept ;
+    rdfs:label "SpotPrice" .
+
+qf:Concept_StrikePrice a qf:Concept ;
+    rdfs:label "StrikePrice" .
+
+qf:Concept_TimeToExpiration a qf:Concept ;
+    rdfs:label "TimeToExpiration" .
+
+qf:Concept_VolatilityOfTheUnderlyingAsset a qf:Concept ;
+    rdfs:label "VolatilityOfTheUnderlyingAsset" .
+
+qf:Concept_VolatilityOfUnderlying a qf:Concept ;
+    rdfs:label "VolatilityOfUnderlying" .
+
+qf:Instrument_CurrencyOption a qf:Instrument ;
+    rdfs:label "currency option" .
+
+qf:Instrument_EuropeanOption a qf:Instrument ;
+    rdfs:label "European option" .
+
+qf:Instrument_StockOption a qf:Instrument ;
+    rdfs:label "stock option" .
+
+qf:BlackScholesMertonModel_Ev_Aio2d6f54b13c78 a qf:Evidence ;
+    qf:citedPage "http://www.jstor.org/stable/3003143"^^xsd:anyURI,
+        "https://econpapers.repec.org/RePEc:rje:bellje:v:4:y:1973:i:spring:p:141-183"^^xsd:anyURI,
+        "https://www.journals.uchicago.edu/doi/10.1086/260062"^^xsd:anyURI,
+        "https://www.jstor.org/stable/3003143"^^xsd:anyURI,
+        "https://www.macroption.com/the-pricing-of-options-and-corporate-liabilities/"^^xsd:anyURI,
+        "https://www.macroption.com/theory-of-rational-option-pricing-merton-1973/"^^xsd:anyURI,
+        "https://www.scirp.org/reference/referencespapers?referenceid=2202999"^^xsd:anyURI ;
+    qf:claimText "Black, F. and Scholes, M. (1973), \"The Pricing of Options and Corporate Liabilities,\" Journal of Political Economy, Vol. 81, No. 3, pp. 637–654 (University of Chicago Press), together with Merton, R.C. (1973), \"Theory of Rational Option Pricing,\" The Bell Journal of Economics and Management Science, Vol. 4, No. 1, pp. 141–183 (RAND Corporation), constitute the joint foundational literature for what is now called the Black-Scholes-Merton option-pricing model. Black and Scholes derived the closed-form formula for pricing European calls/puts on a non-dividend-paying stock using a no-arbitrage, continuous-hedging argument; Merton, working independently and published in the same year, generalized and rigorously extended the derivation (including dividend-paying and other cases) and gave the model its modern proof structure, which is why Merton shared the 1997 Nobel Memorial Prize in Economic Sciences with Scholes for this work (Black had died in 1995 and was ineligible). This is distinct from Merton's separate 1974 paper on corporate debt/structural credit risk (\"On the Pricing of Corporate Debt: The Risk Structure of Interest Rates,\" Journal of Finance), which uses option theory to value a firm's equity as a call on its assets and is not the option-pricing model being asked about here; that paper was not part of this search and is correctly excluded. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://www.journals.uchicago.edu/doi/10.1086/260062, http://www.jstor.org/stable/3003143, https://econpapers.repec.org/RePEc:rje:bellje:v:4:y:1973:i:spring:p:141-183, https://www.macroption.com/theory-of-rational-option-pricing-merton-1973/]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "http://www.jstor.org/stable/3003143"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: sources of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078ContinuousFEBlackScholesCtsTimePdf a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1612.01951"^^xsd:anyURI,
+        "https://equicurious.com/learn/derivatives/derivative-pricing-and-models/black-scholes-inputs-outputs"^^xsd:anyURI,
+        "https://publications.essex.ac.uk/esj/article/id/29/"^^xsd:anyURI,
+        "https://www.columbia.edu/~mh2078/ContinuousFE/BlackScholesCtsTime.pdf"^^xsd:anyURI,
+        "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-inputs/"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/387447797_Assessing_the_Accuracy_of_Implied_Volatility_and_Historical_Volatility_in_the_Black_Scholes_Merton_Model"^^xsd:anyURI,
+        "https://www.tradinginterview.com/courses/derivatives-theory/lessons/the-black-scholes-model-and-implied-volatility/"^^xsd:anyURI ;
+    qf:claimText "Volatility (σ) — this is the only Black-Scholes-Merton parameter that is calibrated to market data; it controls the annualized standard deviation of the underlying asset's log-returns in the model's lognormal diffusion, and since it cannot be observed directly, it is 'implied' by inverting the BSM formula so the model's theoretical price matches an observed market option price (per strike/maturity, yielding an implied-volatility surface). Spot price, strike, and time to maturity are directly observed contract/market data rather than fitted; the risk-free rate and dividend yield are ordinarily read off market instruments (yield curves, dividend forecasts) rather than calibrated by fitting to option prices; and the option premium/Greeks are model outputs, not fitted parameters. [AI Overview consensus: 3 of 3 independently phrased questions agreed; pages cited: https://www.columbia.edu/~mh2078/ContinuousFE/BlackScholesCtsTime.pdf, https://www.macroption.com/black-scholes-inputs/, https://equicurious.com/learn/derivatives/derivative-pricing-and-models/black-scholes-inputs-outputs, https://www.tradinginterview.com/courses/derivatives-theory/lessons/the-black-scholes-model-and-implied-volatility/]" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.columbia.edu/~mh2078/ContinuousFE/BlackScholesCtsTime.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: calibration_parameters of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpsWwwColumbiaEduMh2078FoundationsFEBlackScholesPdf a qf:Evidence ;
+    qf:citedPage "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI,
+        "https://www.icaew.com/library/research-guides/black-scholes"^^xsd:anyURI,
+        "https://www.learnsignal.com/blog/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-formula/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-inputs/"^^xsd:anyURI,
+        "https://www.mathworks.com/help/symbolic/the-black-scholes-formula-for-call-option-price.html"^^xsd:anyURI,
+        "https://www.pastpaperhero.com/resources/cfa-level2-option-valuation-and-greeks-black-scholes-merton-and-implied-volatility"^^xsd:anyURI,
+        "https://www3.cs.stonybrook.edu/~skiena/691/lectures/lecture12.pdf"^^xsd:anyURI ;
+    qf:claimText "SpotPrice, StrikePrice, TimeToExpiration, RiskFreeInterestRate, DividendYield, Volatility — these are the six quantities supplied to evaluate the Black-Scholes-Merton closed-form formula, as distinct from Greeks or an implied-volatility surface, which are backed out/fitted from observed market option prices rather than fed into the formula. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf, https://www.macroption.com/black-scholes-formula/, https://www.pastpaperhero.com/resources/cfa-level2-option-valuation-and-greeks-black-scholes-merton-and-implied-volatility, https://www.learnsignal.com/blog/black-scholes-merton-model/]" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpsWwwMontanaEduEbelascoAgec421HullslidesCh13HullPdf a qf:Evidence ;
+    qf:citedPage "https://analystprep.com/study-notes/cfa-level-2/describe-how-the-black-scholes-merton-model-is-used-to-value-european-options-on-equities-and-currencies/"^^xsd:anyURI,
+        "https://carta.com/learn/startups/equity-management/black-scholes-model/"^^xsd:anyURI,
+        "https://cklixx.people.wm.edu/teaching/math400/Chen-paper2.pdf"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Black_model"^^xsd:anyURI,
+        "https://fintelligents.com/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/valuation-contingent-claims"^^xsd:anyURI,
+        "https://www.icaew.com/library/research-guides/black-scholes"^^xsd:anyURI,
+        "https://www.montana.edu/ebelasco/agec421/hullslides/Ch13Hull.pdf"^^xsd:anyURI ;
+    qf:claimText "Employee stock options, options on equities, currency options — the CFA Institute's official curriculum states the Black-Scholes-Merton model \"is used to value European options on equities and currencies,\" while the related but distinct Black model is used for options on futures, interest-rate options, and swaptions. In corporate accounting practice (ASC 718 / FRS 102), BSM is the standard tool for estimating the grant-date fair value of employee stock options that companies must expense; ICAEW's guide confirms the base Black-Scholes equation is for equity options and is only modified (extra dividend-yield and dual interest-rate inputs) to extend to currency and commodity options. Caps/floors, swaptions and options on futures belong to the separate Black-76 extension, and a firm's equity/CDS valued as an option on total company value belongs to Merton's separate 1974 structural credit model — neither is attributed to the BSM 1973 formula by these sources. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://analystprep.com/study-notes/cfa-level-2/describe-how-the-black-scholes-merton-model-is-used-to-value-european-options-on-equities-and-currencies/, https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/valuation-contingent-claims, https://carta.com/learn/startups/equity-management/black-scholes-model/, https://en.wikipedia.org/wiki/Black_model]" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.montana.edu/ebelasco/agec421/hullslides/Ch13Hull.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_Aio218cf696297b a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/0904.1074"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1504.05309"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1612.01951"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1908.08806"^^xsd:anyURI,
+        "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI,
+        "https://www.learnsignal.com/blog/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/387447797_Assessing_the_Accuracy_of_Implied_Volatility_and_Historical_Volatility_in_the_Black_Scholes_Merton_Model"^^xsd:anyURI,
+        "https://www.sciencedirect.com/topics/economics-econometrics-and-finance/black-scholes-model"^^xsd:anyURI ;
+    qf:claimText "Volatility (σ) — this is the sole free parameter of the Black-Scholes-Merton model, controlling the assumed constant annualized standard deviation of the underlying asset's continuously-compounded returns under geometric Brownian motion; because it cannot be observed directly in the market, it is fitted to market data by inverting the pricing formula against a quoted option price to solve for the value of σ that reproduces that price — the resulting quantity is called implied volatility. The other quantities entering the formula (spot price, strike, time to maturity, and the risk-free rate) are directly observed market inputs rather than parameters calibrated to option prices, so beyond volatility the model calibrates nothing. [AI Overview consensus: 3 of 3 independently phrased questions agreed; pages cited: https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf, https://www.sciencedirect.com/topics/economics-econometrics-and-finance/black-scholes-model, https://arxiv.org/pdf/1908.08806, https://arxiv.org/pdf/1612.01951]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.sciencedirect.com/topics/economics-econometrics-and-finance/black-scholes-model"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: calibration_parameters of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpsWwwOptionseducationOrgAdvancedconceptsBlackScholesFormula a qf:Evidence ;
+    qf:citedPage "https://brilliant.org/wiki/black-scholes-merton/"^^xsd:anyURI,
+        "https://www.glynholton.com/notes/merton_1973/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-formula/"^^xsd:anyURI,
+        "https://www.macroption.com/the-pricing-of-options-and-corporate-liabilities/"^^xsd:anyURI,
+        "https://www.macroption.com/theory-of-rational-option-pricing-merton-1973/"^^xsd:anyURI,
+        "https://www.optionseducation.org/advancedconcepts/black-scholes-formula"^^xsd:anyURI,
+        "https://www.quantconnect.com/learning/articles/introduction-to-options/options-pricing-black-scholes-merton-model"^^xsd:anyURI,
+        "https://www.quantpie.co.uk/bsm_formula/bs_summary.php"^^xsd:anyURI ;
+    qf:claimText "The Black-Scholes-Merton model produces the theoretical fair price of a European-style option — a call or a put — on an underlying asset, computed from the asset's current price, the strike price, time to expiration, the risk-free interest rate, and the asset's volatility. This is the same 1973 option-pricing framework from Black and Scholes's 'The Pricing of Options and Corporate Liabilities' and Merton's independent 'Theory of Rational Option Pricing' derivation; it is distinct from Merton's separate 1974 structural credit-risk model of firm default. [AI Overview consensus: 3 of 3 independently phrased questions agreed; pages cited: https://www.optionseducation.org/advancedconcepts/black-scholes-formula, https://www.macroption.com/the-pricing-of-options-and-corporate-liabilities/, https://www.macroption.com/theory-of-rational-option-pricing-merton-1973/, https://www.glynholton.com/notes/merton_1973/]" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.optionseducation.org/advancedconcepts/black-scholes-formula"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: outputs of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_AioF288499a0551 a qf:Evidence ;
+    qf:citedPage "https://analystprep.com/study-notes/cfa-level-2/identify-assumptions-of-the-black-scholes-merton-option-valuation-model/"^^xsd:anyURI,
+        "https://arxiv.org/pdf/2309.01033"^^xsd:anyURI,
+        "https://mpra.ub.uni-muenchen.de/63208/1/MPRA_paper_63208.pdf"^^xsd:anyURI,
+        "https://www.columbia.edu/~mh2078/ContinuousFE/BlackScholesCtsTime.pdf"^^xsd:anyURI,
+        "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI,
+        "https://www.learnsignal.com/blog/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-assumptions/"^^xsd:anyURI,
+        "https://www.strike.money/options/black-scholes-model"^^xsd:anyURI,
+        "https://www.tradinginterview.com/courses/derivatives-theory/lessons/the-black-scholes-model-and-implied-volatility/"^^xsd:anyURI ;
+    qf:claimText "The Black-Scholes-Merton (1973) option-pricing formula is criticized for several assumptions that break down against observed market behavior: - Constant volatility (σ) is assumed, but implied volatility varies with strike and maturity, producing the empirically observed \"volatility smile/skew\" that the model cannot generate. - Continuous, jump-free price paths (geometric Brownian motion) are assumed, but real underlying prices exhibit discontinuous jumps (e.g., crashes like October 1987), which the model cannot price correctly. - Returns are assumed lognormally distributed with normal log-returns, but actual returns show fat tails and skewness, causing the model to underprice deep out-of-the-money puts/calls. - Markets are assumed frictionless (no transaction costs, taxes, or bid-ask spreads), which is unrealistic and biases theoretical prices relative to tradable prices. - Continuous, costless dynamic hedging (delta-hedging) is assumed to be possible, but discrete rebalancing and transaction costs make perfect replication infeasible in practice. - The risk-free interest rate is assumed constant and known over the option's life, whereas real rates are stochastic. - The original formulation assumes the underlying pays no dividends during the option's life, requiring ad hoc adjustments (later extended by Merton) for dividend-paying assets. - The model prices only European-style exercise, so it cannot directly capture the early-exercise value embedded in American-style options. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf, https://www.macroption.com/black-scholes-assumptions/, https://analystprep.com/study-notes/cfa-level-2/identify-assumptions-of-the-black-scholes-merton-option-valuation-model/, https://arxiv.org/pdf/2309.01033]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.columbia.edu/~mh2078/FoundationsFE/BlackScholes.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_Aio1d358398cf6b a qf:Evidence ;
+    qf:citedPage "https://brilliant.org/wiki/black-scholes-merton/"^^xsd:anyURI,
+        "https://carta.com/learn/startups/equity-management/black-scholes-model/"^^xsd:anyURI,
+        "https://equicurious.com/learn/derivatives/derivative-pricing-and-models/black-scholes-inputs-outputs"^^xsd:anyURI,
+        "https://kfoster.ccny.cuny.edu/classes/spring2010/eco275/lecturenotes8.html"^^xsd:anyURI,
+        "https://www.interactivebrokers.com/campus/ibkr-quant-news/black-scholes-option-pricing-formula-the-backbone-of-modern-option-pricing/"^^xsd:anyURI,
+        "https://www.learnsignal.com/blog/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-formula/"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-inputs/"^^xsd:anyURI ;
+    qf:claimText "Spot price, strike price, time to expiration, risk-free interest rate, volatility. These are the five quantities supplied to run the classic Black-Scholes-Merton formula for a European option on a non-dividend-paying underlying: spot price and the risk-free rate are market data (the rate taken as a point on the applicable risk-free discount curve over the option's life), strike price and time-to-expiration are contract terms fixed by the option contract itself, and volatility is a directly supplied input (commonly estimated from historical returns) rather than something the closed-form BSM formula fits internally. Because the subject is restricted to a non-dividend-paying underlying, the dividend yield used in Merton's dividend-adjusted extension is not part of this input set. [AI Overview consensus: 3 of 3 independently phrased questions agreed; pages cited: https://www.learnsignal.com/blog/black-scholes-merton-model/, https://equicurious.com/learn/derivatives/derivative-pricing-and-models/black-scholes-inputs-outputs, https://www.macroption.com/black-scholes-formula/, https://carta.com/learn/startups/equity-management/black-scholes-model/]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://kfoster.ccny.cuny.edu/classes/spring2010/eco275/lecturenotes8.html"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpsWwwUsersCseUmnEduAdams005FinancialBemis2Pdf a qf:Evidence ;
+    qf:citedPage "http://math.uchicago.edu/~may/REU2021/REUPapers/Fischer.pdf"^^xsd:anyURI,
+        "http://www.iam.fmph.uniba.sk/institute/stehlikova/fd14en/lectures/05_black_scholes_1.pdf"^^xsd:anyURI,
+        "https://cklixx.people.wm.edu/teaching/math400/Chen-paper2.pdf"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Black%E2%80%93Scholes_equation"^^xsd:anyURI,
+        "https://math.unm.edu/~nitsche/mctp/reus/proposals/2013prop_Guernsey.pdf"^^xsd:anyURI,
+        "https://mathworld.wolfram.com/GeometricBrownianMotion.html"^^xsd:anyURI,
+        "https://www-users.cse.umn.edu/~adams005/Financial/bemis2.pdf"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-formula/"^^xsd:anyURI ;
+    qf:claimText "The Black-Scholes-Merton model is defined, in words, by three linked equations: (1) the underlying asset price follows a geometric Brownian motion, i.e. its instantaneous return has constant drift and constant volatility driven by a Wiener process, dS_t = \\mu S_t\\,dt + \\sigma S_t\\,dW_t; (2) by applying Itô's lemma to a derivative's value and imposing a no-arbitrage, delta-hedged replication argument, any derivative price V(S,t) on this underlying must satisfy the Black-Scholes partial differential equation \\frac{\\partial V}{\\partial t} + \\tfrac{1}{2}\\sigma^2 S^2\\frac{\\partial^2 V}{\\partial S^2} + rS\\frac{\\partial V}{\\partial S} - rV = 0; and (3) solving this PDE for a non-dividend-paying European call with the boundary condition V(S,T)=\\max(S-K,0) gives the closed-form Black-Scholes formula C(S,t) = S\\,N(d_1) - K e^{-r(T-t)}N(d_2), with d_1 = \\frac{\\ln(S/K)+(r+\\sigma^2/2)(T-t)}{\\sigma\\sqrt{T-t}} and d_2 = d_1 - \\sigma\\sqrt{T-t}, where N(\\cdot) is the standard normal CDF. These sources are about the same Black-Scholes-Merton model used for European option pricing under geometric Brownian motion, not a different model of the same name. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://en.wikipedia.org/wiki/Black%E2%80%93Scholes_equation, https://www-users.cse.umn.edu/~adams005/Financial/bemis2.pdf, https://mathworld.wolfram.com/GeometricBrownianMotion.html, http://www.iam.fmph.uniba.sk/institute/stehlikova/fd14en/lectures/05_black_scholes_1.pdf]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www-users.cse.umn.edu/~adams005/Financial/bemis2.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Black-Scholes-Merton Model" .
+
+qf:BlackScholesMertonModel_Ev_HttpMathUchicagoEduMayREU2021REUPapersFischerPdf a qf:Evidence ;
+    qf:citedPage "http://math.uchicago.edu/~may/REU2021/REUPapers/Fischer.pdf"^^xsd:anyURI,
+        "https://analystprep.com/study-notes/cfa-level-2/identify-assumptions-of-the-black-scholes-merton-option-valuation-model/"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1504.05309"^^xsd:anyURI,
+        "https://fintelligents.com/black-scholes-merton-model/"^^xsd:anyURI,
+        "https://personalpages.manchester.ac.uk/staff/sergei.fedotov/MATH39032/part3.pdf"^^xsd:anyURI,
+        "https://portal.if.usp.br/grenac/sites/portal.if.usp.br.ifusp/files/black_scholes_presentation.pdf"^^xsd:anyURI,
+        "https://www.macroption.com/black-scholes-assumptions/"^^xsd:anyURI,
+        "https://www.wallstreetoasis.com/resources/skills/trading-investing/black-scholes-merton-model"^^xsd:anyURI ;
+    qf:claimText "The Black-Scholes-Merton model rests on a small set of mathematical and market preconditions: (1) the underlying asset price follows a geometric Brownian motion with constant drift and volatility (so log-returns are normally distributed and prices cannot jump), (2) volatility of the underlying is constant and known over the option's life, (3) the risk-free interest rate is constant, known, and identical for borrowing and lending, (4) no arbitrage opportunities exist, which permits construction of a riskless hedged portfolio, (5) the underlying pays no dividends during the option's life, (6) the option is European-style (exercisable only at expiry), (7) markets are frictionless — no transaction costs or taxes, (8) trading is continuous and assets are perfectly divisible, allowing instantaneous portfolio rebalancing, and (9) unrestricted short selling of the underlying is permitted. These preconditions are consistently listed across CFA/FRM curricula, university lecture notes, and standard derivations of the Black-Scholes PDE via Itô's lemma and a self-financing, delta-hedged replicating portfolio. [AI Overview consensus: 2 of 3 independently phrased questions agreed; pages cited: https://www.macroption.com/black-scholes-assumptions/, https://analystprep.com/study-notes/cfa-level-2/identify-assumptions-of-the-black-scholes-merton-option-valuation-model/, https://fintelligents.com/black-scholes-merton-model/, https://www.wallstreetoasis.com/resources/skills/trading-investing/black-scholes-merton-model]" ;
+    qf:retrievalDate "2026-09-15"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "http://math.uchicago.edu/~may/REU2021/REUPapers/Fischer.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the Black-Scholes-Merton Model" .
+

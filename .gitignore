@@ -6,16 +6,18 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
-.pytest-tmp-*/
+# Widened from .pytest-tmp-*/: two dozen scratch directories from other
+# runners were being committed, several holding whole copies of the graph.
+.pytest-*/
+.codex-*/
 
-# Context retrieval layer: build artifacts, regenerate with
-#   python context_index.py build
-context_index.json
-context_vectors.npz
-.context_cache/
-quant_model_sources/.consensus_cache/
+# Research caches. Regenerated on demand; a cache miss costs an API call, not
+# correctness.
 quant_model_sources/.research_cache/
 quant_model_sources/.research_debug/
-quant_model_sources/consensus_tool_log.jsonl
-context_metrics.jsonl
+
+# The embedding model is fetched deliberately, never committed.
 models/
+
+# The workbench's rendered data. Regenerate with `python model_graph.py export`.
+quant_model_view.json

@@ -1,59 +1,119 @@
-"""
-tests/conftest.py - the suite-wide write barrier.
+"""tests/conftest.py - the suite-wide write barrier.
 
-Measured before this existed: one full `python -m pytest` run appended 3.3 KB
-to context_metrics.jsonl, 1.6 KB to quant_model_sources/research_log.jsonl and
-8.8 KB to quant_model_sources/.research_debug/pipeline.jsonl. research_log.jsonl
-is VERSION-CONTROLLED, so the suite left the working tree dirty every run and
-the other two silently mixed test traffic into the operational telemetry that
-context_metrics and the research audit trail are read from.
+Measured before a barrier existed: one full ``pytest`` run appended to
+``quant_model_sources/research_log.jsonl``, which is VERSION CONTROLLED, so the
+suite left the working tree dirty every run and mixed test traffic into the
+operational audit trail the research log is read from.
 
-Individual fixtures already redirected the paths each test knew it would write
-(isolated_graph_files, isolated_drafts, the RESEARCH_CACHE_DIR monkeypatches).
-The leak was in the tests that write these sinks as a SIDE EFFECT - appending
-metrics is something retrieve_context does on the way past, not something the
-tool tests are about - so per-test redirection could never be complete. This
-barrier is autouse and lives at the suite level for that reason: a new test
-cannot forget it.
+The barrier is autouse and lives at suite level so a new test cannot forget it.
+Individual tests may redirect the same constants again, later, and win for the
+body of that test; both are undone at teardown.
 
-It does not replace the existing per-test fixtures. Those redirect the same
-constants again, later, and win for the body of their test; both are undone at
-teardown. Nothing here is read by any test, so redirecting the sinks changes no
-assertion - it only changes where the bytes land.
+WHAT THE OLD BARRIER MISSED, AND THIS ONE DOES NOT
+---------------------------------------------------
+The previous version redirected the log and the caches but NOT the graph files
+themselves, so every test that wanted an isolated graph had to monkeypatch
+``DRAFTS_PATH`` by hand and several did it inconsistently. The graph paths are
+redirected here now: a test that writes the graph writes a temporary one by
+default, and has to opt in explicitly to do anything else.
 """
 
 from __future__ import annotations
 
 import pytest
 
-import context_metrics
-import quant_model_agent as qma
-import quant_model_graph as qmg
+import model_graph as mg
+import model_research as rs
+import model_retrieval as mr
+import model_schema as ms
 
 
 @pytest.fixture(autouse=True)
 def _no_repo_writes(tmp_path, monkeypatch):
-    """Redirects every append-only sink the imported modules hold as a
-    module-level constant into this test's tmp_path.
-
-    Each is read from its defining module's globals at call time - including
-    append_research_log, which quant_model_agent imports by NAME but which still
-    resolves RESEARCH_LOG_PATH out of quant_model_graph - so patching the module
-    attribute reaches every caller.
-    """
+    """Point every module-level sink and graph path into this test's tmp_path."""
     sink = tmp_path / "_sinks"
     sink.mkdir()
 
-    monkeypatch.setattr(context_metrics, "CONTEXT_METRICS_PATH",
-                        sink / "context_metrics.jsonl")
-    monkeypatch.setattr(qmg, "RESEARCH_LOG_PATH", sink / "research_log.jsonl")
-    monkeypatch.setattr(qma, "RESEARCH_PIPELINE_LOG", sink / "pipeline.jsonl")
-    # Not leaking today only because nothing reaches a live collector offline.
-    # They are the same class of sink, and a cache write is the first thing a
-    # restored live path would do.
-    monkeypatch.setattr(qma, "RESEARCH_CACHE_DIR", sink / "research_cache")
-    monkeypatch.setattr(qma, "CONSENSUS_CACHE_DIR", sink / "consensus_cache")
-    # A fresh draft now runs a targeted enrichment pass, which spawns live
-    # specialists. The suite must never do that: it costs money and needs
-    # network. Tests that mean to exercise enrichment inject their own runner.
-    monkeypatch.setenv("QM_AUTO_ENRICH", "0")
+    monkeypatch.setattr(mg, "APPROVED_PATH", sink / "models_approved.ttl")
+    monkeypatch.setattr(mg, "DRAFT_PATH", sink / "models_draft.ttl")
+    monkeypatch.setattr(mg, "APPROVED_HEADER_PATH", sink / "approved_header.ttl")
+    monkeypatch.setattr(mg, "DRAFT_HEADER_PATH", sink / "draft_header.ttl")
+    monkeypatch.setattr(mg, "SOURCES_DIR", sink)
+    monkeypatch.setattr(mg, "RESEARCH_LOG_PATH", sink / "research_log.jsonl")
+    monkeypatch.setattr(mg, "VIEW_JSON_PATH", sink / "view.json")
+    monkeypatch.setattr(rs, "CACHE_DIR", sink / "research_cache")
+
+    # The retrieval snapshot is keyed on file mtime, and a tmp file written
+    # twice in the same millisecond can look unchanged. Clearing it around each
+    # test makes a stale read impossible rather than unlikely.
+    mr.reset_cache()
+    yield
+    mr.reset_cache()
+
+
+# ---------------------------------------------------------------------------
+# Record builders. Every test that needs a model in the graph starts here, so
+# "what a valid record looks like" is stated once.
+# ---------------------------------------------------------------------------
+
+def make_record(label: str, *, instruments=("EquityOption",),
+                parameters=("Volatility",), definition=None,
+                not_determined=(), not_applicable=(), sources=None) -> dict:
+    """A complete, valid record. Vary one field per test rather than all of them."""
+    def items(names, definition_text="one sentence"):
+        return [{"local_name": name, "label": name, "definition": definition_text}
+                for name in names]
+
+    record = {
+        "label": label,
+        "definition": definition or f"{label} is a quantitative model used for pricing.",
+        "instruments": ms.coerce_value("instruments", items(instruments)),
+        "equations": ms.coerce_value("equations", [
+            {"local_name": "ModelDynamics", "label": "model dynamics",
+             "definition": "the governing equation", "latex": "dS_t = a_t dt + b_t dW_t"}]),
+        "inputs": ms.coerce_value("inputs", items(["SpotPrice"])),
+        "outputs": ms.coerce_value("outputs", items(["InstrumentValue"])),
+        "calibration_parameters": ms.coerce_value("calibration_parameters",
+                                                  items(parameters)),
+        "assumptions": ms.coerce_value("assumptions", items(["NoArbitrage"])),
+        "limitations": ms.coerce_value("limitations", items(["Simplistic"])),
+        "sources": ms.coerce_value("sources", sources or [
+            {"id": "lit-1", "title": f"The {label} paper", "creators": "An Author",
+             "year": 1990, "url": f"https://doi.org/10.1/{ms.local_name(label)}",
+             "source_type": "Literature", "source_role": "original",
+             "retrieval_date": "2026-09-14"}]),
+        "not_determined": list(not_determined),
+        "not_applicable": list(not_applicable),
+    }
+    for field in record["not_determined"] + record["not_applicable"]:
+        if field in ms.LIST_FIELDS:
+            record[field] = []
+    return record
+
+
+@pytest.fixture
+def record():
+    return make_record
+
+
+@pytest.fixture
+def populated_graph():
+    """Three structurally different models, the same set the rework is proven on.
+
+    Black-Scholes is approved; the other two are drafts. An options model, a
+    swap model that is not an option at all, and a local-volatility tree - the
+    spread that catches a schema which is secretly an options schema.
+    """
+    mg.write_record(make_record(
+        "Black-Scholes-Merton model", parameters=("Volatility",),
+        definition="Closed-form European option pricing under geometric Brownian motion."))
+    mg.write_record(make_record(
+        "Heston model", parameters=("VolatilityOfVolatility", "MeanReversionSpeed"),
+        definition="Stochastic volatility model in which variance follows a CIR process."))
+    mg.write_record(make_record(
+        "Vanilla interest rate swap", instruments=("InterestRateSwap",),
+        parameters=("SwapRate",),
+        definition="Discounted cash flow valuation of a fixed-for-floating swap."))
+    mg.promote("Black-Scholes-Merton model", "Test Reviewer")
+    mr.reset_cache()
+    return mg

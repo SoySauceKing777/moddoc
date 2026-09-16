@@ -1,1 +1,0 @@
-{"timestamp": 1789365595.585946, "stage": "packets_admitted", "model": "Test model", "sources_before": 2, "sources_after": 1, "claims_before": 2, "claims_after": 1, "source_issues": [], "dropped_claims": [{"role": "limitations", "field": "limitations", "evidence_ref": "s1", "reason": "source_rejected_or_capped"}]}

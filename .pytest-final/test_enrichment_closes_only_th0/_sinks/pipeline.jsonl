@@ -1,2 +1,0 @@
-{"timestamp": 1789365801.3114, "stage": "enrich_specialist", "model": "Enrichment Fixture", "role": "calibration", "fields": ["calibration_parameters"], "error": null, "claims": 1}
-{"timestamp": 1789365801.3131995, "stage": "enrich_specialist", "model": "Enrichment Fixture", "role": "method", "fields": ["requires_exercise_convention", "supports_early_exercise"], "error": "specialist_timeout", "claims": 0}

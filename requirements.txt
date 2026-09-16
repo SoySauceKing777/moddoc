@@ -1,30 +1,34 @@
 # Claude Agent SDK - talks to Claude the same way Claude Code itself does
 # (authenticated via Claude Code's own login, not a separate API key).
+# model_research.py drives it for the coordinator and every field agent.
 claude-agent-sdk>=0.2.0
 
 # claude_agent_sdk.query() is an async generator; anyio is the sync/async
-# bridge used to drive it from a plain script (see anyio.run() below).
+# bridge used to drive it from a plain script.
 anyio>=4.0.0
 
-# fibo_ontology.py: parses the trimmed FIBO teaching profile and runs real
-# OWL-RL entailment over it (owlrl.DeductiveClosure) rather than hand-
-# coding the classification logic.
+# The graph itself. model_graph.py builds, reads and serializes Turtle with it.
+#
+# owlrl and pyshacl were here and are deliberately gone. Every OWL-RL
+# classification axiom took its inputs from model_family, numerical_method and
+# the exercise-convention fields, all of which the schema no longer has, so the
+# reasoner had nothing left to entail. SHACL was checking nine fields, which
+# model_schema.validate_record does in one readable function that can also
+# express the draft/approval two-stage rule directly.
 rdflib>=7.0.0
-owlrl>=7.0.0
 
-# quant_model_graph.py: SHACL validation of quant-model metadata drafts
-# before they may be promoted (approval gate) - see quant_model_shapes.ttl.
-pyshacl>=0.29.0
-
-# tests/test_quant_models.py, tests/test_retrieval_agent_tools.py
 pytest>=8.0.0
 
-# context_index.py: the hybrid retrieval layer's optional semantic channel.
-# onnxruntime + tokenizers run all-MiniLM-L6-v2 (Apache-2.0) directly - verified
-# to reproduce chromadb's embedding output bit-identically while avoiding its 27
-# transitive requirements. numpy backs the brute-force vector store (204 cards,
-# so no vector database is warranted). All three are optional at runtime: with
-# no model installed the layer degrades to lexical-only retrieval.
+# model_retrieval.py's optional semantic tier. onnxruntime + tokenizers run
+# all-MiniLM-L6-v2 (Apache-2.0) directly, avoiding chromadb's 27 transitive
+# requirements; numpy does the cosine. All three are optional at runtime - with
+# no model installed, resolution degrades to its lexical tiers, which answer
+# every nominal query on their own. The embeddings only break a tie between
+# cards a descriptive query matched equally well.
 numpy>=1.26
 onnxruntime>=1.20
 tokenizers>=0.20
+
+# Local PDF anonymization extracts page text before sending masked chunks to
+# the on-machine Ollama model. The original PDF is never sent to a provider.
+pypdf>=5.0

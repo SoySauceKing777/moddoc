@@ -1,2 +1,0 @@
-{"timestamp": "2026-09-13T15:57:54.350631+00:00", "queried_model": "Merton 1974 structural credit risk model (On the Pricing of Corporate Debt)", "action": "research", "graph_lookup_result": "not_found", "sources_consulted": [], "draft_status": "none", "validation_result": "n/a", "approval_status": "n/a"}
-{"timestamp": "2026-09-13T15:57:54.663672+00:00", "queried_model": "Black-Scholes-Merton", "action": "lookup", "graph_lookup_result": "found_approved", "sources_consulted": [], "draft_status": "n/a", "validation_result": "n/a", "approval_status": "approved"}

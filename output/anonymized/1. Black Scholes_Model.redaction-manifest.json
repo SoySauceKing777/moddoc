@@ -1,0 +1,1770 @@
+[
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "c27fc77662bbcd731e85102759205c4ed2e391791b18a172506c80b9391fec05",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 1
+  },
+  {
+    "placeholder": "[PERSON_002]",
+    "type": "PERSON",
+    "original_sha256": "8188e89d12dd4b610a261689ba2633277b11ea4840ae32c85ea3d4bcdb4a24a4",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 1
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "582fffe23b1fe982addd25f2886c15bdaab8d8a1e75532ee682e14de805f9550",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 2
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "95c0b5537f50e91b3938ccd78d3b95e15565a1d0cc9c5de768c17ebfc4930c9b",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 2
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "20345a8667462fe7b7890add37899b7f419d85810f6bb00023898f0dde3952a8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "fc9cbf3c73aca85d8870fc565908f057a9ace6a704bd912da41a663828ead7a1",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "55f8c9083ee80a8551c769746d0340e652d01408b49808e7f8b2b2a861ace538",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_003]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "fa774fd5e54d78adab6fb4103fb7db894dfc7359c3589adc2e8d2b601c30b11e",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_004]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "3fefcd7252d6ec25958ff96d2f5b80ee4220357a702d7e503af340b11aca2eb8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_005]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "9b22738d8c0e991a6bbb7263dcde3a30eb3522ca031599267bfb6874e0ced4b7",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_006]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "c401698ea51b6e0d6b77ccd61accaaacd2ba209036d1cf75e5274621530ff9cb",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_007]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "d45c60d85c42cc0259414e4a8b0bf495484fa023df315889fd2d0a1b3cf28cdc",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_008]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "d84409880cc5dffe5cb2d60f2d2fd690d4423cc5bcb498d57986a0125a569fa8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_009]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "9e0741200ac5fa9839efd997e45c89883ed3a4a3030f872186a886c3361f660e",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_010]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "195d85547a2be922c14ce196ded440064a1d1407f30bfc855c6e90c48da284f5",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_011]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "353e9de71a12479e9d0384328af9982d65b119b97265755dde19ef1ec291662e",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_012]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "54bb5e9848a6d382851ddba1316b70e2d48ea860a3d7dabedec7ec4d4900c643",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_013]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "73772a3d2111cbff9a80046b67e103d87f0d478cba44ae4b8231a68ebab9fd96",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_014]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "b92950f5d95b9330c80783d1c6434e746cdc2f0e618259d28fc9457abff0c592",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_015]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "7f2851cbb7db6b41eec51c7d283fffd0f6ab08f0a51a5a881dc141a5d20b7bf9",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_016]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "54420f01eea4f6f369f99a735c3d881b2b327e04dcce96873db3cad0f4740e58",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 3
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "66d5a8f04cabdb3123787d3825b889f5f1765e752ab6bb8d5bdce34079cd7a27",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 4
+  },
+  {
+    "placeholder": "[CLIENT_002]",
+    "type": "CLIENT",
+    "original_sha256": "9ba19cb1c697cee3dcafda099cdd216b87a01150066a6d5c3d6393d49207e845",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 4
+  },
+  {
+    "placeholder": "[CLIENT_003]",
+    "type": "CLIENT",
+    "original_sha256": "8efa49922c65fbcbebf247a8276e95497914c7e57bbc1554864c6afd4a89c163",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 4
+  },
+  {
+    "placeholder": "[CLIENT_004]",
+    "type": "CLIENT",
+    "original_sha256": "f7f59eb2bcf6ec82210b95cb9694993e0e6b4d37b1dc39dfa99272ffd900cfa0",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 4
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 5
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "14cb1757997afa9ba4025e2067723e1078a995e9b45f0d317732988cc741ec4a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 6
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "6f5e752386b052f4d26eb07fdcf7b803d2d7b4e11fc80bd1def295397eb6ccd3",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 6
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_003]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "7e01c81f34ba080d9fa9d59afe5ca6ea2c679a566197fed52141c2d313fa8e31",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 6
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_004]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "b7bde05a406fdf8dbacee8cd07f5bd427b22f9c8ff7e334e1aa7265f0977cc13",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 6
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_005]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "abeeb8b31804d6314b1fb68f334ec90058cae721b76304694d0afdebddf5beef",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 6
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "e0b5504352132758fac8953bd8b7dcde8d6c4265f3872f90ffa9f43ad3347e0a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 7
+  },
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "cac805c53ea16d0b126de33c6eff1974586d6259c72b74091f926bf46475bbab",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 8
+  },
+  {
+    "placeholder": "[PERSON_002]",
+    "type": "PERSON",
+    "original_sha256": "467b77bd3e7b2ad1ae360ab51186bf106e4276cb3a734ad77191f3f53bbf0650",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 8
+  },
+  {
+    "placeholder": "[PERSON_003]",
+    "type": "PERSON",
+    "original_sha256": "ad56c63273b593236e04024f37579182dc8940fb7648b104868a2e3dece25c90",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 8
+  },
+  {
+    "placeholder": "[INTERNAL_ID_001]",
+    "type": "INTERNAL_ID",
+    "original_sha256": "8d065fc54114e54329d680243e958102504eca9fdfd36a363f0816c0e3925775",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "88099696a7244a9fac9d59e54662e2de07a4c285973317d68e9a4858eff5424c",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_002]",
+    "type": "PERSON",
+    "original_sha256": "c27fc77662bbcd731e85102759205c4ed2e391791b18a172506c80b9391fec05",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_003]",
+    "type": "PERSON",
+    "original_sha256": "8188e89d12dd4b610a261689ba2633277b11ea4840ae32c85ea3d4bcdb4a24a4",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_004]",
+    "type": "PERSON",
+    "original_sha256": "468d5b6b59bec5da85a7b3217ff15353358538dd4b62aa20530c862431561e02",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_005]",
+    "type": "PERSON",
+    "original_sha256": "87708bf89867cba68e5630805a518f7aebde190ae64946c93a27ffd8ff579938",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_006]",
+    "type": "PERSON",
+    "original_sha256": "041204fefad4337747ad7a358ffafd285f33a097153a63aaf9d7dc730c8f4504",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_007]",
+    "type": "PERSON",
+    "original_sha256": "33ca64edbc5e651adf58d5bc5ada6d430683e677942e3de62b3d974525d1bfce",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 9
+  },
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "f6e8d006590eba5c595c0f068d59eb28008a5e94e3638a4523a3092ee949aa8a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 10
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "20345a8667462fe7b7890add37899b7f419d85810f6bb00023898f0dde3952a8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 11
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "945da05d8b827abd34ced7ef53369c280df7995a1670444978cf914bb77e48e8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 11
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "1328f1c5d81db7b826a7a6ce5db58f52ca6b198682c14948b57929674a7b8d4e",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 12
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "1257ac04471db97becf0cd70818dbd6e4437f11afefd321065f199a14d986cb9",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 13
+  },
+  {
+    "placeholder": "[CLIENT_002]",
+    "type": "CLIENT",
+    "original_sha256": "f7f59eb2bcf6ec82210b95cb9694993e0e6b4d37b1dc39dfa99272ffd900cfa0",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 13
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "c2ffe30188d158a78d3566d6a0b270e9f8e0cd1e8158a7f37b480ed1d2f56120",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 14
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 14
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 15
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 16
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "bf74e1bda1f78b6cc359eef5a1d6bcda5e33965523336aa003aaf3b191dadcc4",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 16
+  },
+  {
+    "placeholder": "[ORGANIZATION_003]",
+    "type": "ORGANIZATION",
+    "original_sha256": "a2ebae86965db0dc8dc66ba67cccfaf31ecfd4539d006766d546f5cc1eda7eda",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 16
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "1c39e3078cf6104f5e3cc944bd87598ae2260fac646eccde31ceba74cdb89b03",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "b09463b2aa76a6a5ed33c8595edbf1a320e095e2c46d02a3ffc8353ace4da0eb",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[CLIENT_002]",
+    "type": "CLIENT",
+    "original_sha256": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "19e27fb625db5a960b89c99fb7be2eef81f68bf22354a8102cfbcaa27ed6daf3",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 17
+  },
+  {
+    "placeholder": "[CLIENT_003]",
+    "type": "CLIENT",
+    "original_sha256": "51da2fa39fdeb1777ccf1b910b2f67288224487d7c37503fb9dfcc3957b3f87d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[CLIENT_004]",
+    "type": "CLIENT",
+    "original_sha256": "b5f212522209c413a3d027a7e218616fe670186f8d59f8ddaf08ecf0828f84c8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[CLIENT_005]",
+    "type": "CLIENT",
+    "original_sha256": "aa438bc613a0c4bdb40acaa5389c0e79bdea84f894ba3810c3079d69a8dbea24",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 17
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 18
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "ba808939476523b7025e22cba1d54df09ecc6c6a7edc456a19a57d3b08422c97",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 18
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "25d008687e64f524d3629ec358f90b28183cddb721525217c8d452d60560af4d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 18
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "389a8d7244e3c50c92d9d74d86bbd756b1fa9b5834a0e540e0bef5974c6974ea",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 18
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 19
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "5593df39ee19685452f4d121333d40acd1705d0b04317c6a7ad22b3836cedda8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 19
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "23b1da859e2fc3ecca4f8f746709a9da3555591683d6261d631a5e922905766d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 19
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "91dd1e1e5f2e4bc119b742c27c202f0b74554d3625459a125e97651cac971f9e",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 20
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "6ff919791b3e1c88401cd5643673db3b2e643908594fb9fd6a34d6c77e38784a",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 20
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "bf74e1bda1f78b6cc359eef5a1d6bcda5e33965523336aa003aaf3b191dadcc4",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "b8270b684c0c1bd0db1967341e10e2f21fe473e3c79f355fd3215188d997391a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "24220c0e9caed55b9de6e09b4e83b47ca9bad166a6af61fb2ab0e68b5a236934",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[ORGANIZATION_003]",
+    "type": "ORGANIZATION",
+    "original_sha256": "a2ebae86965db0dc8dc66ba67cccfaf31ecfd4539d006766d546f5cc1eda7eda",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "5925d7254db91b3a3a7f66e00b6e56e3a9e110bc6c16499b23d1b0b88b5298a5",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 20
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "39442017afaa96751c7dee3a5a2cff75620f6b8836e6e63e793b397426062371",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 20
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "8e56d3a2b3d4a06a196b0c8138c934af5a561641a9be598804143465cd7f628d",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 21
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "e59bbea6227c578f97fc467bc62dc3407d4885693d74e6e970f6cab44158fef4",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 21
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "5ced536ad28b629f673cb0a5706043c527dbca3ca2054399fa237cbd19c0bb93",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 22
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "01a0f51a8ce08bcca6bb239296793460c9a6e4cc7ecec7d232c419f3c21bae9e",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 22
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "f7a2495fd1658bd0f7cc36ec0c5fc460494adca667f5ce5884b93541c48f97ec",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 22
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "f7a2495fd1658bd0f7cc36ec0c5fc460494adca667f5ce5884b93541c48f97ec",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 22
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "24bb5d3b3228337b191df70fabf0593dc8849f905ef664b14eaeb3ac5a31c027",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 22
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 23
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "130145db0cc0f8c95b5aedc376e8dedd10b4a4bd51e9a2ae5cf09a8409f47edf",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 23
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "c79d1e1697dfa5be4d126f3ae0aefd8b20607e7c2496b4b0a74c625282cb85ad",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 23
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "7fa7f3db04725d698f08a996053dc62f69d2bad52c1b416b127a1ca366c3132e",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 23
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "c24c4c7c774a630ce0db800f4daa35e7a6d484b6b2e6597063c848954c2cfb06",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 24
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "23b1da859e2fc3ecca4f8f746709a9da3555591683d6261d631a5e922905766d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 24
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "01a0f51a8ce08bcca6bb239296793460c9a6e4cc7ecec7d232c419f3c21bae9e",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 25
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "24bb5d3b3228337b191df70fabf0593dc8849f905ef664b14eaeb3ac5a31c027",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 25
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "c24c4c7c774a630ce0db800f4daa35e7a6d484b6b2e6597063c848954c2cfb06",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 26
+  },
+  {
+    "placeholder": "[INTERNAL_ID_001]",
+    "type": "INTERNAL_ID",
+    "original_sha256": "9c75bad3c696770fd3dbd33807fa963fde6fd713f5b89992f620a29a78a25a32",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "a485a434388815eccf9b32a9b9dde17c0dd1421bb53d240e4ef1ac39e095372f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "55bb6364fbb69c6ca29857c1fc4d4b4ccf3a7dcd7035d5ceab8d4bc5f2072dcf",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "5267e707b48c1b9e73388d17f57bbb529bc8b0d9eeba7da1f54f2f4e7055f688",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "5267e707b48c1b9e73388d17f57bbb529bc8b0d9eeba7da1f54f2f4e7055f688",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_005]",
+    "type": "PHONE",
+    "original_sha256": "941c7a5fd17271e95a0d33075302841354e6c687172a5bf627f5024b8552c303",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_006]",
+    "type": "PHONE",
+    "original_sha256": "941c7a5fd17271e95a0d33075302841354e6c687172a5bf627f5024b8552c303",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_007]",
+    "type": "PHONE",
+    "original_sha256": "7c9edf4ffd6ea5b83099bc7ec8d0fac31bba845a14b127c75fd94ae6d8495d12",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_008]",
+    "type": "PHONE",
+    "original_sha256": "7c9edf4ffd6ea5b83099bc7ec8d0fac31bba845a14b127c75fd94ae6d8495d12",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "23b1da859e2fc3ecca4f8f746709a9da3555591683d6261d631a5e922905766d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_009]",
+    "type": "PHONE",
+    "original_sha256": "34f0bf27e65e4ce30565046fcb3954cdd8c8d88ad27ef72ef0d78c8523d61f89",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_010]",
+    "type": "PHONE",
+    "original_sha256": "34f0bf27e65e4ce30565046fcb3954cdd8c8d88ad27ef72ef0d78c8523d61f89",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_011]",
+    "type": "PHONE",
+    "original_sha256": "5eabf4d0dcca4bc1e1475ab3e67aeea7752965f2fc071a3adaa3d2106001bb0d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_012]",
+    "type": "PHONE",
+    "original_sha256": "f0a4c1502dede6cf0f66e4092795b7646996d2e7ef07fc4254ad5d9b08e65e34",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_003]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "5925d7254db91b3a3a7f66e00b6e56e3a9e110bc6c16499b23d1b0b88b5298a5",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_013]",
+    "type": "PHONE",
+    "original_sha256": "08005f27bfecb8838367e512db7125026a8fb84f5384654375d0681f55d77f69",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_014]",
+    "type": "PHONE",
+    "original_sha256": "b502c914d9eeece16e3c37bc45aaf35764acc4381a77b3b9c2ca924ee15ac52f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_015]",
+    "type": "PHONE",
+    "original_sha256": "4da3e6f6de392c8c15c3a357a222bac40a692b323349a19e241d69d59fe4e32d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_016]",
+    "type": "PHONE",
+    "original_sha256": "17c426e64fb8a0eab6c32a91d467c3f233c1b63d25c5df7a6565658705f74ef0",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_004]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "24bb5d3b3228337b191df70fabf0593dc8849f905ef664b14eaeb3ac5a31c027",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_017]",
+    "type": "PHONE",
+    "original_sha256": "a9a19a70ad25b510443f77f4416b5b76f9900b96f9c931ad0d01a76aab19bcc8",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_018]",
+    "type": "PHONE",
+    "original_sha256": "bd3f209ffd6a976df06c01177af69b5016c6e59f4fbe88690ae0709b0013b190",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_019]",
+    "type": "PHONE",
+    "original_sha256": "1250e5f67293813ed3831c698be95d0f1d881d711bc0b7c274c2c366c4056368",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_020]",
+    "type": "PHONE",
+    "original_sha256": "41d4db5ba072c2af808785226042c56797e29aef060d0584bcd3df39f94f2662",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_021]",
+    "type": "PHONE",
+    "original_sha256": "cebc9723d8e3595993b5f4e4f3c2d034c9061f0d4a83c459d6406ff817418c3b",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[PHONE_022]",
+    "type": "PHONE",
+    "original_sha256": "f120e50c11696d274cafa328e8475149b8fa2696dc6e525c8322f26ae90b7b39",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 26
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "7146f0da31eab0e0b0d9e55717a39fed2f5d58bd3639cf3a101a364a08470d33",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 27
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 27
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "07be09e0d5c70a71c5a262b41bdbe08b9e78a1b5f78a4eba600ba8ddb38fa6b7",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "5f88f818f67543540987f65f44483f8a6c0c93688c438566c6b59e575e9d6b9f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "0e6459a34d71ccbb683799a9a9f3cf80a7d816b004b6cfc8e6b5fc13f5adcc06",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "5ed61898ce65f445d5d08d7da06cb25261a72c5e0762dedd97bfaacdcfc39356",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "5f88f818f67543540987f65f44483f8a6c0c93688c438566c6b59e575e9d6b9f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_005]",
+    "type": "PHONE",
+    "original_sha256": "0e6459a34d71ccbb683799a9a9f3cf80a7d816b004b6cfc8e6b5fc13f5adcc06",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_006]",
+    "type": "PHONE",
+    "original_sha256": "24da5dc760a9b5fd5ccff7bd935530c588221fb529d49fde7fab8b7ae2283ff8",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_007]",
+    "type": "PHONE",
+    "original_sha256": "5f88f818f67543540987f65f44483f8a6c0c93688c438566c6b59e575e9d6b9f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_008]",
+    "type": "PHONE",
+    "original_sha256": "0e6459a34d71ccbb683799a9a9f3cf80a7d816b004b6cfc8e6b5fc13f5adcc06",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_009]",
+    "type": "PHONE",
+    "original_sha256": "0ccfc016a38a3bc04f503bebfeecd23ac003225b88ea8ddf567cad133b04c618",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_010]",
+    "type": "PHONE",
+    "original_sha256": "5f88f818f67543540987f65f44483f8a6c0c93688c438566c6b59e575e9d6b9f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_011]",
+    "type": "PHONE",
+    "original_sha256": "0e6459a34d71ccbb683799a9a9f3cf80a7d816b004b6cfc8e6b5fc13f5adcc06",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_012]",
+    "type": "PHONE",
+    "original_sha256": "29e8e1b50ae16e8747cdec92f01ad2c6c58260f365370abf1da369537eb8e19d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_013]",
+    "type": "PHONE",
+    "original_sha256": "2dadfef2ba5278297c6ffa506cde920256ebe37ede35325e078d553a4c647db2",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_014]",
+    "type": "PHONE",
+    "original_sha256": "0e6459a34d71ccbb683799a9a9f3cf80a7d816b004b6cfc8e6b5fc13f5adcc06",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[PHONE_015]",
+    "type": "PHONE",
+    "original_sha256": "b3373eb56a3e46c240671d087f3902fe4264c3dd9bcd3c29706e7e888f03a946",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 27
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "fc331d1cee889b52b060ca982297b6227261df71ca3cb35eaae2d06776b93f42",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 28
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "87dc776555507549f528803c7ed7bce0fa9d469f1c17181d36ff13b6f5c90c4f",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 28
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 28
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "18f2022f13126fb059bd93d1ab28ed71ef8de1e7c7f153827b4a6364c017b26d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "3cf1389ba5af0e6585507c596cdbbceb1257986c6efd963ecc3a4da5f6d0e506",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "955781fd0d640d9f6e9acbf10e7f09814df8a027034002accbb45ea7e4048852",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "cd0c2c78c79c61589d8b74da5bd5a80613a31d5bab4c4b3f258e43ffd8fe8529",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "7755de382ff6a95462d383a1b1f7c8cbbf24a0e7a77e49f8190e6165f5d7c79b",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_005]",
+    "type": "PHONE",
+    "original_sha256": "82e14c48bc7e72d9a1cc0d823f896e67dba0f259384d487ed4dca40d6e38fbff",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[PHONE_006]",
+    "type": "PHONE",
+    "original_sha256": "34dffad6d3f1f166392589a177daba9c9aad7929d23960db12fe7f2a531febf7",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 29
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_002]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "9cd9ef8c05a3fd9e8863afb151cf409ca3fde256b2971c43876526090ccce863",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 29
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "e73a5a047f70018734e316d499e119a69a36b4b42cdc2d51a945d1251e10ae8a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 30
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 30
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "7fff50cfe3d8ca1d044c198e1359ff3bf7d986201bef962c56bb46bd34b5d2b5",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 30
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "a46d0e1ef15a9c36ef3cacfbedf8837a24021b31e7997718ef5b22cc3204b78d",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 30
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 31
+  },
+  {
+    "placeholder": "[INTERNAL_ID_001]",
+    "type": "INTERNAL_ID",
+    "original_sha256": "13208a24a97d2f80d7a8a77fc4b480c6becc17a7361de9387cf53f7be0fb4239",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 31
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "bbbc2e5cafe7e10cdc85fb317a9a7cfe9f81c215d0f3dec411c80c1b922cd154",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 31
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "b363ade18781d7e335fbc5c3a703e83b5703c75cc96cf56017fb95a60d15b39d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 31
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "38e062ad64de2d0b451c27b6436b6e007e6a9d2e449a28b6129dfe4081aa4179",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 31
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "a6f83b3e60e33d95b58310e100c3f6f5b61664f8fb34142539dbe576e434391e",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 31
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "01a0f51a8ce08bcca6bb239296793460c9a6e4cc7ecec7d232c419f3c21bae9e",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "5ab3834ccb1282bbdde1a85822eea3d99c60dd16c27477959dfdfd1a7e1cf792",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "88a7d82a893fe9102e21e5c3242895e1fba1dae832983e505902ddb90546ac90",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "818475b88c0ef4656823006c75139750d5bcb3bbe776110717030339fe33411b",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "4064808c22362b0ad8970ec1af86afb3ecbb3f8cd5bf14b5eeb447a4e66dbbf7",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_005]",
+    "type": "PHONE",
+    "original_sha256": "b77eade50e1f12284248115a66d66f4a7974e010641ffa9167e39c2319baf5ea",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_006]",
+    "type": "PHONE",
+    "original_sha256": "821a2ba59a18641fa4fe552afc0a6d7e44cdcfdb5c02db492338871f0c6efb8a",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_007]",
+    "type": "PHONE",
+    "original_sha256": "4070a8553c961f425a460d11cdaaf1537a97c87371975b70f85dcf6d1de759ba",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_008]",
+    "type": "PHONE",
+    "original_sha256": "acba3c0856a4f76bdc01839ee35b568bdf9f8fbccf385ca8fa3a7608614513f0",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_009]",
+    "type": "PHONE",
+    "original_sha256": "dccce2935aa6b649c37f023301f3d83ea0cd046fa80069349ad18f4f4c305afd",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_010]",
+    "type": "PHONE",
+    "original_sha256": "cfa5e8c4ef6206ce6fadb695f4ee4ab03891b44ccf30ae1c3ddcb6f12fec6f1d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_011]",
+    "type": "PHONE",
+    "original_sha256": "f6810c751e5c578afd7a53977121ff4ae87973320b6d51cd48a31e59be7d04a4",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_012]",
+    "type": "PHONE",
+    "original_sha256": "7c4b5b085d46dadb469e5135546436d59711c00c833c5a0f2785166b4e2aa45f",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_013]",
+    "type": "PHONE",
+    "original_sha256": "8c2e474ce5b04bf4ff1c6b43ca26bb379f72e3e3a58f13966beb18b9d865a628",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_014]",
+    "type": "PHONE",
+    "original_sha256": "72614f06da509558d9ebe963680cbdfcf20f9bf5119c3d98acbd77631797c318",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_015]",
+    "type": "PHONE",
+    "original_sha256": "2d06c2df854421f5c0f9102590fd0482b63902b837032df98f82e6ae1eae4a86",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_016]",
+    "type": "PHONE",
+    "original_sha256": "e4ab45d40fec33ca19da69718533f0521978e4f6529558e99fc64243aba9d3bd",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_017]",
+    "type": "PHONE",
+    "original_sha256": "3ea3c5ae16a836f6cdb7661d75b5503b06afa63a37266f22895d4e50a93908f8",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_018]",
+    "type": "PHONE",
+    "original_sha256": "d23c410b9d4888ef48bddacebdcacf71876b197de9961278041473d0c4d2feae",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_019]",
+    "type": "PHONE",
+    "original_sha256": "13ee516c52dbd04b3a2f29421914f0f5a9f9959eae2fa8a64acd3b5abce251b2",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_020]",
+    "type": "PHONE",
+    "original_sha256": "afb11c7bc011e0376b4465202637de7107418f9d7e95639128781ec5cf951be9",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_021]",
+    "type": "PHONE",
+    "original_sha256": "1744bf2d1988f207c124da75dffdf79199a814f5059d3a254f21a8ea0de69416",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 32
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "33054da63f242dea0051d307257263de7d6ec680cf4025cb84ffac954e8816bc",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 33
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "db4c558a2545694802b33bb59fb263b5205d87fd90228326fc2607481dafd7f1",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 33
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "b46303f794258fe28fc1bce6223cbfbc91e9ae7fcc79484f1222c078c6c9c945",
+    "source": "ollama",
+    "confidence": 1.0,
+    "page": 33
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "d2125f53364eb93c54cd2a1856764dba56a84d9f0c60e9a9a27711ed86cf9bbc",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 34
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "86ac45ac4b0d1a099202cd7c9c058ae44c4c6704673942d7fe0d15457b85c147",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 34
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "24bb5d3b3228337b191df70fabf0593dc8849f905ef664b14eaeb3ac5a31c027",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 34
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "20345a8667462fe7b7890add37899b7f419d85810f6bb00023898f0dde3952a8",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 35
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 35
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 36
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "d8b1e6197967759683d35711f2ed02d54ca2903cbe5367154224245dc637a06a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 36
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "a2e25e48ee710968cd8902b30474e80dbcef97c31134bc47b31290d48408aac2",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 36
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "96f16891393771f94ba337d66dbb7028ccfd3f114363dc6d11f41a5fcaa9b231",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 36
+  },
+  {
+    "placeholder": "[CLIENT_002]",
+    "type": "CLIENT",
+    "original_sha256": "e0b5504352132758fac8953bd8b7dcde8d6c4265f3872f90ffa9f43ad3347e0a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 36
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_001]",
+    "type": "PHONE",
+    "original_sha256": "6ff919791b3e1c88401cd5643673db3b2e643908594fb9fd6a34d6c77e38784a",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "e0b5504352132758fac8953bd8b7dcde8d6c4265f3872f90ffa9f43ad3347e0a",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 37
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "01a0f51a8ce08bcca6bb239296793460c9a6e4cc7ecec7d232c419f3c21bae9e",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_002]",
+    "type": "PHONE",
+    "original_sha256": "f7a2495fd1658bd0f7cc36ec0c5fc460494adca667f5ce5884b93541c48f97ec",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_003]",
+    "type": "PHONE",
+    "original_sha256": "43c9f1224acf1aa064f7f3b5da38793838fd8539b112cd3f2f3cb4356e641978",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_004]",
+    "type": "PHONE",
+    "original_sha256": "a46cd65af401c8a239f9f3cfebd7148649550854e68a20190ccada147b7ec4d2",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_005]",
+    "type": "PHONE",
+    "original_sha256": "10bd41a03ff58cf0b2ee07fa00bd91971a97f9d4dba450f1d87b97db3ee3b8f8",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_006]",
+    "type": "PHONE",
+    "original_sha256": "de87ea441ab834fd95ef2b7d7bb73ec4e173b2f751d0343051bd27703e711f70",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_007]",
+    "type": "PHONE",
+    "original_sha256": "a8af4cbdc347e6cce6c6cf4bcaeb98fdd40536b9741ae1d91d81705a5ab07eb7",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_008]",
+    "type": "PHONE",
+    "original_sha256": "c729aac1bc13cf238c66b599105feb13deaccb69e8921b71aeb09bf14c59755b",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_009]",
+    "type": "PHONE",
+    "original_sha256": "ae213ff282ca2ff825c763688c2afa68e131a8c1edcd843ff5191d42d36571e6",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_010]",
+    "type": "PHONE",
+    "original_sha256": "fe90e31f04181040121f3dff1f0dbbfedaa8016de2fb46a94ac612756393e65d",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_011]",
+    "type": "PHONE",
+    "original_sha256": "b76d41a8e1d6224f767d2472fa94e0095e1ac2ad65ad8d061e8e8b342958ee8c",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[PHONE_012]",
+    "type": "PHONE",
+    "original_sha256": "ee6d9f23d5734cccee66e559b112403adf97b1a584b1eb1d1f749b45e5a050d2",
+    "source": "regex",
+    "confidence": 1.0,
+    "page": 37
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "fdca74b5696e8836407d9061d49be9eb1d422cb2cec0a161fb7ebc97e74c88e1",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 38
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "24bb5d3b3228337b191df70fabf0593dc8849f905ef664b14eaeb3ac5a31c027",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 38
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 38
+  },
+  {
+    "placeholder": "[ACCOUNT_ID_001]",
+    "type": "ACCOUNT_ID",
+    "original_sha256": "0b918943df0962bc7a1824c0555a389347b4febdc7cf9d1254406d80ce44e3f9",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 39
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "9ba19cb1c697cee3dcafda099cdd216b87a01150066a6d5c3d6393d49207e845",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 40
+  },
+  {
+    "placeholder": "[CLIENT_001]",
+    "type": "CLIENT",
+    "original_sha256": "5cd41004bf1b28f00601949b83404576cfa49eda612290d368aba0562c5aba67",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 41
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 43
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "185ab8a82e7f35ca88b8c8ac0fcd4b105fb9ec41490abae699bf031137ffc030",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 44
+  }
+]

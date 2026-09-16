@@ -1,0 +1,3 @@
+Black-Scholes-Merton model
+vanilla interest rate swap valuation model
+Derman-Kani implied binomial tree model

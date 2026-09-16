@@ -3,1595 +3,928 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quant-Model Graph Viewer</title>
+<title>Quant Model Workbench</title>
 <style>
   :root {
-    --ink: #19222d; --muted: #647181; --paper: #f6f4ee; --white: #fffdf8;
-    --line: #d8d7d0; --teal: #0c716e; --teal-dark: #064d4b; --gold: #d79a27;
-    --coral: #c85645; --blue: #2f5f91; --shadow: 0 10px 30px rgba(25,34,45,.08);
+    --bg: #f6f6f4; --panel: #fff; --ink: #1a1a18; --muted: #6b6b64;
+    --line: #dededa; --accent: #2f5d8a; --ok: #2c6e49; --warn: #9a6a00;
+    --gap: #a33a2c; --draft: #7a5c9e; --chip: #eeeeea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17181a; --panel: #1f2023; --ink: #e8e8e4; --muted: #9a9a92;
+      --line: #33353a; --accent: #7fb0e0; --ok: #6fc08d; --warn: #d9a441;
+      --gap: #e2796a; --draft: #b69ad8; --chip: #2a2c30;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.55 Inter, ui-sans-serif, system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; color: white; background: var(--teal-dark); box-shadow: 0 2px 10px rgba(0,0,0,.14); flex-wrap: wrap; }
-  header h1 { margin: 0; font: 700 18px Georgia, serif; }
-  header .disclaimer { font-size: 12px; color: #cfe9e6; }
-  header .meta { margin-left: auto; font-size: 12px; color: #cfe9e6; }
-  .tabs { display: flex; gap: 2px; padding: 0 22px; background: var(--white); border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .tab { flex: 0 0 auto; padding: 12px 16px; cursor: pointer; color: var(--muted); font-weight: 700; font-size: 13px; border: 0; border-bottom: 3px solid transparent; background: transparent; }
-  .tab:hover, .tab:focus-visible { color: var(--teal-dark); background: #eef5f2; outline: none; }
-  .tab.active { color: var(--teal-dark); border-bottom-color: var(--gold); }
-  .view { display: none; }
-  .view.active { display: block; }
-  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 96px); }
-  aside { border-right: 1px solid var(--line); background: var(--white); padding: 14px; overflow-y: auto; }
-  aside h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; }
-  aside h2:first-child { margin-top: 0; }
-  .model-item { display: block; width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 4px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; font-size: 13px; color: var(--ink); }
-  .model-item:hover { border-color: var(--teal); }
-  .model-item.active { border-color: var(--teal); background: #e7f2ef; font-weight: 700; }
-  .model-item .badge { float: right; font-size: 10px; padding: 1px 6px; font-weight: 800; text-transform: uppercase; }
-  main { padding: 22px 30px; max-width: 980px; }
-  .empty { color: var(--muted); padding: 40px; text-align: center; }
-  .badge { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 2px; }
-  .b-approved { color: #075956; background: #cde9e3; }
-  .b-needsreview { color: #775108; background: #f8e6b7; }
-  .b-draft { color: #5a4a1e; background: #ece2c9; }
-  .b-deprecated { color: #6b6b6b; background: #e2e2e2; }
-  .b-asserted { color: #775108; background: #f8e6b7; }
-  .b-entailed { color: #075956; background: #cde9e3; }
-  .b-policy { color: #884033; background: #f4d4cc; }
-  .b-fail { color: white; background: var(--coral); }
-  .b-pass { color: white; background: var(--teal); }
-  h2.model-title { font: 700 26px Georgia, serif; margin: 0 0 4px; }
-  .definition { color: var(--muted); max-width: 720px; margin: 0 0 14px; }
-  .facts-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
-  .fact-chip { padding: 6px 10px; border: 1px solid var(--line); background: var(--white); font-size: 12px; }
-  .fact-chip b { color: var(--teal-dark); }
-  section.block { margin: 22px 0; padding: 16px 18px; border: 1px solid var(--line); background: var(--white); }
-  section.block h3 { margin: 0 0 10px; font: 700 15px Georgia, serif; color: var(--teal-dark); }
-  .item { padding: 8px 0; border-bottom: 1px solid #eee; }
-  .item:last-child { border-bottom: 0; }
-  .item .label { font-weight: 700; }
-  .item .def { color: var(--muted); font-size: 13.5px; }
-  .evidence { margin-top: 6px; padding: 8px 10px; background: #f5f4ed; font-size: 12.5px; }
-  .evidence a { color: var(--blue); }
-  pre.eqn { background: #1c2a31; color: #e9f0ed; padding: 12px 14px; overflow-x: auto; font-size: 13px; margin: 6px 0; }
-  .qual-tag { color: var(--coral); font-size: 11px; font-weight: 800; text-transform: uppercase; }
-  .na-tag { color: var(--teal-dark); font-size: 11px; font-weight: 800; text-transform: uppercase; }
-  .role-tag { color: var(--teal-dark); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
-  h4.role-heading { margin: 14px 0 6px; font: 700 12px/1.3 Georgia, serif; letter-spacing: .04em; text-transform: uppercase; color: var(--teal-dark); }
-  .issues { padding: 10px 12px; background: #faece8; border-left: 4px solid var(--coral); font-size: 13px; }
-  .issues.none { background: #e7f2ef; border-left-color: var(--teal); }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  table th, table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  table th { color: var(--muted); text-transform: uppercase; font-size: 10.5px; letter-spacing: .05em; }
-  .fetch-error { margin: 40px; padding: 20px; border-left: 4px solid var(--coral); background: var(--white); }
-  code.small { font-size: 12px; background: #eee; padding: 1px 5px; }
-  .form-grid { display: grid; gap: 12px; max-width: 760px; }
-  .form-grid label { display: block; font-size: 12px; font-weight: 700; color: var(--teal-dark); margin-bottom: 3px; }
-  .form-grid input[type=text], .form-grid textarea, .form-grid select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); font: inherit; background: var(--white); }
-  .form-grid textarea { min-height: 60px; font-family: ui-monospace, monospace; font-size: 12px; }
-  fieldset { border: 1px solid var(--line); padding: 12px; margin: 0; }
-  fieldset legend { font-weight: 800; font-size: 12px; color: var(--teal-dark); text-transform: uppercase; padding: 0 6px; }
-  .repeat-row { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; margin-bottom: 8px; align-items: start; }
-  .repeat-row textarea, .repeat-row input { font-size: 12px; }
-  button { font: inherit; cursor: pointer; }
-  .btn { border: 1px solid var(--teal); background: var(--white); color: var(--teal-dark); padding: 6px 12px; font-weight: 700; font-size: 12px; }
-  .btn:hover { background: #e7f2ef; }
-  .btn.primary { background: var(--teal); color: white; border-color: var(--teal); }
-  .btn.primary:hover { background: var(--teal-dark); }
-  .btn.small { padding: 3px 8px; font-size: 11px; }
-  .output-box { margin-top: 16px; }
-  .output-box textarea { width: 100%; min-height: 260px; font-family: ui-monospace, monospace; font-size: 12px; padding: 10px; }
-  .instructions { background: #fbf3df; border-left: 4px solid var(--gold); padding: 10px 14px; font-size: 13px; margin-top: 10px; }
-  .log-note { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
-
-  /* Interactive graph view. Kept dependency-free so the local viewer also works offline. */
-  .graph-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 96px); }
-  .graph-controls { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 96px); }
-  .graph-controls h2 { margin-top: 16px; }
-  .graph-controls h2:first-child { margin-top: 0; }
-  .graph-field { display: block; margin-bottom: 12px; color: var(--teal-dark); font-size: 12px; font-weight: 800; }
-  .graph-field select { display: block; width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font: inherit; }
-  .graph-filter-list { display: grid; gap: 6px; }
-  .graph-filter { display: grid; grid-template-columns: 16px 12px 1fr; align-items: center; gap: 7px; color: var(--ink); font-size: 12px; cursor: pointer; }
-  .graph-filter input { margin: 0; accent-color: var(--teal); }
-  .graph-swatch { width: 12px; height: 4px; border-radius: 4px; }
-  .graph-toggle { display: flex; align-items: center; gap: 7px; margin: 12px 0; color: var(--ink); font-size: 12px; }
-  .graph-toggle input { accent-color: var(--teal); }
-  .graph-main { width: 100%; max-width: none; min-width: 0; padding: 20px 24px 26px; }
-  .graph-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 12px; }
-  .graph-heading h2 { margin: 0; font: 700 25px Georgia, serif; }
-  .graph-heading p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
-  .graph-counts { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
-  .graph-canvas-wrap { position: relative; overflow: hidden; min-height: 570px; border: 1px solid var(--line); background: var(--white); box-shadow: var(--shadow); }
-  #knowledgeGraph { display: block; width: 100%; height: clamp(570px, calc(100vh - 210px), 760px); touch-action: none; cursor: grab; }
-  #knowledgeGraph.is-panning, #knowledgeGraph.is-dragging { cursor: grabbing; }
-  .graph-bg { fill: #fffdf8; }
-  .graph-grid-line { stroke: #eeece5; stroke-width: 1; }
-  .graph-edge { fill: none; stroke-width: 1.7; opacity: .68; }
-  .graph-edge.is-muted { opacity: .12; }
-  .graph-edge.is-related { stroke-width: 3.2; opacity: 1; }
-  .graph-edge-label { fill: #53606d; font-size: 9.5px; font-weight: 700; text-anchor: middle; paint-order: stroke; stroke: #fffdf8; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
-  .graph-node { cursor: pointer; outline: none; }
-  .graph-node .node-shape { stroke: #fffdf8; stroke-width: 2.5; filter: drop-shadow(0 2px 2px rgba(25,34,45,.18)); }
-  .graph-node .node-halo { fill: none; stroke: var(--gold); stroke-width: 3; opacity: 0; }
-  .graph-node.is-selected .node-halo, .graph-node:focus .node-halo { opacity: 1; }
-  .graph-node text { fill: var(--ink); font-size: 10.5px; font-weight: 700; paint-order: stroke; stroke: #fffdf8; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; transition: opacity .15s ease; }
-  .graph-node.is-model text { font-size: 11.5px; }
-  .graph-node.is-muted { opacity: .38; }
-  .graph-node.is-muted text { opacity: 0; }
-  .graph-help { position: absolute; right: 10px; bottom: 8px; padding: 4px 7px; color: var(--muted); background: rgba(255,253,248,.9); font-size: 10.5px; pointer-events: none; }
-  .graph-selection { min-height: 74px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--teal); background: var(--white); }
-  .graph-selection-title { font-weight: 800; color: var(--teal-dark); }
-  .graph-selection-meta { margin: 2px 0 5px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
-  .graph-selection p { margin: 0; color: var(--muted); font-size: 13px; }
-  .graph-selection .btn { margin-top: 9px; }
-  .graph-legend { display: grid; gap: 5px; margin-top: 8px; }
-  .graph-legend-item { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
-  .graph-legend-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; }
-  .graph-legend-line { flex: 0 0 auto; width: 18px; height: 3px; border-radius: 3px; }
-
-  @media (max-width: 820px) {
-    .layout, .graph-layout { grid-template-columns: 1fr; }
-    aside, .graph-controls { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
-    main, .graph-main { padding: 18px; }
-    .graph-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
-    .graph-canvas-wrap { min-height: 520px; }
-    #knowledgeGraph { height: 520px; }
-  }
-</style>
-<style>
-  /* Workbench skin: monochrome, high-contrast, operational rather than editorial. */
-  :root {
-    --ink:#111; --muted:#6b6b6b; --paper:#f4f4f2; --white:#fff;
-    --line:#d8d8d4; --teal:#111; --teal-dark:#000; --gold:#111;
-    --coral:#111; --blue:#333; --shadow:0 12px 35px rgba(0,0,0,.07);
-  }
-  body{background:#f4f4f2;color:#111;font-family:Inter,ui-sans-serif,system-ui,sans-serif}
-  header{padding:18px 28px;background:#111;color:#fff;border-bottom:1px solid #000;box-shadow:none}
-  header h1{font:800 20px/1 Inter,ui-sans-serif,sans-serif;letter-spacing:-.04em}
-  header .disclaimer,header .meta{color:#aaa}
-  .tabs{padding:0 28px;background:#fff;border-bottom:1px solid #cfcfcb;gap:0}
-  .tab{padding:14px 15px;color:#777;font-size:12px;letter-spacing:.02em;text-transform:uppercase}
-  .tab:hover,.tab:focus-visible{color:#111;background:#f3f3f1}
-  .tab.active{color:#111;border-bottom-color:#111}
-  main{max-width:1180px;padding:28px 32px}
-  aside{background:#fff;border-color:#d8d8d4}
-  .layout{min-height:calc(100vh - 112px)}
-  section.block,.graph-canvas-wrap,.graph-selection,.fact-chip,.model-item{background:#fff;border-color:#d8d8d4;box-shadow:none}
-  .model-item{border-left:3px solid transparent}.model-item:hover,.model-item.active{border-color:#111;background:#f1f1ef}
-  h2.model-title,.graph-heading h2{font-family:Inter,ui-sans-serif,sans-serif;letter-spacing:-.04em}
-  section.block h3,.graph-selection-title,.form-grid label,h4.role-heading{color:#111}
-  .badge{border-radius:999px}.b-approved,.b-needsreview,.b-draft,.b-deprecated,.b-asserted,.b-entailed,.b-policy,.b-fail,.b-pass{color:#111;background:#e7e7e4;border:1px solid #cfcfcb}
-  .b-approved,.b-pass{background:#111;color:#fff;border-color:#111}.b-fail{background:#fff;color:#111}
-  .btn{border-color:#111;color:#111;background:#fff;border-radius:4px}.btn:hover{background:#111;color:#fff}.btn.primary{background:#111;border-color:#111}.btn.primary:hover{background:#333}
-  .issues,.instructions{background:#f1f1ef;border-left-color:#111}
-  pre.eqn{background:#111;color:#fff}
-  .empty{color:#777}
-  .workbench{max-width:1180px;margin:0 auto;padding:28px 32px}
-  .eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#777;margin:0 0 8px}
-  .page-title{font:800 34px/1.05 Inter,ui-sans-serif,sans-serif;letter-spacing:-.06em;margin:0}
-  .page-subtitle{color:#666;max-width:700px;margin:9px 0 0;font-size:15px}
-  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:22px 0 16px}
-  .toolbar .spacer{flex:1}
-  .metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
-  .metric{background:#fff;border:1px solid #d8d8d4;padding:17px 18px;min-height:108px}
-  .metric-label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:#777;font-weight:800}
-  .metric-value{font-size:33px;line-height:1;margin:16px 0 7px;font-weight:800;letter-spacing:-.06em}
-  .metric-note{font-size:12px;color:#777}
-  .panel-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:14px}
-  .panel{background:#fff;border:1px solid #d8d8d4;padding:18px}
-  .panel h3{font-size:13px;margin:0 0 14px;text-transform:uppercase;letter-spacing:.09em}
-  .queue-row{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid #e7e7e4}
-  .queue-row:first-child{border-top:0}.queue-title{font-weight:750}.queue-meta{font-size:12px;color:#777;margin-top:3px}
-  .mini-bar{height:5px;background:#e5e5e2;margin-top:7px;width:100%}.mini-bar span{display:block;height:100%;background:#111}
-  .action-list{display:grid;gap:9px}.action-card{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;background:#f5f5f3;border:1px solid #e2e2df}
-  .action-card strong{font-size:13px}.action-card small{display:block;color:#777;margin-top:3px}
-  .review-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.review-card{background:#fff;border:1px solid #d8d8d4;padding:18px}
-  .review-card h3{margin:0 0 7px;font-size:15px}.review-card p{color:#666;font-size:13px;min-height:42px}
-  .review-card code{display:block;background:#f1f1ef;padding:9px;font-size:11px;white-space:pre-wrap;word-break:break-word;margin:10px 0}
-  .filter-input{border:1px solid #cfcfcb;padding:9px 11px;background:#fff;font:inherit;min-width:230px;border-radius:4px}
-  #actionStatus{position:fixed;right:20px;bottom:20px;z-index:20;max-width:460px;background:#111;color:#fff;padding:14px 16px;border-radius:5px;box-shadow:0 12px 32px rgba(0,0,0,.2);font-size:13px;white-space:pre-wrap}
-  #actionStatus.error{background:#fff;color:#111;border:1px solid #111}
-  @media(max-width:820px){.metric-grid,.review-grid,.panel-grid{grid-template-columns:1fr 1fr}.workbench{padding:22px 18px}.metric-value{font-size:27px}}
-  @media(max-width:560px){.metric-grid,.review-grid,.panel-grid{grid-template-columns:1fr}.queue-row{grid-template-columns:1fr}.tabs{padding:0 12px}header{padding:16px 18px}main{padding:20px 18px}}
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line);
+           background: var(--panel); position: sticky; top: 0; z-index: 10; }
+  h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  nav { display: flex; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+  nav button { background: none; border: 1px solid transparent; color: var(--muted);
+               padding: 5px 11px; border-radius: 6px; cursor: pointer; font: inherit; }
+  nav button[aria-selected="true"] { background: var(--chip); color: var(--ink);
+               border-color: var(--line); font-weight: 600; }
+  main { padding: 18px 20px 60px; max-width: 1180px; }
+  .panel { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 9px; padding: 16px 18px; margin-bottom: 14px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1 1 260px; }
+  input, select, textarea { font: inherit; padding: 7px 9px; border-radius: 6px;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+           width: 100%; }
+  textarea { font-family: var(--mono); font-size: 12px; min-height: 90px; }
+  button.act { background: var(--accent); color: #fff; border: 0; padding: 7px 14px;
+           border-radius: 6px; cursor: pointer; font: inherit; font-weight: 550; }
+  button.act.ghost { background: none; color: var(--accent);
+           border: 1px solid var(--line); }
+  button.act:disabled { opacity: .45; cursor: not-allowed; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 20px;
+          background: var(--chip); font-size: 11px; font-weight: 600;
+          letter-spacing: .02em; }
+  .chip.approved { color: var(--ok); } .chip.needsreview { color: var(--warn); }
+  .chip.draft { color: var(--draft); } .chip.gapchip { color: var(--gap); }
+  .field { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+  .field:first-of-type { border-top: 0; }
+  .fname { font-weight: 640; font-size: 13px; letter-spacing: .01em; }
+  .gloss { color: var(--muted); font-size: 11.5px; margin: 2px 0 8px; }
+  ul.items { list-style: none; margin: 0; padding: 0; }
+  ul.items li { padding: 3px 0 3px 12px; border-left: 2px solid var(--line); }
+  ul.items li b { font-weight: 600; }
+  ul.items li span { color: var(--muted); }
+  .latex { font-family: var(--mono); font-size: 12px; background: var(--chip);
+           padding: 5px 8px; border-radius: 5px; margin-top: 4px;
+           overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .prov { font-size: 11.5px; color: var(--muted); margin-top: 7px;
+          display: flex; gap: 12px; flex-wrap: wrap; }
+  .prov b { color: var(--ink); font-weight: 600; }
+  .prov details { flex-basis: 100%; }
+  .prov summary { cursor: pointer; color: var(--accent); }
+  .prov .claim { margin-top: 5px; padding: 7px 9px; border-left: 2px solid var(--line);
+                 color: var(--muted); line-height: 1.45; }
+  .gapline { color: var(--gap); font-size: 12.5px; }
+  .gapline.na { color: var(--muted); }
+  .undeclared { color: var(--gap); font-weight: 600; font-size: 12.5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line);
+           vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px;
+       text-transform: uppercase; letter-spacing: .04em; }
+  a { color: var(--accent); }
+  .scroll { overflow-x: auto; }
+  .log { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap;
+         max-height: 320px; overflow-y: auto; background: var(--chip);
+         padding: 10px; border-radius: 6px; }
+  .runline { display: grid; grid-template-columns: 26px 200px 1fr auto;
+             gap: 8px; padding: 3px 0; font-size: 12.5px; align-items: baseline; }
+  .runline .m { font-family: var(--mono); font-weight: 700; }
+  .m.ok { color: var(--ok); } .m.gap { color: var(--gap); }
+  .m.run { color: var(--accent); } .m.wait { color: var(--muted); }
+  svg.graph { width: 100%; height: 520px; background: var(--bg);
+              border-radius: 7px; border: 1px solid var(--line); touch-action: none; }
+  .node-model { fill: var(--accent); } .node-instrument { fill: var(--ok); }
+  .node-concept { fill: var(--warn); }
+  .edge { stroke: var(--line); stroke-width: 1.2; }
+  .nlabel { font-size: 10px; fill: var(--ink); cursor: pointer;
+            user-select: none; -webkit-user-select: none; }
+  .nhit { fill: transparent; }
+  .ninfo { border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px;
+           margin-top: 8px; background: var(--panel); font-size: 12.5px;
+           line-height: 1.5; }
+  .ninfo .hdr { font-weight: 640; font-size: 13.5px; }
+  .ninfo .def { color: var(--muted); margin-top: 3px; }
+  .ninfo .uri { font-family: var(--mono); font-size: 11px; color: var(--muted);
+                word-break: break-all; margin-top: 7px; }
+  .ninfo summary { cursor: pointer; color: var(--accent); margin-top: 7px; }
+  .ninfo .claim { margin-top: 6px; padding: 7px 9px;
+                  border-left: 2px solid var(--line); }
+  .ninfo .hint { color: var(--muted); }
+  .hidden { display: none !important; }
+  .banner { padding: 9px 12px; border-radius: 6px; font-size: 12.5px;
+            margin-bottom: 12px; border: 1px solid var(--line); }
+  .banner.err { color: var(--gap); }
+  .banner.ok { color: var(--ok); }
 </style>
 </head>
 <body>
 <header>
   <h1>Quant Model Workbench</h1>
-  <span class="disclaimer">Research · validation · review · graph intelligence</span>
-  <span class="meta" id="generatedAt">not loaded</span>
+  <div class="sub" id="subtitle">loading&hellip;</div>
+  <nav id="tabs"></nav>
 </header>
-<div class="tabs" role="tablist" aria-label="Viewer sections">
-  <button class="tab active" data-view="dashboard" role="tab" aria-selected="true">Overview</button>
-  <button class="tab" data-view="queue" role="tab" aria-selected="false">Research queue</button>
-  <button class="tab" data-view="leads" role="tab" aria-selected="false">Discovery leads</button>
-  <button class="tab" data-view="models" role="tab" aria-selected="false">Models</button>
-  <button class="tab" data-view="graph" role="tab" aria-selected="false">Graph</button>
-  <button class="tab" data-view="review" role="tab" aria-selected="false">Review &amp; approve</button>
-  <button class="tab" data-view="log" role="tab" aria-selected="false">Research Log</button>
-  <button class="tab" data-view="add" role="tab" aria-selected="false">New model</button>
-  <button class="tab" data-view="context" role="tab" aria-selected="false">Context Budget</button>
-</div>
-<div id="actionStatus" hidden role="status" aria-live="polite"></div>
-
-<div id="view-dashboard" class="view active"></div>
-<div id="view-queue" class="view"></div>
-<div id="view-leads" class="view"></div>
-
-<div id="view-models" class="view active">
-  <div class="layout">
-    <aside id="sidebar"><div class="empty">Loading...</div></aside>
-    <main id="detail"><div class="empty">Select a model on the left.</div></main>
-  </div>
-</div>
-
-<div id="view-graph" class="view">
-  <div class="graph-layout">
-    <aside class="graph-controls" aria-label="Graph controls">
-      <h2>Graph scope</h2>
-      <label class="graph-field">View
-        <select id="graphMode">
-          <option value="landscape">Model landscape</option>
-          <option value="neighborhood">Selected model neighborhood</option>
-        </select>
-      </label>
-      <label class="graph-field">Focus model
-        <select id="graphFocus"></select>
-      </label>
-      <fieldset>
-        <legend>Visible relationships</legend>
-        <div id="graphFilters" class="graph-filter-list"></div>
-      </fieldset>
-      <label class="graph-toggle"><input type="checkbox" id="graphEdgeLabels"> Show all relationship labels</label>
-      <button type="button" class="btn" id="graphFit">Fit graph to view</button>
-      <h2>Legend</h2>
-      <div id="graphLegend" class="graph-legend"></div>
-    </aside>
-    <main class="graph-main">
-      <div class="graph-heading">
-        <div>
-          <h2>Knowledge graph</h2>
-          <p id="graphSubtitle">Models connected to their taxonomy and to one another.</p>
-        </div>
-        <div class="graph-counts" id="graphCounts"></div>
-      </div>
-      <div class="graph-canvas-wrap" id="graphCanvasWrap">
-        <svg id="knowledgeGraph" role="img" aria-labelledby="graphSvgTitle graphSvgDesc" tabindex="0">
-          <title id="graphSvgTitle">Quant-model knowledge graph</title>
-          <desc id="graphSvgDesc">Interactive node-link graph. Use the controls to choose a scope and visible relationship types.</desc>
-        </svg>
-        <div class="graph-help">Drag nodes &middot; drag background to pan &middot; wheel to zoom &middot; click background to clear focus</div>
-      </div>
-      <div class="graph-selection" id="graphSelection" aria-live="polite">
-        <div class="graph-selection-title">Select a node to inspect it.</div>
-        <p>Model nodes can also open their complete record in the Models tab.</p>
-      </div>
-    </main>
-  </div>
-</div>
-
-<div id="view-review" class="view"></div>
-
-<div id="view-log" class="view">
-  <main style="max-width:1100px">
-    <p class="log-note">Every draft/research/promotion event, most recent first - queried model, graph lookup result, sources consulted, draft status, validation result, approval status, timestamp. Appended by quant_model_graph.py's append_research_log(); never edited in place.</p>
-    <table id="logTable"><thead><tr><th>Time</th><th>Action</th><th>Model</th><th>Lookup</th><th>Validation</th><th>Approval</th><th>Sources consulted</th></tr></thead><tbody></tbody></table>
-  </main>
-</div>
-
-<div id="view-context" class="view">
-  <main style="max-width:1180px">
-    <p class="log-note">The retrieval layer's index status, budget profiles, and recent retrievals.
-    Every context packet the agent receives is budgeted; the ceiling is enforced on <em>characters</em>
-    (a property of the emitted string) rather than on a token estimate, because no Claude tokenizer is
-    available offline. Regenerate with <code class="small">python context_index.py build</code> then
-    <code class="small">python quant_model_graph.py export</code>.</p>
-    <div id="contextIndexStatus"></div>
-    <h3 style="font:700 15px Georgia,serif;color:var(--teal-dark);margin:22px 0 8px">Budget profiles</h3>
-    <table id="profilesTable"><thead><tr><th>Profile</th><th>Max tokens</th><th>Candidates</th>
-      <th>Seeds expanded</th><th>Max facts</th><th>2nd hop</th><th>Reserve</th></tr></thead><tbody></tbody></table>
-    <h3 style="font:700 15px Georgia,serif;color:var(--teal-dark);margin:22px 0 8px">Recent retrievals</h3>
-    <table id="contextTable"><thead><tr><th>Time</th><th>Tool</th><th>Query</th><th>Class</th>
-      <th>Cand</th><th>Hops</th><th>Facts</th><th>Tokens</th><th>Utilization</th><th>Drafts</th>
-      <th>Trunc</th><th>ms</th></tr></thead><tbody></tbody></table>
-  </main>
-</div>
-
-<div id="view-add" class="view">
-  <main style="max-width:900px">
-    <p class="log-note">This is a STATIC local page - it cannot write files itself. Filling this in builds the evidence JSON quant_model_agent.py's deterministic builder expects (the same schema as quant_model_sources/*.json). Copy the output into a new file under <code class="small">quant_model_sources/&lt;model-key&gt;.json</code>, then run the commands shown below it. It still goes through the same SHACL + provenance validation as every other draft - this form does not bypass review.</p>
-    <form class="form-grid" id="addForm" onsubmit="return false">
-      <div><label>Model key (file name, e.g. my-model)</label><input type="text" id="f_key" required></div>
-      <div><label>URI local name (e.g. MyModel)</label><input type="text" id="f_local" required></div>
-      <div><label>Label</label><input type="text" id="f_label" required></div>
-      <div><label>Definition</label><textarea id="f_def" required></textarea></div>
-      <div><label>Model family</label>
-        <select id="f_family"><option value="ClosedFormFamily">Closed-form</option><option value="LatticeFamily">Lattice</option><option value="StochasticVolatilityFamily">Stochastic volatility</option><option value="SimulationFamily">Simulation</option></select>
-      </div>
-      <div><label>Numerical method</label>
-        <select id="f_method"><option value="ClosedFormEvaluation">Closed-form evaluation</option><option value="LatticeBackwardInduction">Lattice backward induction</option><option value="FourierInversion">Fourier inversion</option><option value="SingularPerturbationAsymptotic">Singular-perturbation asymptotic</option><option value="MonteCarloSimulation">Monte Carlo simulation</option></select>
-      </div>
-      <div><label>Requires exercise convention</label>
-        <select id="f_conv"><option value="fibo-sec-dbt-ex:EuropeanExerciseConvention">European</option><option value="fibo-sec-dbt-ex:AmericanExerciseConvention">American</option></select>
-      </div>
-      <div><label><input type="checkbox" id="f_early" style="width:auto;display:inline-block"> Supports early exercise</label></div>
-
-      <fieldset><legend>Inputs</legend><div id="inputs_rows"></div><button class="btn small" onclick="addRow('inputs_rows')">+ add input</button></fieldset>
-      <fieldset><legend>Outputs</legend><div id="outputs_rows"></div><button class="btn small" onclick="addRow('outputs_rows')">+ add output</button></fieldset>
-      <fieldset><legend>Assumptions (label / definition / evidence source id)</legend><div id="assumptions_rows"></div><button class="btn small" onclick="addRow('assumptions_rows')">+ add assumption</button></fieldset>
-      <fieldset><legend>Limitations (label / definition / evidence source id)</legend><div id="limitations_rows"></div><button class="btn small" onclick="addRow('limitations_rows')">+ add limitation</button></fieldset>
-      <fieldset><legend>Equations (label / LaTeX or leave blank + check qualitative / evidence source id)</legend><div id="equations_rows"></div><button class="btn small" onclick="addRow('equations_rows')">+ add equation</button></fieldset>
-      <fieldset><legend>Sources (id / title / creators+year+venue+pages / url) - at least one required</legend><div id="sources_rows"></div><button class="btn small" onclick="addRow('sources_rows')">+ add source</button></fieldset>
-
-      <div><button class="btn primary" onclick="buildJSON()">Build evidence JSON</button></div>
-    </form>
-    <div class="output-box" id="outputBox" style="display:none">
-      <label>quant_model_sources/<span id="outFileName"></span>.json</label>
-      <textarea id="outputJson" readonly></textarea>
-      <div class="instructions">
-        1. Save the text above to <code class="small">quant_model_sources/<span id="outFileName2"></span>.json</code>.<br>
-        2. <code class="small">python quant_model_agent.py draft <span id="outKey1"></span></code><br>
-        3. <code class="small">python quant_model_agent.py validate <span id="outKey2"></span></code> - fix any reported issues by editing the JSON and re-running step 2.<br>
-        4. Review it here (reload this page after re-running <code class="small">python quant_model_graph.py export</code>).<br>
-        5. Once satisfied: <code class="small">python quant_model_agent.py approve "<span id="outKey3"></span>" --approver "your name"</code>
-      </div>
-    </div>
-  </main>
-</div>
+<main>
+  <div id="notice"></div>
+  <section id="tab-review"></section>
+  <section id="tab-research" class="hidden"></section>
+  <section id="tab-graph" class="hidden"></section>
+  <section id="tab-log" class="hidden"></section>
+</main>
 
 <script>
-let DATA = null;
-let selectedModel = null;
-let graphState = null;
-let graphResizeTimer = null;
+const TABS = [
+  ["review",   "Records"],
+  ["research", "Research a model"],
+  ["graph",    "Knowledge graph"],
+  ["log",      "Research log"],
+];
+let DATA = null, SCHEMA = null, ACTIVE = "review", POLL = null;
 
-function activateView(viewName, updateLocation = false) {
-  if (!document.getElementById('view-' + viewName)) viewName = 'models';
-  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
-  document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
-  document.querySelectorAll('.tab').forEach(x => {
-    const active = x.dataset.view === viewName;
-    x.classList.toggle('active', active);
-    x.setAttribute('aria-selected', String(active));
-  });
-  document.getElementById('view-' + viewName).classList.add('active');
-  if (updateLocation && window.history) history.replaceState(null, '', '#' + viewName);
-  if (viewName === 'graph' && DATA) requestAnimationFrame(renderGraph);
-}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const title = s => String(s).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+const $ = id => document.getElementById(id);
 
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => activateView(t.dataset.view, true)));
-
-function statusBadgeClass(status) {
-  return { Approved: 'b-approved', NeedsReview: 'b-needsreview', Draft: 'b-draft', Deprecated: 'b-deprecated' }[status] || 'b-draft';
-}
-
-function showActionStatus(message, error = false) {
-  const el = document.getElementById('actionStatus');
-  el.hidden = false; el.classList.toggle('error', error); el.textContent = message;
-  if (!error) setTimeout(() => { el.hidden = true; }, 5000);
-}
-
-function explainResearchFailure(item) {
-  const raw = String(item.error || (item.verification && item.verification.reason) || item.field_status || 'no evidence-backed claim was accepted');
-  if (/claude_api_retry_limit|connectionrefused|connection refused/i.test(raw)) {
-    return 'Claude’s API could not be reached after bounded retries. The graph was not changed; check network/proxy access and retry.';
-  }
-  if (/timeout/i.test(raw)) {
-    return 'The research provider did not finish before the field timeout. The graph was not changed; retry when the provider is available.';
-  }
-  if (/maximum budget/i.test(raw)) return 'The research or verification agent reached its $1.00 per-stage spending ceiling before returning a result.';
-  if (/maximum number of turns/i.test(raw)) return 'The field agent reached its bounded turn limit before returning structured evidence.';
-  if (/winerror 5|cliconnectionerror/i.test(raw)) return 'The local Claude research process could not start. Restart the workbench with the current project environment.';
-  return raw;
-}
-
-async function executeAction(action, query = '', button = null) {
-  let approver = '';
-  if (action === 'approve') {
-    approver = window.prompt('Approver name', 'Workbench user');
-    if (!approver) return;
-  }
-  if (action === 'refine' && !query) {
-    query = window.prompt('Model to research', '');
-    if (!query) return;
-  }
-  if (button) { button.disabled = true; button.dataset.originalLabel = button.textContent; button.textContent = 'Running…'; }
-  showActionStatus(`Running ${action}${query ? ` for ${query}` : ''}…`);
-  try {
-    const response = await fetch('./api/action', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action,query,approver}) });
-    const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error || result.output || `HTTP ${response.status}`);
-    if (action === 'refine' && result.report && !(result.report.resolved || []).length) {
-      const item = (result.report.unresolved || [])[0] || {};
-      const detail = item.error === 'graph_validation_failed' && item.issues && item.issues.length
-        ? `\nValidation: ${item.issues[0]}` : '';
-      showActionStatus(`Research finished, but no field was updated.\nField: ${item.field || 'unknown'}\nStage: ${item.stage || 'research'}\nReason: ${explainResearchFailure(item)}${detail}`, true);
-      if (button) { button.disabled = false; button.textContent = button.dataset.originalLabel; }
-      return;
-    }
-    showActionStatus(`${action} completed. Refreshing the workbench…`);
-    setTimeout(() => location.reload(), 650);
-  } catch (err) {
-    showActionStatus(`${action} failed: ${err.message}`, true);
-    if (button) { button.disabled = false; button.textContent = button.dataset.originalLabel; }
-  }
-}
-
-function workbenchActionButton(label, action, query = '', cls = 'btn') {
-  const safeAction = String(action).replace(/'/g, "\\'");
-  const safeQuery = String(query).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  return `<button class="${cls}" type="button" onclick="executeAction('${safeAction}','${safeQuery}',this)">${esc(label)}</button>`;
-}
-
-function jsString(value) {
-  return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-}
-
-function modelGapCount(m) { return (m.not_determined || []).length; }
-
-function renderDashboard() {
-  const models = DATA.models || [];
-  const approved = models.filter(m => m.review_status === 'Approved').length;
-  const review = models.filter(m => m.review_status === 'NeedsReview').length;
-  const drafts = models.filter(m => m.review_status === 'Draft').length;
-  const gaps = models.reduce((n,m) => n + modelGapCount(m), 0);
-  const recent = [...(DATA.research_log || [])].reverse().slice(0,5);
-  document.getElementById('view-dashboard').innerHTML = `<div class="workbench">
-    <p class="eyebrow">Control room</p><h2 class="page-title">Research intelligence, in one place.</h2>
-    <p class="page-subtitle">Track what is canonical, what needs evidence, and what is ready for review across the quantitative-model knowledge graph.</p>
-    <div class="toolbar"><button class="btn primary" type="button" onclick="location.reload()">Refresh workbench</button>${workbenchActionButton('Export graph data','export')}<span class="spacer"></span><span class="log-note">Source: quant_model_view.json</span></div>
-    <div class="metric-grid">
-      <div class="metric"><div class="metric-label">Total models</div><div class="metric-value">${models.length}</div><div class="metric-note">Across approved and draft partitions</div></div>
-      <div class="metric"><div class="metric-label">Canonical</div><div class="metric-value">${approved}</div><div class="metric-note">Available to retrieval by default</div></div>
-      <div class="metric"><div class="metric-label">Awaiting review</div><div class="metric-value">${review + drafts}</div><div class="metric-note">${review} needs review · ${drafts} draft</div></div>
-      <div class="metric"><div class="metric-label">Open gaps</div><div class="metric-value">${gaps}</div><div class="metric-note">Fields marked not determined</div></div>
-    </div>
-    <div class="panel-grid"><section class="panel"><h3>Priority queue</h3>${models.filter(m => modelGapCount(m)).sort((a,b)=>modelGapCount(b)-modelGapCount(a)).slice(0,6).map(m=>`<div class="queue-row"><div><div class="queue-title">${esc(m.label)}</div><div class="queue-meta">${modelGapCount(m)} unresolved field${modelGapCount(m)===1?'':'s'}</div><div class="mini-bar"><span style="width:${Math.max(8,100-(modelGapCount(m)*12))}%"></span></div></div><span class="badge ${statusBadgeClass(m.review_status)}">${esc(m.review_status)}</span><button class="btn small" type="button" onclick="selectQueueModel(${jsString(m.uri)})">Inspect</button></div>`).join('') || '<div class="empty">No open research gaps.</div>'}</section>
-      <section class="panel"><h3>Recent activity</h3><div class="action-list">${recent.map(r=>`<div class="action-card"><div><strong>${esc(r.action || 'activity')}</strong><small>${esc(r.queried_model || r.model_key || 'Graph')}</small></div><span class="log-note">${esc((r.timestamp||'').slice(0,10))}</span></div>`).join('') || '<div class="empty">No activity recorded.</div>'}</div></section></div>
-  </div>`;
-}
-
-function selectQueueModel(uri) { selectedModel = uri; activateView('models', true); selectModel(uri); }
-
-function renderQueue() {
-  const rows = DATA.models.flatMap(m => (m.not_determined || []).map(field => ({m,field}))).sort((a,b)=>a.m.label.localeCompare(b.m.label));
-  document.getElementById('view-queue').innerHTML = `<div class="workbench"><p class="eyebrow">Evidence operations</p><h2 class="page-title">Research queue</h2><p class="page-subtitle">Every unresolved field is an explicit work item. Run the smallest safe research job, then validate before promotion.</p><div class="toolbar"><input class="filter-input" id="queueFilter" placeholder="Filter model or field" oninput="filterQueue()">${workbenchActionButton('Run one field','refine')}<span class="spacer"></span><span class="log-note">${rows.length} open field${rows.length===1?'':'s'}</span></div><div class="panel" id="queuePanel"><table><thead><tr><th>Model</th><th>Field</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows.map(({m,field})=>`<tr data-search="${esc((m.label+' '+field).toLowerCase())}"><td><strong>${esc(m.label)}</strong><div class="log-note">${esc(m.where || '')}</div></td><td><code class="small">${esc(field)}</code></td><td><span class="badge ${statusBadgeClass(m.review_status)}">${esc(m.review_status)}</span></td><td><button class="btn small" type="button" onclick="selectQueueModel(${jsString(m.uri)})">Open record</button> ${workbenchActionButton('Research','refine',m.label,'btn small')}</td></tr>`).join('') || '<tr><td colspan="4">Queue is clear.</td></tr>'}</tbody></table></div></div>`;
-}
-function filterQueue() { const q=(document.getElementById('queueFilter').value||'').toLowerCase(); document.querySelectorAll('#queuePanel tbody tr[data-search]').forEach(r=>r.style.display=r.dataset.search.includes(q)?'':'none'); }
-
-async function renderLeads() {
-  const host = document.getElementById('view-leads');
-  try {
-    const response = await fetch('./api/discovery-leads', {cache:'no-store'});
-    const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error || 'lead service unavailable');
-    const leads = result.leads || [];
-    host.innerHTML = `<div class="workbench"><p class="eyebrow">Hypotheses, not facts</p><h2 class="page-title">Discovery leads</h2><p class="page-subtitle">Capture an AI Overview, snippet, or analyst hypothesis here. Leads guide Scholar Gateway and WebSearch; cited URLs are compared against the statement and never enter the knowledge graph without verified source evidence.</p><section class="panel"><h3>Add discovery lead</h3><form class="form-grid" onsubmit="return submitLead(event)"><div><label>Model</label><input class="filter-input" id="leadModel" required placeholder="BGM LIBOR Market Model"></div><div><label>Field</label><input class="filter-input" id="leadField" required value="applies_to"></div><div><label>Finding / statement</label><textarea id="leadStatement" required placeholder="Paste the AI Overview or search finding here"></textarea></div><div><label>AI Overview cited URLs (optional)</label><textarea id="leadUrls" placeholder="One URL per line"></textarea></div><div><button class="btn primary" type="submit">Save lead &amp; focus research</button></div></form></section><section class="panel" style="margin-top:14px"><h3>Saved leads</h3>${leads.map(lead=>`<div class="action-card"><div><strong>${esc(lead.model)} · ${esc(lead.field)}</strong><small>${esc(lead.statement)}</small>${(lead.urls || (lead.url ? [lead.url] : [])).map(url=>`<small><a href="${esc(url)}" target="_blank" rel="noreferrer">${esc(url)}</a></small>`).join('')}</div><span class="badge">${esc(lead.status || 'unverified')}</span></div>`).join('') || '<div class="empty">No discovery leads saved.</div>'}</section></div>`;
-  } catch (err) { host.innerHTML = `<div class="workbench"><div class="issues">Discovery leads require the workbench server: ${esc(err.message)}</div></div>`; }
-}
-async function submitLead(event) {
-  event.preventDefault();
-  const payload = {model:document.getElementById('leadModel').value, field:document.getElementById('leadField').value, statement:document.getElementById('leadStatement').value, urls:document.getElementById('leadUrls').value.split(/[,\n]/).map(value=>value.trim()).filter(Boolean), origin:'browser AI overview'};
-  try { const response = await fetch('./api/discovery-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const result=await response.json(); if(!response.ok||!result.ok) throw new Error(result.error||'could not save lead'); showActionStatus('Discovery lead saved. Run Research from the queue to investigate it.'); await renderLeads(); }
-  catch(err) { showActionStatus(`Could not save discovery lead: ${err.message}`, true); }
-  return false;
-}
-
-function renderReview() {
-  const pending = DATA.models.filter(m => m.review_status !== 'Approved');
-  document.getElementById('view-review').innerHTML = `<div class="workbench"><p class="eyebrow">Human gate</p><h2 class="page-title">Review &amp; approve</h2><p class="page-subtitle">Promotion is deliberately human-controlled. Inspect the record, resolve gaps, validate the draft, then approve it from this workbench.</p><div class="review-grid">${pending.map(m=>`<article class="review-card"><span class="badge ${statusBadgeClass(m.review_status)}">${esc(m.review_status)}</span><h3>${esc(m.label)}</h3><p>${modelGapCount(m) ? modelGapCount(m)+' unresolved field(s) remain.' : 'No unresolved fields are recorded.'} ${m.shacl_conforms ? 'Current SHACL check passes.' : 'Current validation needs attention.'}</p><div class="toolbar">${workbenchActionButton('Run validation','validate',m.label,'btn small')}${workbenchActionButton('Approve model','approve',m.label,'btn small')}</div></article>`).join('') || '<div class="panel"><strong>Nothing awaiting review.</strong></div>'}</div></div>`;
+function notice(text, kind = "") {
+  $("notice").innerHTML = text
+    ? `<div class="banner ${kind}">${esc(text)}</div>` : "";
 }
 
 async function load() {
   try {
-    const res = await fetch('./quant_model_view.json', { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    DATA = await res.json();
-  } catch (err) {
-    document.getElementById('sidebar').innerHTML = '';
-    document.getElementById('detail').innerHTML = `<div class="fetch-error"><strong>Could not load quant_model_view.json</strong> (${err.message}).<br><br>
-      This page must be served over HTTP, not opened directly as a file:// URL (browsers block fetch() of local JSON from file://).
-      From the repository root, run:<br><code class="small">python -m http.server</code><br>then open
-      <code class="small">http://localhost:8000/quant_model_view.html</code>.<br><br>
-      Also make sure the data file exists / is current: <code class="small">python quant_model_graph.py export</code>.</div>`;
-    return;
+    DATA = await (await fetch("./quant_model_view.json?" + Date.now())).json();
+  } catch (e) {
+    notice("Could not read quant_model_view.json. Run: python model_graph.py export", "err");
+    DATA = { models: [], shared_nodes: [], research_log: [], fields: [], field_gloss: {} };
   }
-  document.getElementById('generatedAt').textContent = 'generated ' + DATA.generated_at;
-  const graphParams = new URLSearchParams(location.search);
-  if (DATA.models.length) {
-    const requestedModel = graphParams.get('model');
-    const matchingModel = requestedModel && DATA.models.find(model =>
-      model.uri === requestedModel
-      || normaliseGraphLabel(model.label) === normaliseGraphLabel(requestedModel)
-      || normaliseGraphLabel(model.local_name) === normaliseGraphLabel(requestedModel));
-    selectedModel = (matchingModel || DATA.models[0]).uri;
-  }
-  renderSidebar();
-  renderDashboard();
-  renderQueue();
-  renderLeads();
-  renderReview();
-  renderLog();
-  renderContext();
-  initialiseGraphControls();
-  const requestedMode = graphParams.get('mode');
-  if (GRAPH_MODE_RELATIONS[requestedMode]) {
-    document.getElementById('graphMode').value = requestedMode;
-    renderGraphFilters();
-  }
-  if (selectedModel) selectModel(selectedModel);
-  const requestedView = location.hash.slice(1);
-  if (requestedView) activateView(requestedView);
+  try { SCHEMA = await (await fetch("./api/schema")).json(); } catch (e) { SCHEMA = null; }
+  const approved = DATA.models.filter(m => m.partition === "approved").length;
+  $("subtitle").textContent =
+    `${DATA.models.length} models (${approved} approved) · `
+    + `${(DATA.shared_nodes || []).length} shared nodes · `
+    + `${(DATA.fields || []).length} fields · project-local vocabulary`;
+  render();
 }
 
-function renderContext() {
-  const ctx = DATA.context;
-  const status = document.getElementById('contextIndexStatus');
-  if (!ctx || !ctx.available) {
-    status.innerHTML = `<div class="issues">Context retrieval layer unavailable${ctx && ctx.reason ? ': ' + esc(ctx.reason) : ''}.
-      Run <code class="small">python context_index.py build</code>, then re-export.</div>`;
-    return;
-  }
-  const idx = ctx.index || {};
-  const kinds = Object.entries(idx.kinds || {}).sort((a,b) => b[1]-a[1])
-    .map(([k,v]) => `${esc(k)} ${v}`).join(' &middot; ');
-  const parts = Object.entries(idx.partitions || {})
-    .map(([k,v]) => `${esc(k)} ${v}`).join(' &middot; ');
-  const semantic = idx.semantic_available
-    ? `semantic: ${esc(idx.embedder || 'on')}`
-    : 'semantic: <strong>lexical-only</strong> (no embedding model installed)';
-  status.innerHTML = `
-    <div class="facts-row">
-      <div class="fact-chip"><b>Index:</b> ${esc(idx.index_version || '?')}${idx.stale ? ' <span class="badge b-fail">STALE</span>' : ' <span class="badge b-pass">current</span>'}</div>
-      <div class="fact-chip"><b>Cards:</b> ${idx.n_cards ?? '?'}</div>
-      <div class="fact-chip"><b>Built:</b> ${esc(idx.built_at || '?')}</div>
-      <div class="fact-chip">${semantic}</div>
-      <div class="fact-chip"><b>Hard ceiling:</b> ${ctx.hard_ceiling_tokens} tok (@ ${ctx.chars_per_token} chars/tok)</div>
-    </div>
-    <div class="fact-chip" style="display:block;margin-bottom:6px"><b>Card kinds:</b> ${kinds || '-'}</div>
-    <div class="fact-chip" style="display:block"><b>Triples by partition:</b> ${parts || '-'}</div>`;
-
-  document.querySelector('#profilesTable tbody').innerHTML =
-    Object.values(ctx.profiles || {}).map(p => `<tr>
-      <td>${esc(p.name)}</td><td>${p.max_tokens}</td><td>${p.max_candidates}</td>
-      <td>${p.max_seeds}</td><td>${p.max_facts}</td>
-      <td>${p.allow_second_hop ? 'yes' : 'no'}</td><td>${p.reserve_tokens}</td></tr>`).join('');
-
-  const rows = [...(ctx.recent || [])].reverse();
-  document.querySelector('#contextTable tbody').innerHTML = rows.map(r => {
-    const util = r.utilization || 0;
-    const colour = r.truncation_reason || util >= 0.95 ? 'var(--coral)'
-                 : (util >= 0.7 ? 'var(--gold)' : 'var(--teal)');
-    const bar = `<div style="background:#e6e4dc;height:9px;width:90px;display:inline-block;vertical-align:middle">
-                   <div style="background:${colour};height:9px;width:${Math.min(100, Math.round(util*100))}%"></div>
-                 </div> ${(util*100).toFixed(0)}%`;
-    return `<tr>
-      <td>${esc((r.timestamp || '').slice(11,19))}</td><td>${esc(r.tool)}</td>
-      <td title="${esc(r.query)}">${esc((r.query || '').slice(0,42))}</td>
-      <td>${esc(r.query_class || '')}</td>
-      <td>${r.candidates_after_gate ?? ''}/${r.candidate_count ?? ''}</td>
-      <td>${r.hops_used ?? ''}</td>
-      <td>${r.facts_selected ?? ''}/${r.facts_considered ?? ''}</td>
-      <td>${(r.retrieval_tokens ?? 0).toLocaleString()}/${(r.max_tokens ?? 0).toLocaleString()}</td>
-      <td>${bar}</td><td>${r.drafts_referenced ?? 0}</td>
-      <td>${esc(r.truncation_reason || '-')}</td><td>${Math.round(r.elapsed_ms ?? 0)}</td></tr>`;
-  }).join('') || '<tr><td colspan="12">No retrievals recorded yet. Run the retrieval agent.</td></tr>';
-
-  const s = ctx.summary || {};
-  if (s.retrievals) {
-    document.querySelector('#contextTable tbody').insertAdjacentHTML('beforeend',
-      `<tr><td colspan="12" style="background:#f5f4ed"><strong>${s.retrievals}</strong> retrievals across
-        <strong>${s.runs}</strong> runs &middot; mean utilization ${(100*(s.mean_utilization||0)).toFixed(0)}%
-        &middot; p95 ${s.tokens_p95} tok &middot; max ${s.tokens_max} tok
-        &middot; p95 ${s.latency_ms_p95} ms &middot; truncated ${s.truncated}
-        &middot; <strong>hard-budget breaches ${s.hard_budget_breaches}</strong></td></tr>`);
-  }
+function renderTabs() {
+  $("tabs").innerHTML = TABS.map(([id, label]) =>
+    `<button data-tab="${id}" aria-selected="${ACTIVE === id}">${label}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach(b =>
+    b.onclick = () => { ACTIVE = b.dataset.tab; render(); });
 }
 
-function renderSidebar() {
-  const approved = DATA.models.filter(m => m.review_status === 'Approved');
-  const others = DATA.models.filter(m => m.review_status !== 'Approved');
-  const section = (title, list) => {
-    if (!list.length) return '';
-    return `<h2>${title}</h2>` + list.map(m => `
-      <button class="model-item" data-uri="${m.uri}">
-        <span class="badge ${statusBadgeClass(m.review_status)}">${m.review_status}</span>
-        ${m.label}
-      </button>`).join('');
-  };
-  document.getElementById('sidebar').innerHTML =
-    section('Approved (canonical)', approved) + section('Needs review / draft (not authoritative)', others);
-  document.querySelectorAll('.model-item').forEach(el => el.addEventListener('click', () => selectModel(el.dataset.uri)));
+function render() {
+  renderTabs();
+  TABS.forEach(([id]) => $("tab-" + id).classList.toggle("hidden", id !== ACTIVE));
+  if (ACTIVE === "review") renderReview();
+  if (ACTIVE === "research") renderResearch();
+  if (ACTIVE === "graph") renderGraph();
+  if (ACTIVE === "log") renderLog();
 }
 
-function esc(s) { return (s ?? '').toString().replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+// ---------------------------------------------------------------- records
 
-// ---- Interactive knowledge graph ----
-
-const GRAPH_RELATIONS = {
-  generalizes:          { label: 'Generalizes / generalized by', colour: '#c85645' },
-  alternative_to:       { label: 'Alternative models',           colour: '#d79a27' },
-  classification:       { label: 'Classification',                colour: '#60758a' },
-  model_family:         { label: 'Model family',                  colour: '#4f6f9f' },
-  numerical_method:     { label: 'Numerical method',              colour: '#745a9d' },
-  applies_to:           { label: 'Instrument / applies to',       colour: '#b67826' },
-  exercise_convention:  { label: 'Exercise convention',           colour: '#477c72' },
-  inputs:               { label: 'Inputs',                        colour: '#457b9d' },
-  outputs:              { label: 'Outputs',                       colour: '#2a9d8f' },
-  assumptions:          { label: 'Assumptions',                   colour: '#bd882e' },
-  limitations:          { label: 'Limitations',                   colour: '#c85645' },
-  calibration_parameters:{ label: 'Calibration parameters',       colour: '#8067a9' },
-  equations:            { label: 'Equations',                     colour: '#355070' },
-  sources:              { label: 'Sources / evidence',            colour: '#6b7c55' },
-  implementation:       { label: 'Implementation',                colour: '#68737d' },
-};
-
-const GRAPH_MODE_RELATIONS = {
-  landscape: [
-    'generalizes', 'alternative_to', 'classification', 'model_family',
-    'numerical_method', 'applies_to', 'exercise_convention',
-  ],
-  neighborhood: [
-    'generalizes', 'alternative_to', 'classification', 'model_family',
-    'numerical_method', 'applies_to', 'exercise_convention', 'inputs',
-    'outputs', 'assumptions', 'limitations', 'calibration_parameters',
-    'equations', 'sources', 'implementation',
-  ],
-};
-
-const GRAPH_FILTER_STATE = {
-  // Class hubs are available, but hidden initially because almost every model
-  // shares them and they obscure the more discriminating domain relationships.
-  landscape: new Set(GRAPH_MODE_RELATIONS.landscape.filter(key => key !== 'classification')),
-  neighborhood: new Set(GRAPH_MODE_RELATIONS.neighborhood),
-};
-
-const GRAPH_KIND_META = {
-  type:                  { label: 'Class',                 colour: '#60758a' },
-  family:                { label: 'Model family',          colour: '#4f6f9f' },
-  method:                { label: 'Numerical method',      colour: '#745a9d' },
-  instrument:            { label: 'Instrument',            colour: '#b67826' },
-  convention:            { label: 'Exercise convention',   colour: '#477c72' },
-  input:                 { label: 'Input',                 colour: '#457b9d' },
-  output:                { label: 'Output',                colour: '#2a9d8f' },
-  assumption:            { label: 'Assumption',            colour: '#bd882e' },
-  limitation:            { label: 'Limitation',            colour: '#c85645' },
-  calibration_parameter: { label: 'Calibration parameter', colour: '#8067a9' },
-  equation:              { label: 'Equation',              colour: '#355070' },
-  source:                { label: 'Source',                colour: '#6b7c55' },
-  implementation:        { label: 'Implementation',        colour: '#68737d' },
-};
-
-function modelNodeColour(status) {
-  return { Approved: '#0c716e', NeedsReview: '#d79a27', Draft: '#8b7355', Deprecated: '#777f86' }[status] || '#8b7355';
+function statusChip(m) {
+  const s = (m.review_status || "Draft").toLowerCase();
+  return `<span class="chip ${s}">${esc(m.review_status || "Draft")}</span>`;
 }
 
-function initialiseGraphControls() {
-  const focus = document.getElementById('graphFocus');
-  focus.innerHTML = DATA.models.map(m => `<option value="${esc(m.uri)}">${esc(m.label)}</option>`).join('');
-  if (selectedModel) focus.value = selectedModel;
-
-  document.getElementById('graphMode').addEventListener('change', () => {
-    renderGraphFilters();
-    renderGraph();
-  });
-  focus.addEventListener('change', () => {
-    selectedModel = focus.value;
-    selectModel(selectedModel);
-    renderGraph();
-  });
-  document.getElementById('graphEdgeLabels').addEventListener('change', renderGraph);
-  document.getElementById('graphFit').addEventListener('click', fitGraphToView);
-  renderGraphFilters();
-
-  const wrap = document.getElementById('graphCanvasWrap');
-  const redraw = () => {
-    if (!document.getElementById('view-graph').classList.contains('active')) return;
-    clearTimeout(graphResizeTimer);
-    graphResizeTimer = setTimeout(renderGraph, 120);
-  };
-  if ('ResizeObserver' in window) new ResizeObserver(redraw).observe(wrap);
-  else window.addEventListener('resize', redraw);
-}
-
-function renderGraphFilters() {
-  const mode = document.getElementById('graphMode').value;
-  const enabled = GRAPH_FILTER_STATE[mode];
-  document.getElementById('graphFilters').innerHTML = GRAPH_MODE_RELATIONS[mode].map(key => {
-    const relation = GRAPH_RELATIONS[key];
-    return `<label class="graph-filter">
-      <input type="checkbox" data-graph-relation="${key}" ${enabled.has(key) ? 'checked' : ''}>
-      <span class="graph-swatch" style="background:${relation.colour}"></span>
-      <span>${esc(relation.label)}</span>
-    </label>`;
-  }).join('');
-  document.querySelectorAll('[data-graph-relation]').forEach(input => input.addEventListener('change', () => {
-    if (input.checked) enabled.add(input.dataset.graphRelation);
-    else enabled.delete(input.dataset.graphRelation);
-    renderGraph();
-  }));
-}
-
-function normaliseGraphLabel(label) {
-  return (label || '').trim().toLocaleLowerCase();
-}
-
-function buildGraphData(mode, enabled) {
-  const nodes = [];
-  const links = [];
-  const nodeById = new Map();
-  const linkKeys = new Set();
-  const modelsByLabel = new Map(DATA.models.map(m => [normaliseGraphLabel(m.label), m]));
-
-  const addNode = node => {
-    if (!nodeById.has(node.id)) {
-      node.radius = node.kind === 'model' ? 16 : (node.kind === 'source' ? 11 : 9);
-      nodeById.set(node.id, node);
-      nodes.push(node);
-    }
-    return nodeById.get(node.id);
-  };
-  const addModel = model => addNode({
-    id: 'model:' + model.uri,
-    label: model.label,
-    kind: 'model',
-    status: model.review_status,
-    definition: model.definition,
-    uri: model.uri,
-    model,
-  });
-  const addConcept = (kind, label, definition) => addNode({
-    id: `concept:${kind}:${label}`,
-    label,
-    kind,
-    definition: definition || '',
-  });
-  const addLink = (source, target, relation, label, directed = true, symmetric = false) => {
-    const sourceId = typeof source === 'string' ? source : source.id;
-    const targetId = typeof target === 'string' ? target : target.id;
-    if (!nodeById.has(sourceId) || !nodeById.has(targetId) || sourceId === targetId) return;
-    const endpoints = symmetric ? [sourceId, targetId].sort() : [sourceId, targetId];
-    const key = `${relation}|${endpoints[0]}|${endpoints[1]}|${label}`;
-    if (linkKeys.has(key)) return;
-    linkKeys.add(key);
-    links.push({ id: 'edge:' + links.length, sourceId, targetId, relation, label, directed });
-  };
-  const relatedModel = label => modelsByLabel.get(normaliseGraphLabel(label));
-
-  const addModelRelationships = (model, node) => {
-    if (enabled.has('generalizes')) {
-      (model.generalizes || []).forEach(label => {
-        const targetModel = relatedModel(label);
-        if (targetModel) addLink(node, addModel(targetModel), 'generalizes', 'generalizes');
-      });
-      (model.generalized_by || []).forEach(label => {
-        const sourceModel = relatedModel(label);
-        if (sourceModel) addLink(addModel(sourceModel), node, 'generalizes', 'generalizes');
-      });
-    }
-    if (enabled.has('alternative_to')) {
-      (model.alternative_to || []).forEach(label => {
-        const otherModel = relatedModel(label);
-        if (otherModel) addLink(node, addModel(otherModel), 'alternative_to', 'alternative to', false, true);
-      });
-    }
-  };
-
-  const addTaxonomy = (model, node) => {
-    if (enabled.has('classification')) {
-      [...new Set([...(model.asserted_types || []), ...(model.inferred_types || [])])].forEach(label => {
-        addLink(node, addConcept('type', label, 'RDF/OWL classification'), 'classification', 'classified as');
-      });
-    }
-    if (enabled.has('model_family') && model.model_family) {
-      addLink(node, addConcept('family', model.model_family, 'Quantitative-model family'), 'model_family', 'belongs to');
-    }
-    if (enabled.has('numerical_method') && model.numerical_method) {
-      addLink(node, addConcept('method', model.numerical_method, 'Numerical or analytical method'), 'numerical_method', 'uses method');
-    }
-    if (enabled.has('applies_to')) {
-      ((model.fibo_links && model.fibo_links.appliesTo) || []).forEach(label => {
-        addLink(node, addConcept('instrument', label, 'Instrument or domain linked through FIBO'), 'applies_to', 'applies to');
-      });
-    }
-    if (enabled.has('exercise_convention')) {
-      ((model.fibo_links && model.fibo_links.requiresExerciseConvention) || []).forEach(label => {
-        addLink(node, addConcept('convention', label, 'Required exercise convention'), 'exercise_convention', 'requires');
-      });
-    }
-  };
-
-  if (mode === 'landscape') {
-    DATA.models.forEach(model => addModel(model));
-    DATA.models.forEach(model => {
-      const node = nodeById.get('model:' + model.uri);
-      addModelRelationships(model, node);
-      addTaxonomy(model, node);
-    });
+function provenanceLine(m, field) {
+  const p = (m.field_provenance || {})[field];
+  if (!p) return "";
+  const bits = [];
+  if (p.method === "human") {
+    bits.push(`<span><b>entered by hand</b> — ${esc(p.entered_by || "a reviewer")}</span>`);
+  } else if (p.agreement && p.rounds_run) {
+    bits.push(`<span>consensus <b>${p.agreement} of ${p.rounds_run}</b> `
+              + `independently phrased questions agreed</span>`);
   } else {
-    const model = DATA.models.find(m => m.uri === selectedModel) || DATA.models[0];
-    if (!model) return { nodes, links, focusId: null };
-    const modelNode = addModel(model);
-    addModelRelationships(model, modelNode);
-    addTaxonomy(model, modelNode);
-
-    const sourceNodes = new Map();
-    const addSource = source => {
-      const sourceKey = source.uri || source.url || source.title || source.citation;
-      if (!sourceKey) return null;
-      if (sourceNodes.has(sourceKey)) return sourceNodes.get(sourceKey);
-      const sourceNode = addNode({
-        id: 'source:' + sourceKey,
-        label: source.title || source.citation || sourceKey,
-        kind: 'source',
-        definition: source.claim_text || source.citation || '',
-        uri: source.uri || '',
-        url: source.url || '',
-      });
-      sourceNodes.set(sourceKey, sourceNode);
-      if (source.uri) sourceNodes.set(source.uri, sourceNode);
-      return sourceNode;
-    };
-
-    if (enabled.has('sources')) {
-      (model.sources || []).forEach(source => {
-        const sourceNode = addSource(source);
-        if (sourceNode) addLink(modelNode, sourceNode, 'sources', 'documented by');
-      });
-    }
-
-    const detailSpecs = [
-      ['inputs', 'input', 'has input'],
-      ['outputs', 'output', 'produces'],
-      ['assumptions', 'assumption', 'assumes'],
-      ['limitations', 'limitation', 'has limitation'],
-      ['calibration_parameters', 'calibration_parameter', 'calibrates'],
-      ['equations', 'equation', 'defined by'],
-    ];
-    detailSpecs.forEach(([field, kind, linkLabel]) => {
-      if (!enabled.has(field)) return;
-      (model[field] || []).forEach((item, index) => {
-        const itemKey = item.uri || `${model.uri}:${field}:${index}`;
-        const itemNode = addNode({
-          id: `fact:${kind}:${itemKey}`,
-          label: item.label || item.title || field,
-          kind,
-          definition: item.definition || item.comment || item.latex || '',
-          uri: item.uri || '',
-        });
-        addLink(modelNode, itemNode, field, linkLabel);
-        if (enabled.has('sources')) {
-          (item.evidence || []).forEach(evidence => {
-            const sourceNode = sourceNodes.get(evidence.uri) || addSource(evidence);
-            if (sourceNode) addLink(itemNode, sourceNode, 'sources', 'supported by');
-          });
-        }
-      });
-    });
-
-    if (enabled.has('implementation') && model.implementation) {
-      const implementation = model.implementation;
-      const label = implementation.python_path || `implementation (${implementation.status || 'unknown'})`;
-      const implementationNode = addNode({
-        id: `implementation:${model.uri}`,
-        label,
-        kind: 'implementation',
-        definition: implementation.error || `Implementation status: ${implementation.status || 'unknown'}`,
-      });
-      addLink(modelNode, implementationNode, 'implementation', 'implemented by');
+    bits.push(`<span><b>${esc(p.method || "agent-researched")}</b></span>`);
+  }
+  if (p.verdict) {
+    const good = p.verdict === "supported";
+    bits.push(`<span>cross-examined → <b style="color:${
+      good ? "var(--ok)" : "var(--gap)"}">${esc(p.verdict)}</b></span>`);
+  }
+  const byUri = new Map((m.sources || []).map(source => [source.uri, source]));
+  const evidence = [...new Set((p.evidence || []).map(uri => byUri.get(uri)).filter(Boolean))];
+  if (evidence.length) {
+    bits.push(`<span>source ${evidence.map(source => source.url
+      ? `<a href="${esc(source.url)}" target="_blank" rel="noopener">${
+          esc(source.title || source.url)}</a>`
+      : esc(source.title || source.uri)).join(", ")}</span>`);
+    const claims = evidence.filter(source => source.claim_text);
+    if (claims.length) {
+      bits.push(`<details><summary>review the supporting claim</summary>${claims.map(source =>
+        `<div class="claim"><b>${esc(source.title || "Source")}</b><br>${
+          esc(source.claim_text)}</div>`).join("")}</details>`);
     }
   }
-
-  links.forEach(link => {
-    link.source = nodeById.get(link.sourceId);
-    link.target = nodeById.get(link.targetId);
-  });
-  nodes.forEach(node => {
-    const degree = links.filter(link => link.sourceId === node.id || link.targetId === node.id).length;
-    node.degree = degree;
-    node.radius += Math.min(5, degree * .28);
-  });
-  return { nodes, links, focusId: 'model:' + selectedModel };
+  return bits.length ? `<div class="prov">${bits.join("")}</div>` : "";
 }
 
-function hashGraphId(value) {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+function fieldBlock(m, field) {
+  const gloss = (DATA.field_gloss || {})[field] || "";
+  const head = `<div class="fname">${title(field)}</div>
+                <div class="gloss">${esc(gloss)}</div>`;
+
+  if (field === "definition") {
+    return `<div class="field"><div class="row"><div class="grow">${head}</div>
+      <button class="act ghost" data-edit="${esc(m.label)}|${field}">edit</button>
+      </div><div>${esc(m.definition || "")}</div>${provenanceLine(m, field)}</div>`;
   }
-  return hash >>> 0;
-}
-
-function layoutGraph(nodes, links, width, height, focusId, mode) {
-  const centreX = width / 2;
-  const centreY = height / 2;
-  const ring = Math.min(width, height) * (mode === 'landscape' ? .33 : .28);
-  nodes.forEach((node, index) => {
-    if (node.id === focusId) {
-      node.x = centreX;
-      node.y = centreY;
-    } else {
-      const hash = hashGraphId(node.id);
-      const angle = (hash % 3600) / 3600 * Math.PI * 2;
-      const spread = .62 + ((hash >>> 12) % 100) / 180;
-      const kindBoost = node.kind === 'model' ? .72 : 1;
-      node.x = centreX + Math.cos(angle) * ring * spread * kindBoost;
-      node.y = centreY + Math.sin(angle) * ring * spread * kindBoost;
-    }
-    node.vx = 0;
-    node.vy = 0;
-  });
-
-  const iterations = nodes.length > 70 ? 250 : 210;
-  for (let tick = 0; tick < iterations; tick++) {
-    const alpha = 1 - tick / iterations;
-    for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      for (let j = i + 1; j < nodes.length; j++) {
-        const b = nodes[j];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let distanceSquared = dx * dx + dy * dy;
-        if (distanceSquared < .01) {
-          dx = ((i + 1) * 17 % 11) - 5;
-          dy = ((j + 1) * 13 % 11) - 5;
-          distanceSquared = dx * dx + dy * dy;
-        }
-        const distance = Math.sqrt(distanceSquared);
-        const minimum = a.radius + b.radius + (a.kind === 'model' && b.kind === 'model' ? 34 : 23);
-        const repulsion = (mode === 'landscape' ? 900 : 650) * alpha / Math.max(70, distanceSquared);
-        const collision = distance < minimum ? (minimum - distance) * .055 : 0;
-        const force = repulsion + collision;
-        const ux = dx / distance;
-        const uy = dy / distance;
-        a.vx -= ux * force;
-        a.vy -= uy * force;
-        b.vx += ux * force;
-        b.vy += uy * force;
-      }
-    }
-
-    links.forEach(link => {
-      const dx = link.target.x - link.source.x;
-      const dy = link.target.y - link.source.y;
-      const distance = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-      const desired = link.relation === 'generalizes' || link.relation === 'alternative_to'
-        ? 175 : (link.relation === 'sources' ? 145 : 112);
-      const spring = (distance - desired) * .0105 * alpha;
-      const ux = dx / distance;
-      const uy = dy / distance;
-      link.source.vx += ux * spring;
-      link.source.vy += uy * spring;
-      link.target.vx -= ux * spring;
-      link.target.vy -= uy * spring;
-    });
-
-    nodes.forEach(node => {
-      node.vx += (centreX - node.x) * .0018 * alpha;
-      node.vy += (centreY - node.y) * .0018 * alpha;
-      node.vx *= .82;
-      node.vy *= .82;
-      node.x += Math.max(-13, Math.min(13, node.vx));
-      node.y += Math.max(-13, Math.min(13, node.vy));
-    });
-
-    const focus = nodes.find(node => node.id === focusId);
-    if (focus) {
-      focus.x = centreX;
-      focus.y = centreY;
-      focus.vx = 0;
-      focus.vy = 0;
-    }
+  if (field === "label") {
+    return `<div class="field"><div class="row"><div class="grow">${head}</div>
+      <button class="act ghost" data-edit="${esc(m.label)}|${field}">edit</button>
+      </div><div>${esc(m.label || "")}</div>${provenanceLine(m, field)}</div>`;
   }
+
+  if (field === "sources") {
+    const nd = (m.not_determined || []).includes(field);
+    const rows = (m.sources || []).map(s => `<tr>
+        <td>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${
+          esc(s.title || s.url)}</a>` : esc(s.title || "")}</td>
+        <td>${esc(s.creators || "")}${s.year ? " (" + esc(s.year) + ")" : ""}</td>
+        <td><span class="chip">${esc(s.source_type || "")}</span></td>
+        <td>${esc(s.source_role || "")}</td></tr>`).join("");
+    return `<div class="field"><div class="row"><div class="grow">${head}</div>
+      <button class="act ghost" data-edit="${esc(m.label)}|${field}">edit</button>
+      ${nd ? "" : `<button class="act ghost" data-gap="${esc(m.label)}|${field}">flag gap</button>`}
+      ${nd ? `<button class="act ghost" data-refine="${esc(m.label)}|${field}">research</button>` : ""}
+      </div>
+      ${nd ? `<div class="gapline">× foundational literature was not established — evidence pages for other fields remain below</div>` : ""}
+      <div class="scroll"><table><thead><tr><th>Title</th><th>Authors</th>
+      <th>Type</th><th>Role</th></tr></thead><tbody>${
+        rows || '<tr><td colspan="4" class="undeclared">no sources</td></tr>'
+      }</tbody></table></div>${provenanceLine(m, field)}</div>`;
+  }
+
+  const items = m[field] || [];
+  const nd = (m.not_determined || []).includes(field);
+  const na = (m.not_applicable || []).includes(field);
+  let body;
+  if (items.length) {
+    body = `<ul class="items">` + items.map(i => `<li>
+        <b>${esc(i.label)}</b>${i.symbol ? ' <span>(' + esc(i.symbol) + ')</span>' : ""
+        }${i.definition ? " — <span>" + esc(i.definition) + "</span>" : ""}
+        ${i.latex ? `<div class="latex">${esc(i.latex)}</div>` : ""}
+      </li>`).join("") + `</ul>`;
+  } else if (nd) {
+    body = `<div class="gapline">✗ research could not establish this — this is a task</div>`;
+  } else if (na) {
+    body = `<div class="gapline na">— not applicable to this kind of model</div>`;
+  } else {
+    body = `<div class="undeclared">absent and undeclared — a defect in this record</div>`;
+  }
+  return `<div class="field">
+    <div class="row"><div class="grow">${head}</div>
+      <button class="act ghost" data-edit="${esc(m.label)}|${field}">edit</button>
+      ${nd ? "" : `<button class="act ghost" data-gap="${esc(m.label)}|${field}">flag gap</button>`}
+      ${(nd || na) ? `<button class="act ghost" data-refine="${esc(m.label)}|${field}">research</button>` : ""}
+    </div>
+    ${body}${provenanceLine(m, field)}</div>`;
 }
 
-function graphSvgElement(name, attributes = {}) {
-  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
-  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-  return element;
+function renderReview() {
+  if (!DATA.models.length) {
+    $("tab-review").innerHTML = `<div class="panel">
+      <b>The graph is empty.</b><div class="gloss">Use the
+      <i>Research a model</i> tab to build the first record, or run
+      <code>python model_research.py research "&lt;name&gt;"</code>.</div></div>`;
+    return;
+  }
+  $("tab-review").innerHTML = DATA.models.map(m => {
+    const issues = (m.validation || {}).draft || [];
+    const approvalIssues = (m.validation || {}).approval || [];
+    return `<div class="panel">
+      <div class="row">
+        <div class="grow"><b style="font-size:15px">${esc(m.label)}</b>
+          ${statusChip(m)}
+          <span class="chip">${esc(m.partition)}</span>
+          ${(m.not_determined || []).length
+            ? `<span class="chip gapchip">${m.not_determined.length} open gap${
+                m.not_determined.length > 1 ? "s" : ""}</span>` : ""}
+        </div>
+        ${m.partition === "draft" ? `
+          <button class="act ghost" data-refine="${esc(m.label)}|">research gaps</button>
+          <button class="act" data-approve="${esc(m.label)}"
+            ${approvalIssues.length ? "disabled" : ""}>approve</button>` : ""}
+      </div>
+      ${approvalIssues.length && m.partition === "draft" ? `<div class="prov">
+        <span>blocked from approval: ${esc(approvalIssues.join("; "))}</span></div>` : ""}
+      ${issues.length ? `<div class="banner err" style="margin-top:10px">
+        This record does not validate: ${esc(issues.join("; "))}</div>` : ""}
+      ${(DATA.fields || []).map(f => fieldBlock(m, f)).join("")}
+    </div>`;
+  }).join("");
+  wireRecordButtons();
 }
 
-function shortGraphLabel(label, maximum = 32) {
-  const text = (label || '').trim();
-  return text.length > maximum ? text.slice(0, maximum - 1) + '\u2026' : text;
+function wireRecordButtons() {
+  document.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
+    const who = prompt("Approve as (your name):", "");
+    if (!who) return;
+    await act({ action: "approve", query: b.dataset.approve, approver: who });
+  });
+  document.querySelectorAll("[data-gap]").forEach(b => b.onclick = async () => {
+    const [model, field] = b.dataset.gap.split("|");
+    const applicable = field === "sources" ? false : confirm(
+      `OK = this field is NOT APPLICABLE to ${model} (no research will ever close it).\n` +
+      `Cancel = research could not determine it (it stays a task).`);
+    await act({ action: "flag-gap", query: model, field, applicable });
+  });
+  document.querySelectorAll("[data-refine]").forEach(b => b.onclick = async () => {
+    const [model, field] = b.dataset.refine.split("|");
+    await startRun({ action: "refine", query: model, field: field || "" });
+  });
+  document.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => {
+    const [model, field] = b.dataset.edit.split("|");
+    openEditor(model, field);
+  });
 }
 
-function nodeGraphColour(node) {
-  return node.kind === 'model' ? modelNodeColour(node.status) : (GRAPH_KIND_META[node.kind]?.colour || '#68737d');
+function openEditor(model, field) {
+  const record = DATA.models.find(m => m.label === model) || {};
+  const current = ["label", "definition"].includes(field)
+    ? (record[field] || "")
+    : field === "sources"
+    ? (record.sources || []).map(s => ({ id: s.id || "", title: s.title,
+        creators: s.creators, year: s.year ? Number(s.year) : null, url: s.url,
+        source_type: s.source_type || "WebSource",
+        source_role: s.source_role || "unclassified",
+        claim_text: s.claim_text || "", retrieval_date: s.retrieval_date || "",
+        cited_urls: s.cited_urls || [] }))
+    : (record[field] || []).map(i => ({ local_name: i.local_name, label: i.label,
+        definition: i.definition || "", ...(i.symbol ? { symbol: i.symbol } : {}),
+        ...(i.latex ? { latex: i.latex } : {}) }));
+  const shape = SCHEMA && SCHEMA.shapes ? SCHEMA.shapes[field] : "";
+  ACTIVE = "review";
+  const box = document.createElement("div");
+  box.className = "panel";
+  box.innerHTML = `<b>Edit ${title(field)} — ${esc(model)}</b>
+    <div class="gloss">${esc(shape)}</div>
+    <div class="gloss">Checked against the same shape the pipeline uses. A value it
+      would reject is rejected here too. Saved values are marked
+      <b>entered by hand</b> and never blended with researched ones.</div>
+    <textarea id="edit-value">${esc(JSON.stringify(current, null, 2))}</textarea>
+    <div class="row" style="margin-top:8px">
+      <input id="edit-who" placeholder="your name" class="grow">
+      <button class="act" id="edit-save">save</button>
+      <button class="act ghost" id="edit-cancel">cancel</button>
+    </div>`;
+  $("tab-review").prepend(box);
+  $("edit-cancel").onclick = () => box.remove();
+  $("edit-save").onclick = async () => {
+    const who = $("edit-who").value.trim();
+    if (!who) { notice("Name yourself before saving an edit.", "err"); return; }
+    await act({ action: "set-field", query: model, field,
+                approver: who, value: $("edit-value").value });
+    box.remove();
+  };
+}
+
+// ---------------------------------------------------------------- research
+
+function renderResearch() {
+  const fields = (SCHEMA && SCHEMA.research_fields) || [];
+  $("tab-research").innerHTML = `<div class="panel">
+    <b>Research a model</b>
+    <div class="gloss">Type any model name. A coordinator agent establishes which
+      model it is, then one agent per field researches that field on its own,
+      asking three independently phrased questions and admitting a value only
+      when they agree. Takes a few minutes and costs real money. Nothing here
+      needs a code or schema change to accept a model it has never seen.</div>
+    <div class="row" style="margin-top:10px">
+      <input id="new-model" class="grow"
+             placeholder="e.g. Derman-Kani implied binomial tree">
+      <button class="act" id="go-research">research</button>
+    </div>
+    <div id="run-view" style="margin-top:14px"></div>
+  </div>
+  <div class="panel"><b>Fields each run researches</b>
+    <div class="gloss">${fields.map(f => title(f)).join(" · ") || "&mdash;"}</div>
+  </div>`;
+  $("go-research").onclick = () => {
+    const name = $("new-model").value.trim();
+    if (name) startRun({ action: "research", query: name });
+  };
+}
+
+function renderRun(run) {
+  const byField = {};
+  (run.events || []).forEach(e => {
+    if (!e.field) return;
+    const k = e.field;
+    byField[k] = byField[k] || { field: k, status: "queued", detail: "" };
+    if (e.kind === "round") { byField[k].detail = e.detail || ""; }
+    if (["field", "coordinator", "crossexam", "consensus"].includes(e.kind)) {
+      byField[k].status = e.status; byField[k].detail = e.detail || byField[k].detail;
+    }
+  });
+  const mark = s => s === "complete" || s === "done" || s === "supported"
+    ? ["ok", "✓"] : s === "gap" || s === "error" || s === "unsupported"
+    ? ["gap", "✗"] : s === "running" ? ["run", "⋯"] : ["wait", "·"];
+  const lines = Object.values(byField).map(f => {
+    const [cls, ch] = mark(f.status);
+    return `<div class="runline"><span class="m ${cls}">${ch}</span>
+      <span>${esc(title(f.field))}</span>
+      <span style="color:var(--muted)">${esc(f.detail || f.status)}</span>
+      <span></span></div>`;
+  }).join("");
+  const state = run.state === "running" ? "running" : run.state;
+  return `<div class="row"><b>${esc(run.query || "")}</b>
+      <span class="chip">${esc(state)}</span>
+      <span class="chip">$${(run.cost_usd || 0).toFixed(2)}</span></div>
+    <div style="margin-top:8px">${lines || '<span class="gloss">starting…</span>'}</div>
+    ${run.report ? `<div class="log" style="margin-top:10px">${
+      esc(JSON.stringify(run.report, null, 2))}</div>` : ""}`;
+}
+
+async function startRun(body) {
+  notice("");
+  const view = $("run-view");
+  if (view) view.innerHTML = '<span class="gloss">starting…</span>';
+  let res;
+  try {
+    res = await (await fetch("./api/action", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+  } catch (e) { notice("The workbench server is not running.", "err"); return; }
+  if (!res.ok) { notice(res.error || "Action refused.", "err"); return; }
+  if (!res.run_id) { await load(); return; }
+  if (POLL) clearInterval(POLL);
+  POLL = setInterval(async () => {
+    const run = await (await fetch("./api/run/" + res.run_id)).json();
+    const target = $("run-view");
+    if (target) target.innerHTML = renderRun(run);
+    if (run.state !== "running") {
+      clearInterval(POLL); POLL = null;
+      notice(run.state === "done" ? "Run finished." : "Run failed — see the report.",
+             run.state === "done" ? "ok" : "err");
+      await load();
+      const again = $("run-view");
+      if (again) again.innerHTML = renderRun(run);
+    }
+  }, 1500);
+}
+
+async function act(body) {
+  notice("working…");
+  try {
+    const res = await (await fetch("./api/action", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    if (!res.ok) { notice(res.error || "Action refused.", "err"); return; }
+    notice("Done.", "ok");
+    await load();
+  } catch (e) { notice("The workbench server is not running.", "err"); }
+}
+
+// ------------------------------------------------------------ graph
+//
+// Two modes. The overview draws every model and the shared nodes between them.
+// Focusing a model draws THAT model's own structure - its equations, inputs,
+// parameters - and then one hop further to whichever other models reach the
+// same shared nodes. Relationship toggles decide which edges exist at all, so
+// "what do these models have in common through their calibration parameters"
+// is two clicks rather than a query.
+
+const FIELD_COLOR = {
+  instruments: "#2c6e49", equations: "#7a5c9e", inputs: "#2f5d8a",
+  outputs: "#1f7a8c", calibration_parameters: "#9a6a00",
+  assumptions: "#6b6b64", limitations: "#a33a2c", sources: "#8a6d3b",
+};
+const GRAPH_FIELDS = ["instruments", "equations", "inputs", "outputs",
+  "calibration_parameters", "assumptions", "limitations", "sources"];
+
+// `bridged` means the same thing in both modes: keep only what actually
+// connects two models. Off by default, because the first view of a graph
+// should show what is there rather than what is rare.
+let GRAPH = { focus: null, fields: null, bridged: false };
+
+// What is currently on the canvas. Selection is resolved against this rather
+// than against a closure, so the pointer handlers can live on the <svg> itself.
+let PAINT = null;
+let SELECTED = null;
+
+function sharedIndex() {
+  const byUri = {};
+  (DATA.shared_nodes || []).forEach(s => { byUri[s.uri] = s; });
+  return byUri;
+}
+
+// The shared node a child reaches, if any. Instruments ARE the shared node;
+// inputs, outputs and parameters keep a per-model node that links to one.
+function sharedFor(field, item) {
+  if (field === "instruments") return item.uri;
+  return item.concept || null;
+}
+
+function modelOwning(uri, models) {
+  return models.find(m => m.uri === uri || uri.startsWith(m.uri + "_")) || null;
+}
+
+// Spread dense graphs over up to three concentric ellipses. The previous
+// single-ring layout became unreadable as soon as a document-derived record
+// contributed a few dozen inputs, outputs and equations.
+function ringPoint(index, total, cx, cy, radii, capacity = 18) {
+  const ringCount = Math.min(radii.length, Math.max(1, Math.ceil(total / capacity)));
+  const perRing = Math.ceil(total / ringCount);
+  const ring = Math.min(Math.floor(index / perRing), ringCount - 1);
+  const slot = index - ring * perRing;
+  const count = Math.min(perRing, total - ring * perRing);
+  const radius = radii[radii.length - ringCount + ring];
+  const angle = -Math.PI / 2 + (slot / Math.max(count, 1)) * Math.PI * 2
+    + ring * 0.09;
+  return {
+    angle,
+    x: cx + radius.x * Math.cos(angle),
+    y: cy + radius.y * Math.sin(angle),
+  };
 }
 
 function renderGraph() {
-  if (!DATA || !DATA.models.length) return;
-  const svg = document.getElementById('knowledgeGraph');
-  const wrap = document.getElementById('graphCanvasWrap');
-  const mode = document.getElementById('graphMode').value;
-  const enabled = GRAPH_FILTER_STATE[mode];
-  const width = Math.max(420, Math.round(wrap.clientWidth || 1000));
-  const height = Math.max(520, Math.round(svg.clientHeight || 650));
-  const graph = buildGraphData(mode, enabled);
-  layoutGraph(graph.nodes, graph.links, width, height, graph.focusId, mode);
+  const models = DATA.models || [];
+  if (!models.length) {
+    $("tab-graph").innerHTML = `<div class="panel">Nothing to draw yet.</div>`;
+    return;
+  }
+  if (!GRAPH.fields) GRAPH.fields = new Set(GRAPH_FIELDS.filter(f => f !== "sources"));
 
-  graphState = {
-    ...graph,
-    mode,
-    width,
-    height,
-    transform: { x: 0, y: 0, k: 1 },
-    selectedNodeId: null,
-    pointer: null,
-    nodeElements: new Map(),
-    edgeElements: new Map(),
-    edgeLabelElements: new Map(),
-  };
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.replaceChildren();
+  const focused = GRAPH.focus ? models.find(m => m.uri === GRAPH.focus) : null;
+  if (GRAPH.focus && !focused) GRAPH.focus = null;
 
-  const svgTitle = graphSvgElement('title', { id: 'graphSvgTitle' });
-  svgTitle.textContent = 'Quant-model knowledge graph';
-  const svgDescription = graphSvgElement('desc', { id: 'graphSvgDesc' });
-  svgDescription.textContent = `${graph.nodes.length} nodes and ${graph.links.length} visible relationships. Use Tab to focus nodes and Enter to inspect one.`;
-  svg.append(svgTitle, svgDescription);
-
-  const defs = graphSvgElement('defs');
-  [...new Set(graph.links.filter(link => link.directed).map(link => link.relation))].forEach(relation => {
-    const marker = graphSvgElement('marker', {
-      id: 'graph-arrow-' + relation,
-      viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse',
-    });
-    marker.appendChild(graphSvgElement('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: GRAPH_RELATIONS[relation].colour }));
-    defs.appendChild(marker);
-  });
-  svg.appendChild(defs);
-  svg.appendChild(graphSvgElement('rect', { class: 'graph-bg', x: '0', y: '0', width, height }));
-  for (let x = 40; x < width; x += 80) svg.appendChild(graphSvgElement('line', { class: 'graph-grid-line', x1: x, y1: 0, x2: x, y2: height }));
-  for (let y = 40; y < height; y += 80) svg.appendChild(graphSvgElement('line', { class: 'graph-grid-line', x1: 0, y1: y, x2: width, y2: y }));
-
-  const viewport = graphSvgElement('g', { class: 'graph-viewport' });
-  const edgeLayer = graphSvgElement('g', { class: 'graph-edges' });
-  const edgeLabelLayer = graphSvgElement('g', { class: 'graph-edge-labels' });
-  const nodeLayer = graphSvgElement('g', { class: 'graph-nodes' });
-  viewport.append(edgeLayer, edgeLabelLayer, nodeLayer);
-  svg.appendChild(viewport);
-  graphState.viewport = viewport;
-
-  graph.links.forEach(link => {
-    const line = graphSvgElement('line', {
-      class: 'graph-edge',
-      stroke: GRAPH_RELATIONS[link.relation].colour,
-      'marker-end': link.directed ? `url(#graph-arrow-${link.relation})` : '',
-    });
-    const title = graphSvgElement('title');
-    title.textContent = `${link.source.label} ${link.label} ${link.target.label}`;
-    line.appendChild(title);
-    edgeLayer.appendChild(line);
-    graphState.edgeElements.set(link.id, line);
-
-    if (document.getElementById('graphEdgeLabels').checked) {
-      const label = graphSvgElement('text', { class: 'graph-edge-label' });
-      label.textContent = link.label;
-      edgeLabelLayer.appendChild(label);
-      graphState.edgeLabelElements.set(link.id, label);
-    }
+  const counts = {};
+  GRAPH_FIELDS.forEach(f => {
+    counts[f] = focused ? (focused[f] || []).length
+      : models.reduce((n, m) => n + (m[f] || []).length, 0);
   });
 
-  graph.nodes.forEach((node, index) => {
-    const group = graphSvgElement('g', {
-      class: `graph-node${node.kind === 'model' ? ' is-model' : ''}`,
-      tabindex: '0', role: 'button',
-      'aria-label': `${node.kind === 'model' ? node.status + ' model' : (GRAPH_KIND_META[node.kind]?.label || node.kind)}: ${node.label}`,
+  $("tab-graph").innerHTML = `<div class="panel">
+    <div class="row">
+      <div><b>Knowledge graph</b></div>
+      <div class="grow"></div>
+      <label class="gloss" style="margin:0">focus</label>
+      <select id="g-focus" style="width:auto;min-width:230px">
+        <option value="">All models (shared nodes only)</option>
+        ${models.map(m => `<option value="${esc(m.uri)}"
+          ${GRAPH.focus === m.uri ? "selected" : ""}>${esc(m.label)}</option>`).join("")}
+      </select>
+      <label class="gloss" style="margin:0;white-space:nowrap">
+        <input type="checkbox" id="g-bridged" ${GRAPH.bridged ? "checked" : ""}
+               style="width:auto"> only what two models share
+      </label>
+    </div>
+    <div class="gloss" style="margin-top:8px">
+      ${focused
+        ? "This model's own structure, plus one hop to any model reaching the same shared node."
+        : "Models, and the shared instruments and quantities between them. Pick a model to open it up."}
+      Click a relationship below to show or hide it; click any model node to focus it.
+    </div>
+    <div class="row" style="gap:6px;margin:8px 0 4px">
+      ${GRAPH_FIELDS.map(f => `<button class="chip fchip" data-field="${f}"
+        style="cursor:pointer;border:1px solid ${GRAPH.fields.has(f) ? FIELD_COLOR[f] : "var(--line)"};
+               color:${GRAPH.fields.has(f) ? FIELD_COLOR[f] : "var(--muted)"};
+               opacity:${GRAPH.fields.has(f) ? 1 : .45}">
+        ${title(f)}${counts[f] ? " · " + counts[f] : ""}</button>`).join("")}
+    </div>
+    <svg class="graph" viewBox="0 0 1100 560"><g id="gz"></g></svg>
+    <div id="node-info" class="ninfo">
+      <span class="hint">Click any node - or its label - for its details.</span></div>
+  </div>`;
+
+  $("g-focus").onchange = e => { GRAPH.focus = e.target.value || null; renderGraph(); };
+  $("g-bridged").onchange = e => { GRAPH.bridged = e.target.checked; renderGraph(); };
+  document.querySelectorAll(".fchip").forEach(b => b.onclick = () => {
+    const f = b.dataset.field;
+    if (GRAPH.fields.has(f)) GRAPH.fields.delete(f); else GRAPH.fields.add(f);
+    renderGraph();
+  });
+
+  const byUri = sharedIndex();
+  if (focused) drawFocused(models, byUri, focused); else drawOverview(models, byUri);
+  wireCanvas();
+}
+
+// ---- overview: models, and what they share -------------------------------
+
+function drawOverview(models, sharedBy) {
+  const cx = 550, cy = 280;
+  const nodes = [], edges = [], at = {};
+
+  models.forEach((m, i) => {
+    const a = -Math.PI / 2 + (i / models.length) * Math.PI * 2;
+    at[m.uri] = nodes.length;
+    nodes.push({ uri: m.uri, label: m.label, kind: "model",
+                 x: cx + 200 * Math.cos(a), y: cy + 165 * Math.sin(a) });
+  });
+
+  // A shared node is drawn only if some ENABLED relationship reaches it.
+  const reached = {};
+  models.forEach(m => GRAPH_FIELDS.forEach(f => {
+    if (!GRAPH.fields.has(f)) return;
+    (m[f] || []).forEach(item => {
+      const s = sharedFor(f, item);
+      if (!s || !sharedBy[s]) return;
+      if (!reached[s]) reached[s] = { field: f, models: new Set() };
+      reached[s].models.add(m.uri);
     });
-    group.dataset.nodeIndex = String(index);
-    group.appendChild(graphSvgElement('circle', { class: 'node-halo', r: node.radius + 5 }));
-    group.appendChild(graphSvgElement('circle', { class: 'node-shape', r: node.radius, fill: nodeGraphColour(node) }));
-    const label = graphSvgElement('text', { class: 'node-label', x: node.radius + 6, y: '3.5' });
-    label.textContent = shortGraphLabel(node.label, node.kind === 'source' ? 27 : 34);
-    group.appendChild(label);
-    const title = graphSvgElement('title');
-    title.textContent = node.label;
-    group.appendChild(title);
-    group.addEventListener('pointerdown', event => beginGraphNodeDrag(event, node));
-    group.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        selectGraphNode(node.id);
+  }));
+
+  const keys = Object.keys(reached)
+    .filter(s => !GRAPH.bridged || reached[s].models.size > 1);
+  keys.forEach((s, i) => {
+    const p = ringPoint(i, keys.length, cx, cy,
+      [{ x: 285, y: 145 }, { x: 375, y: 200 }, { x: 475, y: 245 }], 20);
+    const index = nodes.length;
+    nodes.push({ uri: s, label: sharedBy[s].label,
+                 kind: sharedBy[s].kind.toLowerCase(), field: reached[s].field,
+                 x: p.x, y: p.y });
+    reached[s].models.forEach(mu => edges.push(
+      { a: at[mu], b: index, field: reached[s].field }));
+  });
+
+  paint(nodes, edges, models, sharedBy, keys.length ? ""
+    : (GRAPH.bridged
+        ? "No node is shared by two models for the selected relationships. "
+          + "Untick the filter to see every shared node."
+        : "No shared nodes for the selected relationships."));
+}
+
+// ---- focused: one model, its structure, then one hop out ------------------
+
+function drawFocused(models, sharedBy, model) {
+  const cx = 550, cy = 280;
+  const nodes = [{ uri: model.uri, label: model.label, kind: "model",
+                   x: cx, y: cy, root: true }];
+  const edges = [];
+
+  const children = [];
+  GRAPH_FIELDS.forEach(f => {
+    if (!GRAPH.fields.has(f)) return;
+    (model[f] || []).forEach(item => children.push({ field: f, item }));
+  });
+  if (!children.length) {
+    paint(nodes, edges, models, sharedBy,
+          "No relationships selected, or this model has none of them.");
+    return;
+  }
+
+  // With the filter on, show only children that actually reach another model.
+  const kept = !GRAPH.bridged ? children : children.filter(c => {
+    const s = sharedFor(c.field, c.item);
+    return s && sharedBy[s] && (sharedBy[s].used_by || []).some(u => {
+      const owner = modelOwning(u, models);
+      return owner && owner.uri !== model.uri;
+    });
+  });
+  if (!kept.length) {
+    paint(nodes, edges, models, sharedBy,
+          "Nothing this model shares with another, for the selected relationships.");
+    return;
+  }
+
+  const peerLinks = {};
+  kept.forEach((c, i) => {
+    const p = ringPoint(i, kept.length, cx, cy,
+      [{ x: 170, y: 90 }, { x: 270, y: 155 }, { x: 385, y: 220 }], 14);
+    const a = p.angle;
+    const label = c.item.label || c.item.title || c.item.local_name || "";
+    const index = nodes.length;
+    nodes.push({ uri: c.item.uri, label,
+                 kind: c.field === "instruments" ? "instrument" : "child",
+                 field: c.field,
+                 x: p.x, y: p.y });
+    edges.push({ a: 0, b: index, field: c.field });
+
+    const s = sharedFor(c.field, c.item);
+    if (!s || !sharedBy[s]) return;
+    (sharedBy[s].used_by || []).forEach(u => {
+      const owner = modelOwning(u, models);
+      if (!owner || owner.uri === model.uri) return;
+      if (!peerLinks[owner.uri]) peerLinks[owner.uri] = [];
+      peerLinks[owner.uri].push({ a, from: index, field: c.field });
+    });
+  });
+
+  Object.keys(peerLinks).forEach(uri => {
+    const links = peerLinks[uri];
+    const mean = links.reduce((sum, l) => sum + l.a, 0) / links.length;
+    const peer = models.find(m => m.uri === uri);
+    const index = nodes.length;
+    nodes.push({ uri, label: peer.label, kind: "model",
+                 x: cx + 465 * Math.cos(mean), y: cy + 248 * Math.sin(mean) });
+    links.forEach(l => edges.push({ a: l.from, b: index, field: l.field, peer: true }));
+  });
+
+  paint(nodes, edges, models, sharedBy, "");
+}
+
+// ---- painting ------------------------------------------------------------
+
+function paint(nodes, edges, models, sharedBy, emptyNote) {
+  const gz = $("gz");
+  const clip = s => (s || "").length > 30 ? s.slice(0, 29) + "…" : (s || "");
+  gz.innerHTML =
+    edges.map(e => {
+      const colour = FIELD_COLOR[e.field] || "var(--line)";
+      return `<line x1="${nodes[e.a].x}" y1="${nodes[e.a].y}" x2="${nodes[e.b].x}"
+        y2="${nodes[e.b].y}" stroke="${colour}" stroke-width="${e.peer ? 1 : 1.5}"
+        stroke-opacity="${e.peer ? .45 : .75}"
+        ${e.peer ? 'stroke-dasharray="4 4"' : ""}/>`;
+    }).join("") +
+    nodes.map((n, i) => {
+      const fill = n.kind === "model" ? "var(--accent)"
+        : n.kind === "instrument" ? FIELD_COLOR.instruments
+        : (FIELD_COLOR[n.field] || "var(--muted)");
+      const r = n.root ? 13 : n.kind === "model" ? 8.5 : 5;
+      // The visible dot for a child is 5px across, which is not a target. An
+      // invisible disc gives every node the same generous hit area.
+      const left = n.x < 550;
+      const labelX = n.x + (left ? -r - 4 : r + 4);
+      return `<g data-node="${i}" style="cursor:pointer">
+        <circle class="nhit" cx="${n.x}" cy="${n.y}" r="${Math.max(r + 6, 11)}"/>
+        <circle class="ndot${n.root ? " nroot" : ""}" cx="${n.x}" cy="${n.y}"
+                r="${r}" fill="${fill}"
+                ${n.root ? 'stroke="var(--ink)" stroke-width="2"' : ""}/>
+        <text class="nlabel" x="${labelX}" y="${n.y + 3.5}"
+              text-anchor="${left ? "end" : "start"}"
+              font-weight="${n.kind === "model" ? 600 : 400}">${esc(clip(n.label))}</text>
+      </g>`;
+    }).join("");
+
+  PAINT = { nodes, models, sharedBy };
+  if (emptyNote) $("node-info").innerHTML = `<span class="hint">${esc(emptyNote)}</span>`;
+  // A redraw - a toggled relationship, a new focus - should keep whatever node
+  // was being read open, when that node is still on the canvas.
+  if (SELECTED) {
+    const again = nodes.findIndex(n => n.uri === SELECTED);
+    if (again >= 0) selectNode(again); else SELECTED = null;
+  }
+}
+
+// One place where a node click means something, for both the pointer handlers
+// and a redraw that lands on the same node again.
+function selectNode(i) {
+  if (!PAINT) return;
+  const n = PAINT.nodes[i];
+  if (!n) return;
+  if (n.kind === "model" && !n.root) {
+    SELECTED = null; GRAPH.focus = n.uri; renderGraph(); return;
+  }
+  SELECTED = n.uri;
+  const gz = $("gz");
+  gz.querySelectorAll(".ndot:not(.nroot)").forEach(c => {
+    c.removeAttribute("stroke"); c.removeAttribute("stroke-width");
+  });
+  const dot = gz.querySelector(`[data-node="${i}"] .ndot`);
+  if (dot) {
+    dot.setAttribute("stroke", "var(--ink)");
+    dot.setAttribute("stroke-width", "2");
+  }
+  describeNode(n, PAINT.models, PAINT.sharedBy);
+}
+
+// Everywhere this node actually appears in a record. A node carries nothing
+// but a label and a colour; the substance - symbol, definition, equation, the
+// sources behind it - lives on the per-model items that reach it, and in the
+// overview there is no focused model to read them from.
+function occurrencesOf(n, models) {
+  const rows = [];
+  models.forEach(m => GRAPH_FIELDS.forEach(f => {
+    (m[f] || []).forEach(item => {
+      if (item.uri === n.uri || sharedFor(f, item) === n.uri) {
+        rows.push({ model: m, field: f, item });
       }
     });
-    nodeLayer.appendChild(group);
-    graphState.nodeElements.set(node.id, group);
-  });
-
-  svg.onpointerdown = beginGraphPan;
-  svg.onpointermove = moveGraphPointer;
-  svg.onpointerup = endGraphPointer;
-  svg.onpointercancel = endGraphPointer;
-  svg.onwheel = zoomGraph;
-  renderGraphPositions();
-  fitGraphToView();
-  selectGraphNode(graph.focusId);
-
-  const focusModel = DATA.models.find(model => model.uri === selectedModel) || DATA.models[0];
-  document.getElementById('graphSubtitle').textContent = mode === 'landscape'
-    ? 'All models connected through shared classes, families, methods, instruments, and model-to-model links.'
-    : `Detailed facts and evidence surrounding ${focusModel.label}.`;
-  const isolatedModels = graph.nodes.filter(node => node.kind === 'model' && node.degree === 0).length;
-  document.getElementById('graphCounts').textContent = `${graph.nodes.length} nodes \u00b7 ${graph.links.length} relationships${isolatedModels ? ` \u00b7 ${isolatedModels} isolated models` : ''}`;
-  renderGraphLegend();
+  }));
+  return rows;
 }
 
-function renderGraphPositions() {
-  if (!graphState) return;
-  graphState.links.forEach(link => {
-    const dx = link.target.x - link.source.x;
-    const dy = link.target.y - link.source.y;
-    const distance = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-    const ux = dx / distance;
-    const uy = dy / distance;
-    const line = graphState.edgeElements.get(link.id);
-    line.setAttribute('x1', link.source.x + ux * (link.source.radius + 2));
-    line.setAttribute('y1', link.source.y + uy * (link.source.radius + 2));
-    line.setAttribute('x2', link.target.x - ux * (link.target.radius + 5));
-    line.setAttribute('y2', link.target.y - uy * (link.target.radius + 5));
-    const label = graphState.edgeLabelElements.get(link.id);
-    if (label) {
-      label.setAttribute('x', (link.source.x + link.target.x) / 2);
-      label.setAttribute('y', (link.source.y + link.target.y) / 2 - 4);
+function evidenceFor(model, item) {
+  const byUri = new Map((model.sources || []).map(source => [source.uri, source]));
+  return [...new Set(item.evidence || [])].map(u => byUri.get(u)).filter(Boolean);
+}
+
+function sourceLine(sources) {
+  if (!sources.length) return "";
+  const links = sources.map(source => source.url
+    ? `<a href="${esc(source.url)}" target="_blank" rel="noopener">${
+        esc(source.title || source.url)}</a>`
+    : esc(source.title || source.uri)).join(", ");
+  const claims = sources.filter(source => source.claim_text);
+  return `<div class="prov"><span>source ${links}</span>${claims.length
+    ? `<details><summary>review the supporting claim</summary>${claims.map(source =>
+        `<div class="claim"><b>${esc(source.title || "Source")}</b><br>${
+          esc(source.claim_text)}</div>`).join("")}</details>` : ""}</div>`;
+}
+
+function describeNode(n, models, sharedBy) {
+  const info = $("node-info");
+
+  if (n.kind === "model") {
+    const m = models.find(x => x.uri === n.uri) || {};
+    const gaps = m.not_determined || [];
+    info.innerHTML = `<div class="hdr">${esc(m.label || n.label)} ${statusChip(m)}
+        <span class="chip">${esc(m.partition || "")}</span></div>
+      ${m.definition ? `<div class="def">${esc(m.definition)}</div>` : ""}
+      <div class="prov">${GRAPH_FIELDS.map(f =>
+        `<span>${esc(title(f))} <b>${(m[f] || []).length}</b></span>`).join("")}</div>
+      ${gaps.length
+        ? `<div class="gapline">open gaps: ${esc(gaps.map(title).join(", "))}</div>`
+        : `<div class="prov"><span>no open gaps</span></div>`}
+      <div class="uri">${esc(n.uri)}</div>`;
+    return;
+  }
+
+  const rows = occurrencesOf(n, models);
+  const primary = rows.find(r => r.model.uri === GRAPH.focus) || rows[0] || null;
+  const field = n.field || (primary ? primary.field : "");
+  const shared = sharedBy[n.uri]
+    || (primary ? sharedBy[sharedFor(primary.field, primary.item)] : null);
+
+  if (!primary) {
+    info.innerHTML = `<div class="hdr">${esc(n.label)}</div>
+      <div class="hint">No record reaches this node.</div>
+      <div class="uri">${esc(n.uri)}</div>`;
+    return;
+  }
+
+  const detail = r => `${r.item.symbol
+      ? `<span class="chip">${esc(r.item.symbol)}</span>` : ""}
+    ${r.item.definition ? `<div class="def">${esc(r.item.definition)}</div>` : ""}
+    ${r.item.latex ? `<div class="latex">${esc(r.item.latex)}</div>` : ""}
+    ${sourceLine(evidenceFor(r.model, r.item))}`;
+
+  const others = rows.filter(r => r !== primary);
+  info.innerHTML = `<div class="hdr">${esc(n.label)}
+      <span class="chip" style="color:${FIELD_COLOR[field] || "var(--muted)"}">${
+        esc(title(field || ""))}</span></div>
+    <div class="prov"><span>in <b>${esc(primary.model.label)}</b></span>${
+      shared && shared.kind
+        ? `<span>shared ${esc(shared.kind.toLowerCase())}</span>` : ""}</div>
+    ${detail(primary)}
+    ${others.length
+      ? `<details open><summary>also in ${others.length} other record${
+          others.length > 1 ? "s" : ""}</summary>${others.map(r =>
+          `<div class="claim"><b>${esc(r.model.label)}</b> - ${esc(title(r.field))}
+            ${detail(r)}</div>`).join("")}</details>`
+      : shared
+        ? `<div class="prov"><span>no other model reaches this node</span></div>` : ""}
+    <div class="uri">${esc(n.uri)}</div>`;
+}
+
+function wireCanvas() {
+  const svg = document.querySelector("svg.graph"), gz = $("gz");
+  if (!svg) return;
+  const SLOP = 6;                       // px of travel still counted as a click
+  let scale = 1, tx = 0, ty = 0, press = null;
+  const apply = () => gz.setAttribute("transform",
+    `translate(${tx} ${ty}) scale(${scale})`);
+
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    scale = Math.min(4, Math.max(0.3, scale * (e.deltaY < 0 ? 1.12 : 0.89)));
+    apply();
+  }, { passive: false });
+
+  svg.addEventListener("pointerdown", e => {
+    // Which node the gesture STARTED on, read before any capture can retarget
+    // the event. Selection is decided from this, not from a click event.
+    const g = e.target.closest ? e.target.closest("[data-node]") : null;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0,
+              node: g ? +g.dataset.node : null };
+  });
+
+  svg.addEventListener("pointermove", e => {
+    if (!press || e.pointerId !== press.id) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    press.moved += Math.abs(dx) + Math.abs(dy);
+    press.x = e.clientX; press.y = e.clientY;
+    tx += dx; ty += dy; apply();
+    // Capture only once this is unmistakably a pan. Capturing on pointerdown
+    // sends the click to the <svg> rather than to the node group under the
+    // cursor, which is what stopped node clicks from registering at all.
+    if (press.moved > SLOP && !svg.hasPointerCapture(e.pointerId)) {
+      svg.setPointerCapture(e.pointerId);
     }
   });
-  graphState.nodes.forEach(node => {
-    const element = graphState.nodeElements.get(node.id);
-    element.setAttribute('transform', `translate(${node.x} ${node.y})`);
-    const label = element.querySelector('.node-label');
-    const placeLeft = node.x < graphState.width / 2 - 12;
-    label.setAttribute('x', placeLeft ? -(node.radius + 6) : node.radius + 6);
-    label.setAttribute('text-anchor', placeLeft ? 'end' : 'start');
-  });
-}
 
-function renderGraphLegend() {
-  if (!graphState) return;
-  const statuses = [...new Set(graphState.nodes.filter(node => node.kind === 'model').map(node => node.status))];
-  const kinds = [...new Set(graphState.nodes.filter(node => node.kind !== 'model').map(node => node.kind))];
-  const statusRows = statuses.map(status => `<div class="graph-legend-item"><span class="graph-legend-dot" style="background:${modelNodeColour(status)}"></span>${esc(status || 'Unclassified')} model</div>`);
-  const kindRows = kinds.map(kind => {
-    const meta = GRAPH_KIND_META[kind] || { label: kind, colour: '#68737d' };
-    return `<div class="graph-legend-item"><span class="graph-legend-dot" style="background:${meta.colour}"></span>${esc(meta.label)}</div>`;
-  });
-  document.getElementById('graphLegend').innerHTML = [...statusRows, ...kindRows].join('') || '<span class="log-note">No visible node types.</span>';
-}
-
-function applyGraphTransform() {
-  if (!graphState) return;
-  const { x, y, k } = graphState.transform;
-  graphState.viewport.setAttribute('transform', `translate(${x} ${y}) scale(${k})`);
-}
-
-function fitGraphToView() {
-  if (!graphState || !graphState.nodes.length) return;
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  graphState.nodes.forEach(node => {
-    const labelWidth = Math.min(190, (node.label || '').length * 6.1);
-    const placeLeft = node.x < graphState.width / 2 - 12;
-    minX = Math.min(minX, node.x - node.radius - 18 - (placeLeft ? labelWidth : 0));
-    minY = Math.min(minY, node.y - node.radius - 18);
-    maxX = Math.max(maxX, node.x + node.radius + 18 + (placeLeft ? 0 : labelWidth));
-    maxY = Math.max(maxY, node.y + node.radius + 18);
-  });
-  const contentWidth = Math.max(1, maxX - minX);
-  const contentHeight = Math.max(1, maxY - minY);
-  const scale = Math.max(.35, Math.min(1.35, (graphState.width - 50) / contentWidth, (graphState.height - 50) / contentHeight));
-  graphState.transform = {
-    k: scale,
-    x: (graphState.width - contentWidth * scale) / 2 - minX * scale,
-    y: (graphState.height - contentHeight * scale) / 2 - minY * scale,
+  // A drag must not also register as a click on whatever ended up under the
+  // cursor, or panning the canvas silently re-focuses the graph.
+  const release = e => {
+    if (!press || e.pointerId !== press.id) return;
+    const done = press;
+    press = null;
+    if (svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId);
+    if (done.moved > SLOP || done.node === null) return;
+    selectNode(done.node);
   };
-  applyGraphTransform();
+  svg.addEventListener("pointerup", release);
+  svg.addEventListener("pointercancel", release);
 }
 
-function graphPointFromEvent(event) {
-  const svg = document.getElementById('knowledgeGraph');
-  const rect = svg.getBoundingClientRect();
-  return {
-    x: (event.clientX - rect.left) * graphState.width / rect.width,
-    y: (event.clientY - rect.top) * graphState.height / rect.height,
-  };
-}
-
-function graphWorldPoint(event) {
-  const point = graphPointFromEvent(event);
-  return {
-    x: (point.x - graphState.transform.x) / graphState.transform.k,
-    y: (point.y - graphState.transform.y) / graphState.transform.k,
-  };
-}
-
-function beginGraphNodeDrag(event, node) {
-  if (event.button !== 0 || !graphState) return;
-  event.stopPropagation();
-  const svg = document.getElementById('knowledgeGraph');
-  svg.setPointerCapture(event.pointerId);
-  const point = graphWorldPoint(event);
-  graphState.pointer = {
-    type: 'node', pointerId: event.pointerId, node,
-    offsetX: node.x - point.x, offsetY: node.y - point.y,
-    startX: event.clientX, startY: event.clientY, moved: false,
-  };
-  svg.classList.add('is-dragging');
-}
-
-function beginGraphPan(event) {
-  if (event.button !== 0 || !graphState || event.target.closest('.graph-node')) return;
-  const svg = document.getElementById('knowledgeGraph');
-  svg.setPointerCapture(event.pointerId);
-  graphState.pointer = {
-    type: 'pan', pointerId: event.pointerId,
-    startX: event.clientX, startY: event.clientY,
-    originX: graphState.transform.x, originY: graphState.transform.y, moved: false,
-  };
-  svg.classList.add('is-panning');
-}
-
-function moveGraphPointer(event) {
-  if (!graphState || !graphState.pointer || graphState.pointer.pointerId !== event.pointerId) return;
-  const pointer = graphState.pointer;
-  const dx = event.clientX - pointer.startX;
-  const dy = event.clientY - pointer.startY;
-  if (Math.abs(dx) + Math.abs(dy) > 3) pointer.moved = true;
-  if (pointer.type === 'node') {
-    const point = graphWorldPoint(event);
-    pointer.node.x = point.x + pointer.offsetX;
-    pointer.node.y = point.y + pointer.offsetY;
-    renderGraphPositions();
-  } else {
-    const svg = document.getElementById('knowledgeGraph');
-    const rect = svg.getBoundingClientRect();
-    graphState.transform.x = pointer.originX + dx * graphState.width / rect.width;
-    graphState.transform.y = pointer.originY + dy * graphState.height / rect.height;
-    applyGraphTransform();
-  }
-}
-
-function endGraphPointer(event) {
-  if (!graphState || !graphState.pointer || graphState.pointer.pointerId !== event.pointerId) return;
-  const pointer = graphState.pointer;
-  if (!pointer.moved) {
-    if (pointer.type === 'node') selectGraphNode(pointer.node.id);
-    else clearGraphSelection();
-  }
-  graphState.pointer = null;
-  document.getElementById('knowledgeGraph').classList.remove('is-panning', 'is-dragging');
-}
-
-function zoomGraph(event) {
-  if (!graphState) return;
-  event.preventDefault();
-  const point = graphPointFromEvent(event);
-  const oldScale = graphState.transform.k;
-  const newScale = Math.max(.3, Math.min(3.2, oldScale * Math.exp(-event.deltaY * .0012)));
-  const ratio = newScale / oldScale;
-  graphState.transform.x = point.x - (point.x - graphState.transform.x) * ratio;
-  graphState.transform.y = point.y - (point.y - graphState.transform.y) * ratio;
-  graphState.transform.k = newScale;
-  applyGraphTransform();
-}
-
-function selectGraphNode(nodeId) {
-  if (!graphState) return;
-  const node = graphState.nodes.find(candidate => candidate.id === nodeId);
-  if (!node) return;
-  graphState.selectedNodeId = nodeId;
-  const neighbours = new Set([nodeId]);
-  graphState.links.forEach(link => {
-    const related = link.sourceId === nodeId || link.targetId === nodeId;
-    const edge = graphState.edgeElements.get(link.id);
-    edge.classList.toggle('is-related', related);
-    edge.classList.toggle('is-muted', !related);
-    if (related) {
-      neighbours.add(link.sourceId);
-      neighbours.add(link.targetId);
-    }
-  });
-  graphState.nodeElements.forEach((element, id) => {
-    element.classList.toggle('is-selected', id === nodeId);
-    element.classList.toggle('is-muted', !neighbours.has(id));
-  });
-  renderGraphSelection(node);
-}
-
-function clearGraphSelection() {
-  if (!graphState) return;
-  graphState.selectedNodeId = null;
-  graphState.nodeElements.forEach(element => element.classList.remove('is-selected', 'is-muted'));
-  graphState.edgeElements.forEach(element => element.classList.remove('is-related', 'is-muted'));
-  document.getElementById('graphSelection').innerHTML = `
-    <div class="graph-selection-title">Select a node to inspect it.</div>
-    <p>Model nodes can also open their complete record in the Models tab.</p>`;
-}
-
-function renderGraphSelection(node) {
-  const kind = node.kind === 'model' ? `${node.status || 'Unclassified'} model` : (GRAPH_KIND_META[node.kind]?.label || node.kind);
-  const description = node.definition || 'No definition is recorded for this node.';
-  document.getElementById('graphSelection').innerHTML = `
-    <div class="graph-selection-title">${esc(node.label)}</div>
-    <div class="graph-selection-meta">${esc(kind)}</div>
-    <p>${esc(description)}</p>
-    ${node.url ? `<p><a href="${esc(node.url)}" target="_blank" rel="noreferrer">Open source</a></p>` : ''}
-    ${node.kind === 'model' ? '<button type="button" class="btn" id="graphOpenModel">Open full model record</button>' : ''}`;
-  if (node.kind === 'model') {
-    document.getElementById('graphOpenModel').addEventListener('click', () => {
-      selectedModel = node.model.uri;
-      selectModel(selectedModel);
-      activateView('models');
-    });
-  }
-}
-
-// The SAME source-role vocabulary and ordering quant_model_graph.py's
-// format_model_answer() uses, so the viewer and the agent's rendered text
-// answer group evidence identically. A record whose research never
-// established a role lands in UnclassifiedSource - stated, never hidden.
-const SOURCE_ROLE_HEADINGS = [
-  ['OriginalSource', 'Original sources'],
-  ['FoundationalSource', 'Foundational sources'],
-  ['ExtensionSource', 'Later extensions'],
-  ['ValidationSource', 'Validation evidence'],
-  ['ImplementationSource', 'Implementation sources'],
-  ['SecondarySource', 'Secondary sources'],
-  ['DiscoverySource', 'Discovery sources (leads, not independent verification)'],
-  ['UnclassifiedSource', 'Linked evidence (role not determined)'],
-];
-const SOURCE_ROLE_KEYS = new Set(SOURCE_ROLE_HEADINGS.map(([key]) => key));
-
-function sourceRoleOf(ev) {
-  const role = ev && ev.source_role;
-  return SOURCE_ROLE_KEYS.has(role) ? role : 'UnclassifiedSource';
-}
-
-function renderEvidenceList(evidenceArr) {
-  if (!evidenceArr || !evidenceArr.length) return '';
-  // The role tag is printed only when the research actually established
-  // one; an unclassified source is left untagged rather than labelled with
-  // a role nobody asserted. The grouped Sources block below still shows it
-  // under an explicit "role not determined" heading.
-  return evidenceArr.map(ev => `<div class="evidence">${sourceRoleOf(ev) === 'UnclassifiedSource' ? '' : `<span class="role-tag">${esc(roleLabel(sourceRoleOf(ev)))}</span> `}Source: ${esc(ev.citation || ev.title)}${ev.url ? ` &middot; <a href="${esc(ev.url)}" target="_blank" rel="noreferrer">link</a>` : ''}${ev.claim_text ? `<br>Claim: ${esc(ev.claim_text)}` : ''}</div>`).join('');
-}
-
-function roleLabel(roleKey) {
-  const found = SOURCE_ROLE_HEADINGS.find(([key]) => key === roleKey);
-  return found ? found[1] : roleKey;
-}
-
-// A field the research never established is rendered as an explicit
-// "not determined", never as a bare null/empty chip - the absence of a
-// fact and a fact whose value is false are different claims.
-function orNotDetermined(value) {
-  if (value === null || value === undefined || value === '') return 'not determined';
-  return value;
-}
-
-function selectModel(uri) {
-  selectedModel = uri;
-  const graphFocus = document.getElementById('graphFocus');
-  if (graphFocus && [...graphFocus.options].some(option => option.value === uri)) graphFocus.value = uri;
-  document.querySelectorAll('.model-item').forEach(el => el.classList.toggle('active', el.dataset.uri === uri));
-  const m = DATA.models.find(x => x.uri === uri);
-  if (!m) return;
-
-  const undetermined = new Set(m.not_determined || []);
-  // A field that is MEANINGLESS for this kind of model, as distinct from one
-  // the research failed to establish. A survival model has no exercise
-  // convention and never will, so tagging it a research gap would send a
-  // reviewer looking for something that does not exist.
-  const inapplicable = new Set(m.not_applicable || []);
-  const chip = (title, value, gapField) => {
-    if (gapField && inapplicable.has(gapField)) {
-      return `<div class="fact-chip"><b>${title}:</b> not applicable`
-        + ' <span class="na-tag">n/a for this kind of model</span></div>';
-    }
-    const missing = value === null || value === undefined || value === ''
-      || (gapField && undetermined.has(gapField));
-    return `<div class="fact-chip"><b>${title}:</b> ${esc(orNotDetermined(value))}`
-      + (missing ? ' <span class="qual-tag">research gap</span>' : '') + '</div>';
-  };
-
-  const chips = [
-    chip('Family', m.model_family, 'model_family'),
-    chip('Numerical method', m.numerical_method, 'numerical_method'),
-    chip('Supports early exercise',
-         typeof m.supports_early_exercise === 'boolean' ? String(m.supports_early_exercise) : null,
-         'supports_early_exercise'),
-    `<div class="fact-chip"><b>Asserted:</b> ${m.asserted_types.map(t=>`<span class="badge b-asserted">${esc(t)}</span>`).join(' ') || '(none)'}</div>`,
-    `<div class="fact-chip"><b>OWL-RL entailed:</b> ${m.inferred_types.map(t=>`<span class="badge b-entailed">${esc(t)}</span>`).join(' ') || '(none)'}</div>`,
-  ].join('');
-
-  const fibo = `<div class="fact-chip"><b>FIBO appliesTo:</b> ${esc(m.fibo_links.appliesTo.join(', ') || '(none)')}</div>`
-    + `<div class="fact-chip"><b>Source wording:</b> ${esc((m.fibo_links.appliesToText || []).join(', ') || '(none)')}</div>`
-    + chip('FIBO exercise convention',
-           m.fibo_links.requiresExerciseConvention.join(', ') || null,
-           'requires_exercise_convention');
-
-  const listBlock = (title, items, showEvidence) => items.length ? `
-    <section class="block"><h3>${title}</h3>
-      ${items.map(i => `<div class="item"><div class="label">${esc(i.label)}</div><div class="def">${esc(i.definition)}</div>${i.comment ? `<div class="def"><em>${esc(i.comment)}</em></div>` : ''}${showEvidence ? renderEvidenceList(i.evidence) : ''}</div>`).join('')}
-    </section>` : '';
-
-  const equationsBlock = m.equations.length ? `
-    <section class="block"><h3>Equations</h3>
-      ${m.equations.map(e => `<div class="item"><div class="label">${esc(e.label)} ${e.qualitative_only ? '<span class="qual-tag">qualitative only - see source</span>' : ''}</div>
-        ${e.latex ? `<pre class="eqn">${esc(e.latex)}</pre>` : `<div class="def">${esc(e.definition)}</div>`}
-        ${renderEvidenceList(e.evidence)}</div>`).join('')}
-    </section>` : '';
-
-  const renderSource = s => `<div class="item"><div class="label">${esc(s.citation || s.title)}</div>${s.claim_text ? `<div class="def">${esc(s.claim_text)}</div>` : ''}${s.url ? `<div class="def"><a href="${esc(s.url)}" target="_blank" rel="noreferrer">${esc(s.url)}</a></div>` : ''}<div class="def">Retrieved ${esc(s.retrieval_date)}</div></div>`;
-
-  const sourcesBlock = m.sources.length ? `
-    <section class="block"><h3>Sources (grouped by declared source role)</h3>
-      ${SOURCE_ROLE_HEADINGS.map(([key, heading]) => {
-        const group = m.sources.filter(s => sourceRoleOf(s) === key);
-        if (!group.length) return '';
-        return `<h4 class="role-heading">${esc(heading)}</h4>${group.map(renderSource).join('')}`;
-      }).join('')}
-    </section>` : '';
-
-  const implBlock = `<section class="block"><h3>Implementation</h3>
-    <div class="item"><span class="badge ${m.implementation.status === 'valid' ? 'b-pass' : (m.implementation.status === 'broken' ? 'b-fail' : 'b-needsreview')}">${esc(m.implementation.status)}</span>
-    ${m.implementation.python_path ? ` <code class="small">${esc(m.implementation.python_path)}</code>` : ''}
-    ${m.implementation.error ? `<div class="def">${esc(m.implementation.error)}</div>` : ''}</div></section>`;
-
-  const relBlock = (m.generalizes.length || m.alternative_to.length || m.generalized_by.length) ? `
-    <section class="block"><h3>Relationships to other models</h3>
-      ${m.generalizes.length ? `<div class="item"><span class="label">Generalizes:</span> ${esc(m.generalizes.join(', '))}</div>` : ''}
-      ${m.generalized_by.length ? `<div class="item"><span class="label">Generalized by:</span> ${esc(m.generalized_by.join(', '))}</div>` : ''}
-      ${m.alternative_to.length ? `<div class="item"><span class="label">Alternative to:</span> ${esc(m.alternative_to.join(', '))}</div>` : ''}
-    </section>` : '';
-
-  const naBlock = (m.not_applicable && m.not_applicable.length) ? `
-    <section class="block"><h3>Not applicable to this kind of model</h3>
-      <div class="issues none">
-        <strong>${m.not_applicable.length} field(s) do not exist for this model.</strong>
-        This is a settled fact, not a gap: no further research can supply them, and
-        they do not block approval. The shapes accept an explicit declaration here
-        so that a model which prices nothing exercisable can still be approved.
-        <ul>${m.not_applicable.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-      </div>
-    </section>` : '';
-
-  const gapsBlock = (m.not_determined && m.not_determined.length) ? `
-    <section class="block"><h3>Research gaps</h3>
-      <div class="issues">
-        <strong>${m.not_determined.length} field(s) were never established from sources.</strong>
-        Every specialist role able to supply them failed on the run that produced this draft, so
-        their absence says nothing about the model - it says the research did not complete.
-        This draft cannot be approved until a reviewer resolves them.
-        <ul>${m.not_determined.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul>
-        Resolve with <code class="small">python quant_model_agent.py clear-gap "${esc(m.label)}"
-        --fields ${esc(m.not_determined.join(','))} --reason "..."</code>
-      </div>
-    </section>` : '';
-
-  const issuesBlock = `<section class="block"><h3>Validation</h3>
-    <div class="issues ${m.shacl_conforms && !m.provenance_issues.length ? 'none' : ''}">
-      SHACL: <span class="badge ${m.shacl_conforms ? 'b-pass' : 'b-fail'}">${m.shacl_conforms ? 'conforms' : 'FAILS'}</span>
-      ${m.shacl_conforms ? '' : `<pre class="eqn">${esc(m.shacl_report)}</pre>`}
-      ${m.provenance_issues.length ? '<br>Provenance/approval-gate issues:<ul>' + m.provenance_issues.map(i => `<li>${esc(i)}</li>`).join('') + '</ul>' : '<br>No provenance/approval-gate issues.'}
-    </div></section>`;
-
-  const draftApprovedNote = m.where === 'draft+approved-exists'
-    ? `<div class="instructions">This model exists in BOTH the approved graph and a newer draft - the fields above are the reasoned COMBINED view; compare against quant_model_ontology.ttl directly for exactly what is currently approved.</div>` : '';
-
-  document.getElementById('detail').innerHTML = `
-    <h2 class="model-title">${esc(m.label)} <span class="badge ${statusBadgeClass(m.review_status)}">${esc(m.review_status)}</span></h2>
-    <p class="definition">${esc(m.definition)}</p>
-    ${draftApprovedNote}
-    ${naBlock}
-    ${gapsBlock}
-    <div class="facts-row">${chips}${fibo}</div>
-    ${issuesBlock}
-    ${listBlock('Inputs', m.inputs, false)}
-    ${listBlock('Outputs', m.outputs, false)}
-    ${listBlock('Assumptions', m.assumptions, true)}
-    ${listBlock('Known limitations', m.limitations, true)}
-    ${listBlock('Calibration parameters', m.calibration_parameters, false)}
-    ${equationsBlock}
-    ${sourcesBlock}
-    ${implBlock}
-    ${relBlock}
-  `;
-}
+// ------------------------------------------------------------ log
 
 function renderLog() {
-  const tbody = document.querySelector('#logTable tbody');
-  const rows = [...DATA.research_log].reverse();
-  tbody.innerHTML = rows.map(r => `<tr>
-    <td>${esc(r.timestamp)}</td><td>${esc(r.action)}</td><td>${esc(r.queried_model || r.model_key)}</td>
-    <td>${esc(r.graph_lookup_result || '')}</td><td>${esc(r.validation_result || '')}</td>
-    <td>${esc(r.approval_status || '')}</td><td>${esc((r.sources_consulted || []).join('; '))}</td>
-  </tr>`).join('') || '<tr><td colspan="7">No log entries yet.</td></tr>';
-}
-
-// ---- Add / Draft New Model form ----
-
-const ROW_SPECS = {
-  inputs_rows: ['local_name', 'label', 'definition'],
-  outputs_rows: ['local_name', 'label', 'definition'],
-  assumptions_rows: ['local_name', 'label', 'definition', 'evidence_ref'],
-  limitations_rows: ['local_name', 'label', 'definition', 'evidence_ref'],
-  equations_rows: ['local_name', 'label', 'latex_or_blank', 'qualitative_only(true/false)', 'evidence_ref'],
-  sources_rows: ['id', 'title', 'creators', 'year', 'venue', 'pages', 'url', 'source_type', 'claim_text'],
-};
-
-function addRow(containerId) {
-  const fields = ROW_SPECS[containerId];
-  const row = document.createElement('div');
-  row.className = 'repeat-row';
-  row.style.gridTemplateColumns = `repeat(${fields.length}, 1fr) auto`;
-  row.innerHTML = fields.map(f => `<input type="text" placeholder="${f}" data-field="${f}">`).join('') +
-    `<button type="button" class="btn small" onclick="this.parentElement.remove()">remove</button>`;
-  document.getElementById(containerId).appendChild(row);
-}
-['inputs_rows', 'outputs_rows', 'assumptions_rows', 'limitations_rows', 'equations_rows', 'sources_rows'].forEach(id => addRow(id));
-
-function collectRows(containerId) {
-  return [...document.querySelectorAll(`#${containerId} .repeat-row`)].map(row => {
-    const obj = {};
-    row.querySelectorAll('input').forEach(inp => { if (inp.value.trim()) obj[inp.dataset.field] = inp.value.trim(); });
-    return obj;
-  }).filter(o => Object.keys(o).length);
-}
-
-function buildJSON() {
-  const key = document.getElementById('f_key').value.trim();
-  const local = document.getElementById('f_local').value.trim();
-  if (!key || !local) { alert('Model key and URI local name are required.'); return; }
-
-  const sources = collectRows('sources_rows').map(s => ({
-    id: s.id, title: s.title, creators: s.creators, year: s.year ? Number(s.year) : undefined,
-    venue: s.venue, pages: s.pages, url: s.url, source_type: s.source_type || 'PeerReviewedPaper',
-    retrieval_date: new Date().toISOString().slice(0, 10), claim_text: s.claim_text || '',
-  }));
-
-  const equations = collectRows('equations_rows').map(e => ({
-    local_name: e.local_name, label: e.label,
-    latex: e.latex_or_blank || null,
-    qualitative_only: (e['qualitative_only(true/false)'] || '').toLowerCase() === 'true',
-    description: e.latex_or_blank ? undefined : (e.label),
-    evidence_ref: e.evidence_ref,
-  }));
-
-  const evidence = {
-    model_key: key,
-    uri_local_name: local,
-    label: document.getElementById('f_label').value.trim(),
-    definition: document.getElementById('f_def').value.trim(),
-    rdf_types: ['PricingModel'],
-    model_family: document.getElementById('f_family').value,
-    numerical_method: document.getElementById('f_method').value,
-    applies_to: ['fibo-der-drc-opt:VanillaOption'],
-    requires_exercise_convention: document.getElementById('f_conv').value,
-    supports_early_exercise: document.getElementById('f_early').checked,
-    inputs: collectRows('inputs_rows'),
-    outputs: collectRows('outputs_rows'),
-    assumptions: collectRows('assumptions_rows'),
-    limitations: collectRows('limitations_rows'),
-    calibration_parameters: [],
-    equations: equations,
-    implementation: { available: false },
-    sources: sources,
-    version: '0.1',
-    drafted_by: 'quant_model_view.html manual entry form (developer-authored, not agent-researched)',
-  };
-
-  document.getElementById('outputBox').style.display = 'block';
-  document.getElementById('outputJson').value = JSON.stringify(evidence, null, 2);
-  document.getElementById('outFileName').textContent = key;
-  document.getElementById('outFileName2').textContent = key;
-  document.getElementById('outKey1').textContent = key;
-  document.getElementById('outKey2').textContent = key;
-  document.getElementById('outKey3').textContent = evidence.label;
-  document.getElementById('outputBox').scrollIntoView({ behavior: 'smooth' });
+  const rows = (DATA.research_log || []).slice().reverse();
+  $("tab-log").innerHTML = `<div class="panel"><b>Research log</b>
+    <div class="gloss">Append-only audit trail. Every research pass, approval and
+      hand edit lands here.</div>
+    <div class="log">${rows.length
+      ? rows.map(r => esc(JSON.stringify(r))).join("\n") : "(empty)"}</div></div>`;
 }
 
 load();

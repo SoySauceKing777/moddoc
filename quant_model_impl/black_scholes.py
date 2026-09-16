@@ -1,16 +1,15 @@
 """
 quant_model_impl/black_scholes.py - the actual numerical pricer for the
-Black-Scholes-Merton model. This is the ONE place in this repository
-where an option price is computed. quant_model_ontology.ttl's
-qf:BlackScholesMerton_Implementation individual points here
-(qf:pythonPath "quant_model_impl.black_scholes.black_scholes_price"); the
-OWL-RL reasoning in quant_model_graph.py never touches this file and
-never computes a price itself - see that module's docstring.
+Black-Scholes-Merton model. This is the ONE place in this repository where an
+option price is computed.
 
-Formulas implemented (matching qf:BlackScholesMerton_CallFormula /
-qf:BlackScholesMerton_PutFormula in quant_model_ontology.ttl, citing
-Black & Scholes 1973 and Merton 1973's continuous-dividend-yield
-extension - see quant_model_sources/black_scholes_merton.json):
+The graph describes models; it does not evaluate them. Nothing in model_graph.py
+or model_retrieval.py computes a number, and the qf:hasEquation nodes carry
+LaTeX for a human to read rather than anything executable. Arithmetic lives
+here, in Python, where it can be tested.
+
+Formulas implemented, citing Black & Scholes 1973 and Merton 1973's
+continuous-dividend-yield extension:
 
     d1 = (ln(S/K) + (r - q + sigma^2/2) T) / (sigma sqrt(T))
     d2 = d1 - sigma sqrt(T)

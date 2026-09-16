@@ -1,0 +1,34 @@
+[
+  {
+    "placeholder": "[PERSON_001]",
+    "type": "PERSON",
+    "original_sha256": "c27fc77662bbcd731e85102759205c4ed2e391791b18a172506c80b9391fec05",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 1
+  },
+  {
+    "placeholder": "[PERSON_002]",
+    "type": "PERSON",
+    "original_sha256": "8188e89d12dd4b610a261689ba2633277b11ea4840ae32c85ea3d4bcdb4a24a4",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 1
+  },
+  {
+    "placeholder": "[ORGANIZATION_001]",
+    "type": "ORGANIZATION",
+    "original_sha256": "582fffe23b1fe982addd25f2886c15bdaab8d8a1e75532ee682e14de805f9550",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 2
+  },
+  {
+    "placeholder": "[ORGANIZATION_002]",
+    "type": "ORGANIZATION",
+    "original_sha256": "95c0b5537f50e91b3938ccd78d3b95e15565a1d0cc9c5de768c17ebfc4930c9b",
+    "source": "ollama",
+    "confidence": 0.85,
+    "page": 2
+  }
+]

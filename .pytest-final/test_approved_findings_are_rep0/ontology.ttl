@@ -1,7 +1,0 @@
-@prefix ns1: <http://learning.local/quantmodel#> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-
-ns1:ApprovedIncompleteFixture a ns1:QuantitativeModel ;
-    rdfs:label "Approved Incomplete Fixture"@en ;
-    ns1:reviewStatus ns1:Approved .
-
