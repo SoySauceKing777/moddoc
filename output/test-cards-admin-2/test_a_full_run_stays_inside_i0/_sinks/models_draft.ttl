@@ -1,0 +1,301 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:DermanKaniImpliedBinomialTree a qf:QuantitativeModel ;
+    rdfs:label "Derman-Kani implied binomial tree" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "applicability",
+        "calibration_methodology",
+        "conventions",
+        "methodology",
+        "validation_specification" ;
+    qf:fieldProvenance qf:DermanKaniImpliedBinomialTree_Prov_Assumptions,
+        qf:DermanKaniImpliedBinomialTree_Prov_CalibrationParameters,
+        qf:DermanKaniImpliedBinomialTree_Prov_Equations,
+        qf:DermanKaniImpliedBinomialTree_Prov_Inputs,
+        qf:DermanKaniImpliedBinomialTree_Prov_Instruments,
+        qf:DermanKaniImpliedBinomialTree_Prov_Limitations,
+        qf:DermanKaniImpliedBinomialTree_Prov_Outputs,
+        qf:DermanKaniImpliedBinomialTree_Prov_Sources ;
+    qf:hasAssumption qf:DermanKaniImpliedBinomialTree_As_SpotPrice ;
+    qf:hasCalibrationParameter qf:DermanKaniImpliedBinomialTree_Cp_SpotPrice ;
+    qf:hasEquation qf:DermanKaniImpliedBinomialTree_Eq_SpotPrice ;
+    qf:hasInput qf:DermanKaniImpliedBinomialTree_In_SpotPrice ;
+    qf:hasLimitation qf:DermanKaniImpliedBinomialTree_Li_SpotPrice ;
+    qf:hasOutput qf:DermanKaniImpliedBinomialTree_Out_SpotPrice ;
+    qf:hasSource qf:DermanKaniImpliedBinomialTree_Ev_Aio35e851d74d9a,
+        qf:DermanKaniImpliedBinomialTree_Ev_Aio44c04096e238,
+        qf:DermanKaniImpliedBinomialTree_Ev_Aio45b5f56d4656,
+        qf:DermanKaniImpliedBinomialTree_Ev_Aio4e9e01322b3a,
+        qf:DermanKaniImpliedBinomialTree_Ev_Aio4ee9f6a8f813,
+        qf:DermanKaniImpliedBinomialTree_Ev_Aio9ad925c7f41d,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioB5a0a44668ee,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioEe5153343f21 ;
+    qf:pricesInstrument qf:Instrument_Spot,
+        qf:Instrument_Strike ;
+    qf:producesOutput qf:DermanKaniImpliedBinomialTree_As_Strike,
+        qf:DermanKaniImpliedBinomialTree_Cp_Strike,
+        qf:DermanKaniImpliedBinomialTree_Eq_Strike,
+        qf:DermanKaniImpliedBinomialTree_In_Strike,
+        qf:DermanKaniImpliedBinomialTree_Li_Strike,
+        qf:DermanKaniImpliedBinomialTree_Out_Strike ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A local-volatility binomial tree fitted to option prices." .
+
+qf:DermanKaniImpliedBinomialTree_As_SpotPrice a qf:Assumption ;
+    rdfs:label "spot" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio44c04096e238 ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-44c04096e238\"}" .
+
+qf:DermanKaniImpliedBinomialTree_As_Strike a qf:Assumption ;
+    rdfs:label "strike" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio44c04096e238 ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-44c04096e238\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Cp_SpotPrice a qf:CalibrationParameter ;
+    rdfs:label "spot" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioEe5153343f21 ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-ee5153343f21\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Cp_Strike a qf:CalibrationParameter ;
+    rdfs:label "strike" ;
+    qf:concept qf:Concept_Strike ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioEe5153343f21 ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-ee5153343f21\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Eq_SpotPrice a qf:Equation ;
+    rdfs:label "spot" ;
+    qf:latex "S_t" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioB5a0a44668ee ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"latex\": \"S_t\", \"evidence_ref\": \"aio-b5a0a44668ee\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Eq_Strike a qf:Equation ;
+    rdfs:label "strike" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioB5a0a44668ee ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"latex\": \"\", \"evidence_ref\": \"aio-b5a0a44668ee\"}" .
+
+qf:DermanKaniImpliedBinomialTree_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "spot" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio4ee9f6a8f813 ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-4ee9f6a8f813\"}" .
+
+qf:DermanKaniImpliedBinomialTree_In_Strike a qf:ModelInput ;
+    rdfs:label "strike" ;
+    qf:concept qf:Concept_Strike ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio4ee9f6a8f813 ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-4ee9f6a8f813\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Li_SpotPrice a qf:Limitation ;
+    rdfs:label "spot" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio35e851d74d9a ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-35e851d74d9a\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Li_Strike a qf:Limitation ;
+    rdfs:label "strike" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio35e851d74d9a ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-35e851d74d9a\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Out_SpotPrice a qf:ModelOutput ;
+    rdfs:label "spot" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio45b5f56d4656 ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"spot\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-45b5f56d4656\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Out_Strike a qf:ModelOutput ;
+    rdfs:label "strike" ;
+    qf:concept qf:Concept_Strike ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio45b5f56d4656 ;
+    qf:structuredValue "{\"local_name\": \"Strike\", \"label\": \"strike\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-45b5f56d4656\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "assumptions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio44c04096e238 .
+
+qf:DermanKaniImpliedBinomialTree_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "calibration_parameters" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioEe5153343f21 .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "cited_formula" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "equations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"cited_formula\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioB5a0a44668ee .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "inputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio4ee9f6a8f813 .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio9ad925c7f41d .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 3 ;
+    qf:consensusRounds 3 ;
+    qf:consensusTier "item_quorum" ;
+    qf:field "limitations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 3, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": 2, \"rounds_answered\": 3, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio35e851d74d9a .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "outputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.06, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"spot\", \"latex\": \"S_t\", \"local_name\": \"SpotPrice\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [\"https://doi.org/10.1/x\"], \"reason\": \"The answer.\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"https://doi.org/10.1/x\"}], \"item\": {\"label\": \"strike\", \"latex\": \"K\", \"local_name\": \"Strike\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 3, \"rounds_answered\": 4, \"rounds_completed\": 4, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio45b5f56d4656 .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Sources a qf:FieldProvenance ;
+    qf:consensusAgreement 3 ;
+    qf:consensusRounds 3 ;
+    qf:consensusTier "item_quorum" ;
+    qf:field "sources" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 3, \"citation_domains\": [\"doi.org\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": 2, \"rounds_answered\": 3, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_Aio4e9e01322b3a .
+
+qf:Instrument_Spot a qf:Instrument ;
+    rdfs:label "spot" .
+
+qf:Instrument_Strike a qf:Instrument ;
+    rdfs:label "strike" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio4e9e01322b3a a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 3 of 3 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-4e9e01322b3a\", \"title\": \"AI Overview consensus: sources of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 3 of 3 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: sources of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio9ad925c7f41d a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-9ad925c7f41d\", \"title\": \"AI Overview consensus: instruments of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the Derman-Kani implied binomial tree" .
+
+qf:Concept_SpotPrice a qf:Concept ;
+    rdfs:label "SpotPrice" .
+
+qf:Concept_Strike a qf:Concept ;
+    rdfs:label "Strike" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio35e851d74d9a a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 3 of 3 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-35e851d74d9a\", \"title\": \"AI Overview consensus: limitations of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 3 of 3 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio44c04096e238 a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-44c04096e238\", \"title\": \"AI Overview consensus: assumptions of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio45b5f56d4656 a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-45b5f56d4656\", \"title\": \"AI Overview consensus: outputs of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: outputs of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_Aio4ee9f6a8f813 a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-4ee9f6a8f813\", \"title\": \"AI Overview consensus: inputs of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioB5a0a44668ee a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-b5a0a44668ee\", \"title\": \"AI Overview consensus: equations of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Derman-Kani implied binomial tree" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioEe5153343f21 a qf:Evidence ;
+    qf:citedPage "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:claimText "The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]" ;
+    qf:retrievalDate "2026-09-22"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-ee5153343f21\", \"title\": \"AI Overview consensus: calibration_parameters of the Derman-Kani implied binomial tree\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"The answer. [AI Overview consensus (high confidence): 4 of 4 independently phrased questions agreed; pages cited: https://doi.org/10.1/x]\", \"retrieval_date\": \"2026-09-22\", \"cited_urls\": [\"https://doi.org/10.1/x\"], \"citation_domains\": [\"doi.org\"]}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: calibration_parameters of the Derman-Kani implied binomial tree" .
+

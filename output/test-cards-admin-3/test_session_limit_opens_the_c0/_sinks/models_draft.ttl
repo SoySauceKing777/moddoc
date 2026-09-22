@@ -1,0 +1,24 @@
+
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+qf:DermanKaniImpliedBinomialTree a qf:QuantitativeModel ;
+    rdfs:label "Derman-Kani implied binomial tree" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "applicability",
+        "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "instruments",
+        "limitations",
+        "methodology",
+        "outputs",
+        "sources",
+        "validation_specification" ;
+    qf:reviewStatus qf:Draft ;
+    skos:definition "A local-volatility binomial tree fitted to option prices." .
+

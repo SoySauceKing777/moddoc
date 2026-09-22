@@ -1,0 +1,77 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:DermanKaniImpliedBinomialTree a qf:QuantitativeModel ;
+    rdfs:label "Derman-Kani implied binomial tree" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "limitations",
+        "methodology",
+        "outputs",
+        "validation_specification" ;
+    qf:fieldProvenance qf:DermanKaniImpliedBinomialTree_Prov_Applicability,
+        qf:DermanKaniImpliedBinomialTree_Prov_Instruments ;
+    qf:hasApplicability qf:DermanKaniImpliedBinomialTree_Ap_Item ;
+    qf:hasSource qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments ;
+    qf:pricesInstrument qf:Instrument_Item ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A local-volatility binomial tree fitted to option prices." .
+
+qf:DermanKaniImpliedBinomialTree_Ap_Item a qf:Applicability ;
+    rdfs:label "item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability ;
+    qf:structuredValue "{\"local_name\": \"Item\", \"label\": \"item\", \"symbol\": \"\", \"definition\": \"\", \"evidence_ref\": \"aio-applicability\"}" .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Applicability a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "applicability" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments .
+
+qf:Instrument_Item a qf:Instrument ;
+    rdfs:label "item" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments a qf:Evidence ;
+    qf:claimText "about instruments" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-instruments\", \"title\": \"AI Overview: instruments\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about instruments\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: instruments" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability a qf:Evidence ;
+    qf:claimText "about applicability" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-applicability\", \"title\": \"AI Overview: applicability\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about applicability\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: applicability" .
+

@@ -40,6 +40,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import copy
+import hashlib
+import json
+import uuid
 from enum import Enum
 from typing import Any, Iterable, Optional
 
@@ -71,12 +75,17 @@ IDENTITY_FIELDS = ("label", "definition")
 # Fields whose value is a list of named things, each of which becomes a node.
 LIST_FIELDS = (
     "instruments",
+    "applicability",
     "equations",
+    "methodology",
     "inputs",
     "outputs",
+    "conventions",
     "calibration_parameters",
+    "calibration_methodology",
     "assumptions",
     "limitations",
+    "validation_specification",
 )
 
 CORE_FIELDS = IDENTITY_FIELDS + LIST_FIELDS + ("sources",)
@@ -257,6 +266,136 @@ MAX_ITEMS = {
     "sources": 32,
 }
 
+# One catalogue drives research, forms, RDF and the card API. Model-specific
+# requirements belong in these typed entries, not in separate field catalogues.
+SCHEMA_VERSION = 2
+CARD_DISPOSITIONS = ("complete", "partial", "not_determined", "not_applicable", "conflicted")
+for _field, _class, _infix, _gloss in (
+    ("applicability", "Applicability", "Ap", "Supported variants, payoff/exercise characteristics and boundaries of use."),
+    ("methodology", "MethodologyStep", "Step", "Ordered calculation steps. Reference canonical input, equation and output local_names; never executable code."),
+    ("conventions", "Convention", "Cv", "Required date, day-count, calendar, settlement, compounding and curve conventions. Do not guess defaults."),
+    ("calibration_methodology", "CalibrationStep", "Cal", "Calibration steps, market-data requirements and convergence criteria; explicitly inapplicable when no calibration is performed."),
+    ("validation_specification", "ValidationSpecification", "Vs", "Comparable measures, benchmark requirements, invariants and acceptance-policy references. Never invent approved tolerances."),
+):
+    FIELD_GLOSS[_field] = _gloss
+    FIELD_PREDICATES[_field] = QF["has" + _class]
+    CHILD_CLASSES[_field] = QF[_class]
+    CHILD_INFIX[_field] = _infix
+    FIELD_VALUE_SHAPES[_field] = ('"value" MUST be an array of named objects with local_name, label, definition and evidence_refs. ' + _gloss)
+    MAX_ITEMS[_field] = 100
+FIELD_VALUE_SHAPES["methodology"] += ' Each step requires integer order and input_refs, equation_refs, output_refs arrays.'
+FIELD_VALUE_SHAPES["calibration_methodology"] += ' Each step requires integer order.'
+FIELD_VALUE_SHAPES["inputs"] += ' Include data_type, shape, unit, role, constraints, required_when and evidence_refs where established.'
+FIELD_VALUE_SHAPES["outputs"] += ' Include data_type, unit, currency, quotation_basis, sign_convention and evidence_refs where established.'
+FIELD_VALUE_SHAPES["sources"] += ' Local evidence may instead use source_type PDF, document_sha256, page, table and document_path; never fabricate a URL.'
+STRUCTURED_KEYS = frozenset({
+    "data_type", "shape", "unit", "role", "constraints", "required_when",
+    "currency", "quotation_basis", "sign_convention", "order", "input_refs",
+    "equation_refs", "output_refs", "evidence_refs", "evidence_ref", "evidence",
+    "supported_values", "required", "policy_ref", "benchmark_requirements",
+    "invariant", "method", "convergence_criteria", "value_type",
+})
+
+
+def schema_contract() -> dict:
+    return {"schema_version": SCHEMA_VERSION, "fields": list(CORE_FIELDS),
+            "research_fields": list(RESEARCH_FIELDS), "gloss": dict(FIELD_GLOSS),
+            "shapes": dict(FIELD_VALUE_SHAPES), "review_statuses": list(REVIEW_STATUSES),
+            "dispositions": list(CARD_DISPOSITIONS)}
+
+
+def card_fingerprint(record: dict) -> str:
+    data = {f: record.get(f) for f in CORE_FIELDS}
+    data.update({k: record.get(k) for k in ("field_status", "field_provenance", "review_status")})
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def migrate_card(record: dict) -> dict:
+    """Non-destructive view migration; missing knowledge remains missing."""
+    out = copy.deepcopy(record)
+    uri = out.get("model_uri") or out.get("uri") or str(QF[local_name(out.get("label", "Unknown"))])
+    out.update(model_uri=uri, card_id=out.get("card_id") or str(uuid.uuid5(uuid.NAMESPACE_URL, uri)),
+               schema_version=SCHEMA_VERSION, revision=out.get("revision", 1))
+    legacy = record.get("schema_version", 1) < SCHEMA_VERSION
+    if legacy:
+        out["legacy_review_status"] = out.get("review_status", "Draft")
+        out["review_status"] = "Draft"
+    statuses = out.setdefault("field_status", {})
+    for field in CORE_FIELDS:
+        out.setdefault(field, "" if field in IDENTITY_FIELDS else [])
+        if field not in statuses:
+            na = field in out.get("not_applicable", [])
+            gap = field in out.get("not_determined", [])
+            state = "not_applicable" if na else "partial" if gap and out[field] else "complete" if out[field] else "not_determined"
+            statuses[field] = {"status": state, "reason": "Carried forward from legacy evidence; new requirements not yet reviewed." if legacy else "Not yet established." if state != "complete" else ""}
+    out["not_determined"] = [f for f, m in statuses.items() if m["status"] == "not_determined"]
+    out["not_applicable"] = [f for f, m in statuses.items() if m["status"] == "not_applicable"]
+    return out
+
+
+def validate_card(record: dict, *, approval: bool = False) -> list[str]:
+    """Strict boundary for v2 cards; no silent omission of structured data."""
+    issues = []
+    if record.get("schema_version") != SCHEMA_VERSION:
+        issues.append("schema_version: expected 2")
+    source_keys = {str(s.get(k)) for s in record.get("sources", []) for k in ("id", "uri", "url") if s.get(k)}
+    for field in CORE_FIELDS:
+        meta = record.get("field_status", {}).get(field, {})
+        status = meta.get("status")
+        value = record.get(field)
+        if status not in CARD_DISPOSITIONS:
+            issues.append(f"{field}: explicit disposition required")
+        if status != "complete" and not meta.get("reason"):
+            issues.append(f"{field}: explanation required")
+        if status == "complete" and not value:
+            issues.append(f"{field}: complete field has no value")
+        if status in ("not_applicable", "not_determined") and value:
+            issues.append(f"{field}: gap cannot carry a value")
+        if approval and status not in ("complete", "not_applicable"):
+            issues.append(f"{field}: unresolved field blocks approval")
+        if field in IDENTITY_FIELDS:
+            if not isinstance(value, str) or not value.strip():
+                issues.append(f"{field}: required identity")
+            continue
+        if not isinstance(value, list):
+            issues.append(f"{field}: expected array")
+            continue
+        names = set()
+        orders = []
+        for i, item in enumerate(value):
+            path = f"{field}[{i}]"
+            if not isinstance(item, dict):
+                issues.append(f"{path}: expected object")
+                continue
+            key = item.get("id") or item.get("url") if field == "sources" else item.get("local_name")
+            if not key or key in names:
+                issues.append(f"{path}: missing or duplicate identifier")
+            names.add(key)
+            if field == "sources":
+                if _coerce_source(item) is None:
+                    issues.append(f"{path}: citable URL or document hash/page required")
+                continue
+            refs = item.get("evidence_refs") or item.get("evidence") or [item.get("evidence_ref")]
+            if isinstance(refs, str): refs = [refs]
+            refs = [r for r in refs if r]
+            refs += record.get("field_provenance", {}).get(field, {}).get("evidence_refs", [])
+            if status == "complete" and not refs:
+                issues.append(f"{path}: complete claim requires evidence")
+            if any(ref not in source_keys for ref in refs):
+                issues.append(f"{path}: unresolved evidence reference")
+            if field in ("methodology", "calibration_methodology"):
+                order = item.get("order")
+                if type(order) is not int or order < 1:
+                    issues.append(f"{path}: positive integer order required")
+                else: orders.append(order)
+            for ref_field, target in (("input_refs", "inputs"), ("equation_refs", "equations"), ("output_refs", "outputs")):
+                known = {x.get("local_name") for x in record.get(target, [])}
+                if any(x not in known for x in item.get(ref_field, [])):
+                    issues.append(f"{path}.{ref_field}: unresolved reference")
+        if len(orders) != len(set(orders)):
+            issues.append(f"{field}: duplicate step order")
+    return issues
+
 
 # ---------------------------------------------------------------------------
 # Text helpers. Shared by the graph writer (URI minting), the research
@@ -405,6 +544,9 @@ def _coerce_item(field: str, item: Any) -> Optional[dict]:
         out["latex"] = _clean_text(latex, limit=600) if isinstance(latex, str) else ""
         if out["latex"] and not re.search(r"[\\^_=+{}]", out["latex"]):
             out["latex"] = ""
+    for key in STRUCTURED_KEYS:
+        if key in item:
+            out[key] = copy.deepcopy(item[key])
     return out
 
 
@@ -422,7 +564,10 @@ def _coerce_source(item: Any) -> Optional[dict]:
         return None
     url = _clean_text(item.get("url") or item.get("link"), limit=500)
     title = _clean_text(item.get("title"), limit=400)
-    if not title or not _URL_RE.match(url):
+    local_evidence = (item.get("source_type") in ("PDF", "Workbook")
+                      and re.fullmatch(r"[a-fA-F0-9]{64}", str(item.get("document_sha256", "")))
+                      and (item.get("page") or item.get("cell")))
+    if not title or not (_URL_RE.match(url) or local_evidence):
         return None
     year = item.get("year")
     if isinstance(year, str) and year.strip().isdigit():
@@ -432,7 +577,7 @@ def _coerce_source(item: Any) -> Optional[dict]:
     creators = item.get("creators") or item.get("authors") or ""
     if isinstance(creators, (list, tuple)):
         creators = ", ".join(_clean_text(one, limit=120) for one in creators if one)
-    return {
+    result = {
         "id": _clean_text(item.get("id"), limit=64),
         "title": title,
         "creators": _clean_text(creators, limit=400),
@@ -452,6 +597,10 @@ def _coerce_source(item: Any) -> Optional[dict]:
             if _clean_text(one, limit=200)
         })[:16],
     }
+    for key in ("document_sha256", "document_path", "page", "page_end", "table", "cell", "sheet"):
+        if key in item:
+            result[key] = copy.deepcopy(item[key])
+    return result
 
 
 def coerce_value(field: str, value: Any) -> Any:
@@ -481,12 +630,14 @@ def coerce_value(field: str, value: Any) -> Any:
         coerced = coerce(item)
         if not coerced:
             continue
-        key = (coerced.get("url") or coerced.get("local_name") or "").casefold()
+        key = (coerced.get("id") or coerced.get("url") or coerced.get("local_name") or "").casefold()
         if key in seen:
             continue
         seen.add(key)
         out.append(coerced)
-    return out[:MAX_ITEMS.get(field, 10)] or None
+    if len(out) > MAX_ITEMS.get(field, 100):
+        raise ValueError(f"{field}: exceeds supported item count; split the request, nothing was saved")
+    return out or None
 
 
 # ---------------------------------------------------------------------------
@@ -523,7 +674,11 @@ def admit_packet(packet: Any, field: str) -> dict:
         return {"ok": False, "value": None, "sources": [],
                 "issues": [f"no_claim_for_field:{field}"]}
 
-    value = coerce_value(field, claim.get("value"))
+    try:
+        value = coerce_value(field, claim.get("value"))
+    except ValueError as exc:
+        value = None
+        issues.append(str(exc))
     if value is None:
         issues.append(f"value_failed_shape:{field}")
 

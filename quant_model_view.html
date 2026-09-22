@@ -109,6 +109,12 @@
             margin-bottom: 12px; border: 1px solid var(--line); }
   .banner.err { color: var(--gap); }
   .banner.ok { color: var(--ok); }
+  .dropzone { border: 2px dashed var(--line); border-radius: 8px; padding: 22px;
+              text-align: center; color: var(--muted); cursor: pointer;
+              transition: border-color .15s, background .15s; }
+  .dropzone.over { border-color: var(--accent); background: var(--chip); color: var(--ink); }
+  .file-list { margin: 9px 0 0; padding: 0; list-style: none; color: var(--muted); }
+  .file-list li { padding: 3px 0; font-family: var(--mono); font-size: 11.5px; }
 </style>
 </head>
 <body>
@@ -119,20 +125,25 @@
 </header>
 <main>
   <div id="notice"></div>
-  <section id="tab-review"></section>
-  <section id="tab-research" class="hidden"></section>
+  <section id="tab-reports"></section>
+  <section id="tab-cards" class="hidden"></section>
   <section id="tab-graph" class="hidden"></section>
-  <section id="tab-log" class="hidden"></section>
+  <section id="tab-tools" class="hidden"></section>
 </main>
 
 <script>
+// The three primary destinations are the validation workflow, the knowledge
+// that drives it and the graph over that knowledge. Research and diagnostics
+// are still here and unchanged - they are just not what this workbench is for
+// any more, so they do not compete with the report for the first click.
 const TABS = [
-  ["review",   "Records"],
-  ["research", "Research a model"],
-  ["graph",    "Knowledge graph"],
-  ["log",      "Research log"],
+  ["reports", "Reports"],
+  ["cards",   "Model cards"],
+  ["graph",   "Knowledge graph"],
+  ["tools",   "Internal tools"],
 ];
-let DATA = null, SCHEMA = null, ACTIVE = "review", POLL = null;
+let DATA = null, SCHEMA = null, ACTIVE = "reports", POLL = null;
+let WORKFLOW = null, CARD_FOCUS = null;
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -152,11 +163,14 @@ async function load() {
     DATA = { models: [], shared_nodes: [], research_log: [], fields: [], field_gloss: {} };
   }
   try { SCHEMA = await (await fetch("./api/schema")).json(); } catch (e) { SCHEMA = null; }
+  await loadWorkflow();
   const approved = DATA.models.filter(m => m.partition === "approved").length;
   $("subtitle").textContent =
-    `${DATA.models.length} models (${approved} approved) · `
-    + `${(DATA.shared_nodes || []).length} shared nodes · `
-    + `${(DATA.fields || []).length} fields · project-local vocabulary`;
+    `${(WORKFLOW.reports || []).length} reports · `
+    + `${DATA.models.length} model cards (${approved} approved) · `
+    + `${(WORKFLOW.benchmarks || []).length} benchmark cases · `
+    + `${(DATA.fields || []).length} card fields · schema v${
+        (SCHEMA && SCHEMA.schema_version) || "?"} · project-local vocabulary`;
   render();
 }
 
@@ -170,13 +184,201 @@ function renderTabs() {
 function render() {
   renderTabs();
   TABS.forEach(([id]) => $("tab-" + id).classList.toggle("hidden", id !== ACTIVE));
-  if (ACTIVE === "review") renderReview();
-  if (ACTIVE === "research") renderResearch();
+  if (ACTIVE === "reports") renderReports();
+  if (ACTIVE === "cards") renderCards();
   if (ACTIVE === "graph") renderGraph();
-  if (ACTIVE === "log") renderLog();
+  if (ACTIVE === "tools") renderTools();
 }
 
-// ---------------------------------------------------------------- records
+// The workflow lives in SQLite behind the local server, not in the exported
+// JSON, so it is fetched rather than read from DATA. A workbench opened as a
+// bare file still renders the knowledge; it just cannot run anything.
+async function workflow(resource, options) {
+  const response = await fetch("./api/workflow/" + resource, options);
+  const body = await response.json();
+  if (!body.ok) throw new Error(body.error || "The workbench refused that.");
+  return body.result;
+}
+
+async function loadWorkflow() {
+  try {
+    const [submissions, benchmarks, jobs, reports, engines] = await Promise.all(
+      ["submission", "benchmark", "job", "report", "engines"].map(r => workflow(r)));
+    WORKFLOW = { submissions, benchmarks, jobs, reports, engines, offline: false };
+  } catch (e) {
+    WORKFLOW = { submissions: [], benchmarks: [], jobs: [], reports: [],
+                 engines: {}, offline: true };
+  }
+}
+
+// ---------------------------------------------------------------- reports
+
+const STATE_CLASS = { completed: "ok", passed: "ok", ready: "ok",
+  running: "run", queued: "wait", blocked: "gap", failed: "gap",
+  partial: "warn", cancelled: "gap", timed_out: "gap", interrupted: "gap" };
+
+function stateChip(state) {
+  return `<span class="chip ${STATE_CLASS[state] === "ok" ? "approved"
+    : STATE_CLASS[state] === "gap" ? "gapchip" : "draft"}">${esc(state || "-")}</span>`;
+}
+
+function blockerList(blockers) {
+  // A blocker is the reason this is not a result. It is the most important
+  // thing on the row, so it is never folded away behind a count.
+  return (blockers || []).length
+    ? `<ul class="items">${blockers.map(b =>
+        `<li class="gapline">${esc(b)}</li>`).join("")}</ul>` : "";
+}
+
+function reportRows() {
+  return (WORKFLOW.reports || []).map(r => {
+    const run = r.run || {};
+    const label = (r.card_snapshot || {}).label || "Unidentified model";
+    const comparisons = (run.comparisons || []).map(c =>
+      `<tr><td>${esc(c.actual_origin)} vs ${esc(c.reference_origin)}</td>
+        <td>${c.signed_difference === undefined ? "-" : esc(c.signed_difference)}</td>
+        <td>${c.relative_difference === null || c.relative_difference === undefined
+          ? "undefined" : esc(c.relative_difference)}</td>
+        <td>${stateChip(c.status)}${c.reason ? " " + esc(c.reason) : ""}</td></tr>`).join("");
+    return `<div class="field">
+      <div class="row"><div class="grow"><b>${esc(label)}</b>
+        <span class="chip">${esc(r.template === "cash_flow_discount"
+          ? "Cash Flow Discount template" : "Black Scholes template")}</span>
+        ${stateChip(run.state)}
+        <span class="chip">card rev ${esc((r.card_snapshot || {}).revision ?? "-")}</span>
+      </div>
+      <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/preview"
+         target="_blank" rel="noopener">preview</a>
+      <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/pdf"
+         target="_blank" rel="noopener">PDF</a>
+      <button class="act ghost" data-card-link="${esc(label)}">open card</button></div>
+      ${comparisons ? `<div class="scroll"><table><thead><tr><th>Comparison</th>
+        <th>Signed difference</th><th>Relative</th><th>Assessment</th></tr></thead>
+        <tbody>${comparisons}</tbody></table></div>`
+        : `<div class="gapline">no base valuation comparison was performed</div>`}
+      ${blockerList(run.blockers)}</div>`;
+  }).join("");
+}
+
+function renderReports() {
+  if (!WORKFLOW) { $("tab-reports").innerHTML =
+    `<div class="panel"><span class="gloss">loading&hellip;</span></div>`; return; }
+  if (WORKFLOW.offline) {
+    $("tab-reports").innerHTML = `<div class="panel"><b>The workbench server is
+      not running.</b><div class="gloss">Reports, submissions and pricing runs
+      live in the local workflow database behind it. Start it with
+      <code>python workbench_server.py</code>. The knowledge tabs below work
+      from the exported JSON either way.</div></div>`;
+    return;
+  }
+  const engines = Object.entries(WORKFLOW.engines || {});
+  $("tab-reports").innerHTML = `<div class="panel">
+    <b>Submit a model for validation</b>
+    <div class="gloss">A formula-based <code>.xlsx</code>. It does not have to say
+      which model it is: the workbench reads its formulas and cells and matches
+      them against the registered pricing adapters. When the evidence is
+      ambiguous it asks rather than guesses.</div>
+    <input id="xlsx-input" type="file" accept=".xlsx" class="hidden">
+    <div id="xlsx-dropzone" class="dropzone" tabindex="0">
+      Drop a workbook here or click to choose one
+    </div>
+  </div>
+  <div class="panel"><b>Submissions</b>
+    ${(WORKFLOW.submissions || []).length ? (WORKFLOW.submissions || []).map(s =>
+      `<div class="field"><div class="row"><div class="grow">
+        <b>${esc(s.original_name)}</b> ${stateChip(s.state)}
+        ${(s.adapter_candidates || []).map(a =>
+          `<span class="chip">${esc((WORKFLOW.engines[a] || {}).label || a)}</span>`).join("")}
+      </div></div>
+      ${(s.ambiguous_inputs || []).length ? `<div class="gapline">needs review:
+        ${esc(s.ambiguous_inputs.join(", "))} matched more than one cell</div>` : ""}
+      ${blockerList(s.blocked)}</div>`).join("")
+      : `<div class="gloss">No workbooks submitted yet.</div>`}
+  </div>
+  <div class="panel"><b>Benchmark cases</b>
+    <div class="gloss">Historical Murex valuations extracted from the source
+      reports. A case is only executable once its valuation date, curves,
+      fixings and quotation are established &mdash; until then it states what is
+      missing instead of being run against an assumption.</div>
+    ${(WORKFLOW.benchmarks || []).length ? `<div class="scroll"><table><thead><tr>
+      <th>Model</th><th>Trade</th><th>Adapter</th><th>Murex</th><th>State</th>
+      </tr></thead><tbody>${(WORKFLOW.benchmarks || []).map(b => `<tr>
+        <td>${esc(b.model_key)}</td><td>${esc(b.trade_id || "-")}</td>
+        <td>${esc(b.adapter || "unsupported product")}</td>
+        <td>${esc((b.murex || {}).value ?? "-")}</td>
+        <td>${stateChip(b.status)}</td></tr>`).join("")}</tbody></table></div>
+      <details><summary>${(WORKFLOW.benchmarks || []).filter(b =>
+        b.status !== "ready").length} case(s) blocked &mdash; why</summary>
+        ${(WORKFLOW.benchmarks || []).filter(b => b.status !== "ready").map(b =>
+          `<div class="field"><b>${esc(b.trade_id || b.model_key)}</b>
+           ${blockerList(b.blockers)}</div>`).join("")}</details>`
+      : `<div class="gloss">No benchmark cases imported. Run
+         <code>python benchmark_extract.py --pdf-dir &lt;folder&gt;</code>.</div>`}
+  </div>
+  <div class="panel"><b>Validation reports</b>
+    <div class="gloss">Each one reproduces its source report's structure from a
+      frozen card revision and a frozen pricing run. What was never established
+      stays a marked placeholder.</div>
+    ${reportRows() || `<div class="gloss">No reports generated yet.</div>`}
+  </div>
+  <div class="panel"><b>Registered pricing engines</b>
+    <div class="gloss">QuantLib adapters this release has been tested against.
+      A product that is not here cannot be priced through a neighbouring one.</div>
+    <div class="scroll"><table><thead><tr><th>Adapter</th><th>Family</th>
+      <th>Required inputs</th></tr></thead><tbody>${engines.map(([key, a]) =>
+      `<tr><td><b>${esc(a.label)}</b><div class="gloss">${esc(key)}</div></td>
+        <td>${esc(a.family)}</td>
+        <td class="gloss">${esc((a.required || []).join(", "))}</td></tr>`).join("")}
+    </tbody></table></div>
+  </div>`;
+  wireReportButtons();
+}
+
+function wireReportButtons() {
+  document.querySelectorAll("[data-card-link]").forEach(b => b.onclick = () => {
+    CARD_FOCUS = b.dataset.cardLink;
+    ACTIVE = "cards";
+    render();
+  });
+  const input = $("xlsx-input"), zone = $("xlsx-dropzone");
+  if (!zone) return;
+  zone.onclick = () => input.click();
+  zone.onkeydown = e => { if (e.key === "Enter" || e.key === " ") input.click(); };
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add("over"); };
+  zone.ondragleave = () => zone.classList.remove("over");
+  zone.ondrop = e => {
+    e.preventDefault(); zone.classList.remove("over");
+    uploadWorkbook(e.dataTransfer.files[0]);
+  };
+  input.onchange = () => uploadWorkbook(input.files[0]);
+}
+
+async function uploadWorkbook(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    notice("Only formula-based .xlsx workbooks are supported.", "err"); return;
+  }
+  notice("Reading the workbook…");
+  try {
+    const buffer = await file.arrayBuffer();
+    let binary = "";
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    const result = await workflow("submission", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, content: btoa(binary) }) });
+    notice(result.state === "identified"
+      ? `Identified as ${(result.adapter_candidates || []).join(", ")}.`
+      : "Submitted. A reviewer has to confirm the mapping before it can run.",
+      result.state === "identified" ? "ok" : "");
+    await loadWorkflow();
+    render();
+  } catch (e) { notice(e.message, "err"); }
+}
+
+// ------------------------------------------------------------ model cards
 
 function statusChip(m) {
   const s = (m.review_status || "Draft").toLowerCase();
@@ -190,8 +392,22 @@ function provenanceLine(m, field) {
   if (p.method === "human") {
     bits.push(`<span><b>entered by hand</b> — ${esc(p.entered_by || "a reviewer")}</span>`);
   } else if (p.agreement && p.rounds_run) {
-    bits.push(`<span>consensus <b>${p.agreement} of ${p.rounds_run}</b> `
-              + `independently phrased questions agreed</span>`);
+    // A value the research ladder caught on the way down is shown as what it
+    // is. "3 of 6 agreed" and "one round, best cited" must not read alike, and
+    // the colour is what a reviewer triaging a record actually scans for.
+    const tier = p.consensus_tier || "";
+    const basis = tier === "plurality"
+      ? `<b>${p.agreement} of ${p.rounds_run}</b> named this — short of quorum`
+      : tier === "best_round"
+      ? `<b>one round</b>, best cited — the questions never converged`
+      : `consensus <b>${p.agreement} of ${p.rounds_run}</b> independently `
+        + `phrased questions agreed`;
+    bits.push(`<span>${basis}</span>`);
+    const confidence = p.confidence || "high";
+    if (confidence !== "high") {
+      bits.push(`<span>confidence <b style="color:var(--gap)">${
+        esc(confidence)}</b></span>`);
+    }
   } else {
     bits.push(`<span><b>${esc(p.method || "agent-researched")}</b></span>`);
   }
@@ -217,9 +433,45 @@ function provenanceLine(m, field) {
   return bits.length ? `<div class="prov">${bits.join("")}</div>` : "";
 }
 
+// The card's own account of a field: complete, partial, not determined, not
+// applicable or conflicted, plus the reason anything short of complete was
+// recorded. A field the schema requires and nobody has classified is the one
+// state the card is not allowed to be in, so it is shown as a defect.
+function dispositionChip(m, field) {
+  const meta = (m.field_status || {})[field];
+  if (!meta || !meta.status) {
+    return `<span class="chip gapchip">unclassified</span>`;
+  }
+  const cls = meta.status === "complete" ? "approved"
+    : meta.status === "not_applicable" ? "" : "gapchip";
+  return `<span class="chip ${cls}">${esc(meta.status.replace(/_/g, " "))}</span>`
+    + (meta.status !== "complete" && meta.reason
+       ? `<div class="gloss">${esc(meta.reason)}</div>` : "");
+}
+
+// An item's evidence, resolved through the card's own source list. A claim
+// whose reference does not resolve is shown as unresolved rather than as no
+// claim at all - the card contract rejects it, and a reviewer needs to see why.
+function itemEvidence(m, item) {
+  const refs = [].concat(item.evidence_refs || item.evidence || []);
+  if (!refs.length) return "";
+  const byKey = new Map();
+  (m.sources || []).forEach(s => [s.id, s.uri, s.url].forEach(k => {
+    if (k) byKey.set(String(k), s);
+  }));
+  return `<div class="prov"><span>evidence ${refs.map(ref => {
+    const source = byKey.get(String(ref));
+    if (!source) return `<b style="color:var(--gap)">unresolved</b>`;
+    return source.url
+      ? `<a href="${esc(source.url)}" target="_blank" rel="noopener">${
+          esc(source.title || source.url)}</a>`
+      : esc(source.title || ref);
+  }).join(", ")}</span></div>`;
+}
+
 function fieldBlock(m, field) {
   const gloss = (DATA.field_gloss || {})[field] || "";
-  const head = `<div class="fname">${title(field)}</div>
+  const head = `<div class="fname">${title(field)} ${dispositionChip(m, field)}</div>
                 <div class="gloss">${esc(gloss)}</div>`;
 
   if (field === "definition") {
@@ -258,10 +510,24 @@ function fieldBlock(m, field) {
   const na = (m.not_applicable || []).includes(field);
   let body;
   if (items.length) {
-    body = `<ul class="items">` + items.map(i => `<li>
+    // Methodology and calibration methodology are ordered steps, so they are
+    // rendered in their stated order and numbered. Reading them alphabetically,
+    // which is how every other field is listed, would describe a different
+    // procedure from the one the card records.
+    const ordered = items.every(i => typeof i.order === "number")
+      ? items.slice().sort((a, b) => a.order - b.order) : items;
+    body = `<ul class="items">` + ordered.map(i => `<li>
+        ${typeof i.order === "number" ? `<b>${esc(i.order)}.</b> ` : ""}
         <b>${esc(i.label)}</b>${i.symbol ? ' <span>(' + esc(i.symbol) + ')</span>' : ""
         }${i.definition ? " — <span>" + esc(i.definition) + "</span>" : ""}
+        ${["unit", "data_type", "shape", "role", "required_when", "quotation_basis",
+           "sign_convention"].filter(k => i[k]).map(k =>
+          `<span class="chip">${esc(title(k))}: ${esc(i[k])}</span>`).join(" ")}
+        ${[["input_refs", "uses input"], ["equation_refs", "uses equation"],
+           ["output_refs", "produces"]].filter(([k]) => (i[k] || []).length).map(
+          ([k, word]) => `<div class="gloss">${word} ${esc(i[k].join(", "))}</div>`).join("")}
         ${i.latex ? `<div class="latex">${esc(i.latex)}</div>` : ""}
+        ${itemEvidence(m, i)}
       </li>`).join("") + `</ul>`;
   } else if (nd) {
     body = `<div class="gapline">✗ research could not establish this — this is a task</div>`;
@@ -279,26 +545,41 @@ function fieldBlock(m, field) {
     ${body}${provenanceLine(m, field)}</div>`;
 }
 
-function renderReview() {
+function renderCards() {
   if (!DATA.models.length) {
-    $("tab-review").innerHTML = `<div class="panel">
-      <b>The graph is empty.</b><div class="gloss">Use the
-      <i>Research a model</i> tab to build the first record, or run
-      <code>python model_research.py research "&lt;name&gt;"</code>.</div></div>`;
+    $("tab-cards").innerHTML = `<div class="panel">
+      <b>No model cards yet.</b><div class="gloss">Research one under
+      <i>Internal tools</i>, or run
+      <code>python model_research.py research "&lt;name&gt;"</code>. A workbook
+      submitted under <i>Reports</i> also creates a provisional card for the
+      adapter it identifies as.</div></div>`;
     return;
   }
-  $("tab-review").innerHTML = DATA.models.map(m => {
+  // A report's "open card" link lands here. Showing that one card alone is
+  // what makes the link a destination rather than a scroll position.
+  const shown = CARD_FOCUS
+    ? DATA.models.filter(m => m.label === CARD_FOCUS) : DATA.models;
+  const banner = CARD_FOCUS ? `<div class="panel"><div class="row">
+      <div class="grow"><b>Showing one card:</b> ${esc(CARD_FOCUS)}</div>
+      <button class="act ghost" id="card-show-all">show all cards</button>
+    </div></div>` : "";
+  $("tab-cards").innerHTML = banner + shown.map(m => {
     const issues = (m.validation || {}).draft || [];
     const approvalIssues = (m.validation || {}).approval || [];
+    const cardIssues = (m.card_validation || {}).approval || [];
     return `<div class="panel">
       <div class="row">
         <div class="grow"><b style="font-size:15px">${esc(m.label)}</b>
           ${statusChip(m)}
           <span class="chip">${esc(m.partition)}</span>
+          <span class="chip">rev ${esc(m.revision ?? 1)}</span>
+          <span class="chip">schema v${esc(m.schema_version ?? "?")}</span>
           ${(m.not_determined || []).length
             ? `<span class="chip gapchip">${m.not_determined.length} open gap${
                 m.not_determined.length > 1 ? "s" : ""}</span>` : ""}
+          <div class="gloss" style="font-family:var(--mono)">${esc(m.card_id || "")}</div>
         </div>
+        <button class="act ghost" data-graph-link="${esc(m.uri)}">open in graph</button>
         ${m.partition === "draft" ? `
           <button class="act ghost" data-refine="${esc(m.label)}|">research gaps</button>
           <button class="act" data-approve="${esc(m.label)}"
@@ -308,6 +589,12 @@ function renderReview() {
         <span>blocked from approval: ${esc(approvalIssues.join("; "))}</span></div>` : ""}
       ${issues.length ? `<div class="banner err" style="margin-top:10px">
         This record does not validate: ${esc(issues.join("; "))}</div>` : ""}
+      ${cardIssues.length ? `<details class="prov"><summary>${cardIssues.length}
+        item(s) short of the v${esc(m.schema_version ?? 2)} card contract</summary>
+        <div class="claim">${esc(cardIssues.join("; "))}</div>
+        <div class="gloss">The promotion gate above is the one that governs;
+          these are the newer requirements this card has not met yet.</div>
+        </details>` : ""}
       ${(DATA.fields || []).map(f => fieldBlock(m, f)).join("")}
     </div>`;
   }).join("");
@@ -315,6 +602,17 @@ function renderReview() {
 }
 
 function wireRecordButtons() {
+  const showAll = $("card-show-all");
+  if (showAll) showAll.onclick = () => { CARD_FOCUS = null; render(); };
+  document.querySelectorAll("[data-graph-link]").forEach(b => b.onclick = () => {
+    // The graph is a destination the card links into, focused on this model,
+    // so "which other models price this instrument?" is one click from the
+    // card rather than a search.
+    GRAPH.focus = b.dataset.graphLink;
+    SELECTED = null;
+    ACTIVE = "graph";
+    render();
+  });
   document.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
     const who = prompt("Approve as (your name):", "");
     if (!who) return;
@@ -352,7 +650,7 @@ function openEditor(model, field) {
         definition: i.definition || "", ...(i.symbol ? { symbol: i.symbol } : {}),
         ...(i.latex ? { latex: i.latex } : {}) }));
   const shape = SCHEMA && SCHEMA.shapes ? SCHEMA.shapes[field] : "";
-  ACTIVE = "review";
+  ACTIVE = "cards";
   const box = document.createElement("div");
   box.className = "panel";
   box.innerHTML = `<b>Edit ${title(field)} — ${esc(model)}</b>
@@ -366,7 +664,7 @@ function openEditor(model, field) {
       <button class="act" id="edit-save">save</button>
       <button class="act ghost" id="edit-cancel">cancel</button>
     </div>`;
-  $("tab-review").prepend(box);
+  $("tab-cards").prepend(box);
   $("edit-cancel").onclick = () => box.remove();
   $("edit-save").onclick = async () => {
     const who = $("edit-who").value.trim();
@@ -379,9 +677,21 @@ function openEditor(model, field) {
 
 // ---------------------------------------------------------------- research
 
+function renderTools() {
+  $("tab-tools").innerHTML = `<div class="panel">
+    <b>Internal tools</b>
+    <div class="gloss">Research, extraction and the audit trail. These build the
+      knowledge a report is written from; none of them appears in a report.</div>
+  </div>
+  <div id="tools-research"></div>
+  <div id="tools-log"></div>`;
+  renderResearch();
+  renderLog();
+}
+
 function renderResearch() {
   const fields = (SCHEMA && SCHEMA.research_fields) || [];
-  $("tab-research").innerHTML = `<div class="panel">
+  $("tools-research").innerHTML = `<div class="panel">
     <b>Research a model</b>
     <div class="gloss">Type any model name. A coordinator agent establishes which
       model it is, then one agent per field researches that field on its own,
@@ -395,6 +705,21 @@ function renderResearch() {
     </div>
     <div id="run-view" style="margin-top:14px"></div>
   </div>
+  <div class="panel">
+    <b>Extract from local PDFs</b>
+    <div class="gloss">Drop five or six source PDFs here. They are staged by the
+      local workbench and sent to Claude only when you start extraction. No
+      anonymization step is used.</div>
+    <input id="pdf-input" type="file" accept="application/pdf,.pdf" multiple class="hidden">
+    <div id="pdf-dropzone" class="dropzone" tabindex="0">
+      Drop PDFs here or click to choose files
+    </div>
+    <ul id="pdf-list" class="file-list"></ul>
+    <div class="row" style="margin-top:10px">
+      <input id="pdf-model" class="grow" placeholder="e.g. Black-Scholes Model">
+      <button class="act" id="go-pdf-ingest">extract fields from PDFs</button>
+    </div>
+  </div>
   <div class="panel"><b>Fields each run researches</b>
     <div class="gloss">${fields.map(f => title(f)).join(" · ") || "&mdash;"}</div>
   </div>`;
@@ -402,6 +727,48 @@ function renderResearch() {
     const name = $("new-model").value.trim();
     if (name) startRun({ action: "research", query: name });
   };
+  const input = $("pdf-input"), zone = $("pdf-dropzone");
+  zone.onclick = () => input.click();
+  zone.onkeydown = e => { if (e.key === "Enter" || e.key === " ") input.click(); };
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add("over"); };
+  zone.ondragleave = () => zone.classList.remove("over");
+  zone.ondrop = e => {
+    e.preventDefault(); zone.classList.remove("over");
+    uploadPdfs([...e.dataTransfer.files]);
+  };
+  input.onchange = () => uploadPdfs([...input.files]);
+  $("go-pdf-ingest").onclick = () => {
+    const label = $("pdf-model").value.trim();
+    if (!label) { notice("Enter the model name before extraction.", "err"); return; }
+    startRun({ action: "ingest-pdfs", query: label });
+  };
+  refreshPdfList();
+}
+
+async function refreshPdfList() {
+  const list = $("pdf-list");
+  if (!list) return;
+  try {
+    const res = await (await fetch("./api/document-ingest")).json();
+    list.innerHTML = (res.files || []).map(f =>
+      `<li>PDF staged: ${esc(f.name)} (${Math.ceil((f.bytes || 0) / 1024)} KB)</li>`
+    ).join("") || '<li>No PDFs staged yet.</li>';
+  } catch (e) { list.innerHTML = "<li>Could not read the local staging area.</li>"; }
+}
+
+async function uploadPdfs(files) {
+  const pdfs = files.filter(file => file.name.toLowerCase().endsWith(".pdf"));
+  if (!pdfs.length) { notice("Choose PDF files only.", "err"); return; }
+  const form = new FormData();
+  pdfs.forEach(file => form.append("files", file, file.name));
+  notice("Staging PDFs locally…");
+  try {
+    const response = await fetch("./api/document-ingest/upload", { method: "POST", body: form });
+    const result = await response.json();
+    if (!result.ok) { notice(result.error || "PDF upload failed.", "err"); return; }
+    notice(`${result.files.length} PDF${result.files.length === 1 ? "" : "s"} staged locally.`, "ok");
+    await refreshPdfList();
+  } catch (e) { notice("The workbench server is not running.", "err"); }
 }
 
 function renderRun(run) {
@@ -436,6 +803,13 @@ function renderRun(run) {
 
 async function startRun(body) {
   notice("");
+  // Card-level research buttons live on the Model cards tab. Move the user to
+  // the run monitor immediately; otherwise the request starts in the
+  // background but there is no visible run-view on the current tab.
+  if (ACTIVE !== "tools") {
+    ACTIVE = "tools";
+    render();
+  }
   const view = $("run-view");
   if (view) view.innerHTML = '<span class="gloss">starting…</span>';
   let res;
@@ -482,12 +856,22 @@ async function act(body) {
 // is two clicks rather than a query.
 
 const FIELD_COLOR = {
-  instruments: "#2c6e49", equations: "#7a5c9e", inputs: "#2f5d8a",
-  outputs: "#1f7a8c", calibration_parameters: "#9a6a00",
-  assumptions: "#6b6b64", limitations: "#a33a2c", sources: "#8a6d3b",
+  instruments: "#2c6e49", applicability: "#3f7d5c", equations: "#7a5c9e",
+  methodology: "#5d4a86", inputs: "#2f5d8a", outputs: "#1f7a8c",
+  conventions: "#3c7f96", calibration_parameters: "#9a6a00",
+  calibration_methodology: "#b08228", assumptions: "#6b6b64",
+  limitations: "#a33a2c", validation_specification: "#8c3f6b",
+  sources: "#8a6d3b",
 };
-const GRAPH_FIELDS = ["instruments", "equations", "inputs", "outputs",
-  "calibration_parameters", "assumptions", "limitations", "sources"];
+// Every list field the card carries is traversable, methodology steps
+// included: "which other models share this calculation step, this convention
+// or this validation requirement" is the same question as "which share this
+// instrument", and answering only the latter was an accident of which fields
+// existed when the graph tab was written.
+const GRAPH_FIELDS = ["instruments", "applicability", "equations", "methodology",
+  "inputs", "outputs", "conventions", "calibration_parameters",
+  "calibration_methodology", "assumptions", "limitations",
+  "validation_specification", "sources"];
 
 // `bridged` means the same thing in both modes: keep only what actually
 // connects two models. Off by default, because the first view of a graph
@@ -920,7 +1304,7 @@ function wireCanvas() {
 
 function renderLog() {
   const rows = (DATA.research_log || []).slice().reverse();
-  $("tab-log").innerHTML = `<div class="panel"><b>Research log</b>
+  $("tools-log").innerHTML = `<div class="panel"><b>Research log</b>
     <div class="gloss">Append-only audit trail. Every research pass, approval and
       hand edit lands here.</div>
     <div class="log">${rows.length

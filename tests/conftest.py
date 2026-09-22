@@ -85,15 +85,45 @@ def make_record(label: str, *, instruments=("EquityOption",),
         "not_determined": list(not_determined),
         "not_applicable": list(not_applicable),
     }
+    for field in ("applicability", "methodology", "conventions", "calibration_methodology", "validation_specification"):
+        record[field] = items([ms.pascal(field)])
     for field in record["not_determined"] + record["not_applicable"]:
         if field in ms.LIST_FIELDS:
             record[field] = []
     return record
 
 
+def make_card(label: str, **overrides) -> dict:
+    """A card that `ms.validate_card` accepts, stated once.
+
+    `make_record` predates the v2 card contract and deliberately still builds a
+    pre-card record, because the graph layer has to keep reading those. A card
+    that will survive `save_card` needs two more things from every complete
+    field - per-item evidence pointing at a real source, and a positive integer
+    step order on the two ordered fields - so building one by hand in each test
+    would mean restating the contract in each test.
+    """
+    card = ms.migrate_card(make_record(label, **overrides))
+    source = card["sources"][0]["id"]
+    for field in ms.LIST_FIELDS:
+        for order, item in enumerate(card.get(field) or [], 1):
+            item["evidence_refs"] = [source]
+            if field in ("methodology", "calibration_methodology"):
+                item["order"] = order
+    for field, meta in card["field_status"].items():
+        if meta["status"] == "complete":
+            meta["reason"] = ""
+    return card
+
+
 @pytest.fixture
 def record():
     return make_record
+
+
+@pytest.fixture
+def card_builder():
+    return make_card
 
 
 @pytest.fixture

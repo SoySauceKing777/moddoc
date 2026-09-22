@@ -143,6 +143,10 @@ def model_uri(label: str) -> URIRef:
     return QF[model_local_name(label)]
 
 
+def find_model_uri(graph: Graph, label: str) -> URIRef:
+    return next(graph.subjects(RDFS.label, Literal(label)), model_uri(label))
+
+
 def child_uri(model_name: str, field: str, item_local_name: str) -> URIRef:
     return QF[f"{model_name}_{ms.CHILD_INFIX[field]}_{item_local_name}"]
 
@@ -266,12 +270,18 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
 
     graph = Graph()
     graph.bind("qf", QF)
-    name = model_local_name(label)
-    uri = QF[name]
+    uri = URIRef(record.get("model_uri") or record.get("uri") or str(model_uri(label)))
+    name = str(uri).rsplit("#", 1)[-1]
     pools = shared_pool if shared_pool is not None else {}
 
     graph.add((uri, RDF.type, QF.QuantitativeModel))
     graph.add((uri, RDFS.label, Literal(label)))
+    # The canonical payload preserves nested types and order; navigable triples
+    # remain a projection of the SAME record, never a second editable definition.
+    if record.get("schema_version") == ms.SCHEMA_VERSION:
+        graph.add((uri, QF.cardPayload, Literal(json.dumps(record, ensure_ascii=False, sort_keys=True))))
+        graph.add((uri, QF.cardId, Literal(record["card_id"])))
+        graph.add((uri, QF.cardRevision, Literal(record["revision"], datatype=XSD.integer)))
     if record.get("definition"):
         graph.add((uri, SKOS.definition, Literal(record["definition"])))
 
@@ -301,7 +311,8 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
             graph.add((ev_uri, DCT.creator, Literal(source["creators"])))
         if source.get("year"):
             graph.add((ev_uri, DCT.issued, Literal(str(source["year"]))))
-        graph.add((ev_uri, QF.sourceURL, Literal(source["url"], datatype=XSD.anyURI)))
+        graph.add((ev_uri, QF.sourceURL, Literal(source.get("url", ""), datatype=XSD.anyURI)))
+        graph.add((ev_uri, QF.structuredValue, Literal(json.dumps(source, ensure_ascii=False))))
         graph.add((ev_uri, QF.sourceType, QF[source.get("source_type") or "WebSource"]))
         graph.add((ev_uri, QF.sourceRole, Literal(source.get("source_role") or "unclassified")))
         if source.get("claim_text"):
@@ -351,6 +362,17 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
             graph.add((uri, predicate, item_uri))
             graph.add((item_uri, RDF.type, ms.CHILD_CLASSES[field]))
             graph.add((item_uri, RDFS.label, Literal(item["label"])))
+            graph.add((item_uri, QF.structuredValue, Literal(json.dumps(item, ensure_ascii=False))))
+            if "order" in item:
+                graph.add((item_uri, QF.stepOrder, Literal(item["order"], datatype=XSD.integer)))
+            # `ref_predicate`, never `predicate`: rebinding the field's own
+            # predicate here linked every item after the first to the model by
+            # whichever cross-reference predicate this loop ended on, so a
+            # second calibration parameter arrived in the graph as an output.
+            for ref_key, target_field, ref_predicate in (("input_refs", "inputs", QF.usesInput),
+                    ("equation_refs", "equations", QF.usesEquation), ("output_refs", "outputs", QF.producesOutput)):
+                for ref in item.get(ref_key, []):
+                    graph.add((item_uri, ref_predicate, child_uri(name, target_field, ref)))
             if item.get("definition"):
                 graph.add((item_uri, SKOS.definition, Literal(item["definition"])))
             if item.get("symbol"):
@@ -399,6 +421,17 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
         if meta.get("cross_examination_status"):
             graph.add((prov_uri, QF.crossExaminationStatus,
                        Literal(meta["cross_examination_status"])))
+        # How strongly the value is held, and on what basis. A value the
+        # research ladder caught on the way down is admitted, but it may never
+        # sit in the graph looking like a value several rounds agreed on: a
+        # reviewer triaging by confidence has to be able to find it.
+        if meta.get("confidence"):
+            graph.add((prov_uri, QF.fieldConfidence, Literal(meta["confidence"])))
+        if meta.get("consensus_tier"):
+            graph.add((prov_uri, QF.consensusTier, Literal(meta["consensus_tier"])))
+        if meta.get("salvaged"):
+            graph.add((prov_uri, QF.consensusSalvaged,
+                       Literal(True, datatype=XSD.boolean)))
         if meta.get("diagnostics"):
             graph.add((prov_uri, QF.provenanceDiagnostics,
                        Literal(json.dumps(meta["diagnostics"], sort_keys=True))))
@@ -449,7 +482,7 @@ def _read_evidence(graph: Graph, ev_uri) -> dict:
     # rewritten record re-minted every evidence URI from the source's URL, so
     # the URIs changed on each write and every per-item evidence link broke.
     local = str(ev_uri).rsplit("#", 1)[-1]
-    return {
+    result = {
         "uri": str(ev_uri),
         "id": local.split("_Ev_", 1)[-1] if "_Ev_" in local else local,
         "title": _one(graph, ev_uri, DCT.title),
@@ -462,6 +495,11 @@ def _read_evidence(graph: Graph, ev_uri) -> dict:
         "retrieval_date": _one(graph, ev_uri, QF.retrievalDate),
         "cited_urls": sorted(str(u) for u in graph.objects(ev_uri, QF.citedPage)),
     }
+    structured = _one(graph, ev_uri, QF.structuredValue)
+    if structured:
+        result.update(json.loads(structured))
+    result["uri"] = str(ev_uri)
+    return result
 
 
 def read_record(graph: Graph, uri: URIRef) -> dict:
@@ -470,6 +508,23 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
     This is what "know one node, get everything" returns. One node in, the
     complete record out - no second lookup, no ranking, no packing.
     """
+    payload = _one(graph, uri, QF.cardPayload)
+    if payload:
+        record = json.loads(payload)
+        record.update(uri=str(uri), model_uri=str(uri), local_name=str(uri).rsplit("#", 1)[-1],
+                      review_status=(_one(graph, uri, QF.reviewStatus) or "").rsplit("#", 1)[-1])
+        record["approved_by"] = _one(graph, uri, QF.approvedBy)
+        # Enrich projected node URIs for the existing graph UI.
+        for field in ms.LIST_FIELDS:
+            for item in record.get(field, []):
+                if field in ms.SHARED_FIELDS:
+                    item["uri"] = str(next((n for n in graph.objects(uri, ms.FIELD_PREDICATES[field])
+                        if _label_of(graph, n) == item["label"]), ""))
+                else:
+                    item["uri"] = str(child_uri(record["local_name"], field, item["local_name"]))
+                    concept = _one(graph, URIRef(item["uri"]), QF.concept)
+                    if concept: item["concept"] = concept
+        return record
     name = str(uri).rsplit("#", 1)[-1]
     record: dict[str, Any] = {
         "uri": str(uri),
@@ -493,6 +548,9 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
                 "symbol": _one(graph, child, QF.symbol),
                 "definition": _one(graph, child, SKOS.definition),
             }
+            structured = _one(graph, child, QF.structuredValue)
+            if structured:
+                entry.update(json.loads(structured))
             if field == "equations":
                 entry["latex"] = _one(graph, child, QF.latex)
             concept = _one(graph, child, QF.concept)
@@ -502,7 +560,7 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
                 str(ev) for ev in graph.objects(child, QF.sourceEvidence)
             )
             items.append(entry)
-        record[field] = sorted(items, key=lambda one: one["local_name"])
+        record[field] = sorted(items, key=lambda one: (one.get("order", 0), one["local_name"]))
 
     record["sources"] = sorted(
         (_read_evidence(graph, ev) for ev in graph.objects(uri, QF.hasSource)),
@@ -525,6 +583,9 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
             "verdict": _one(graph, prov, QF.crossExaminationVerdict),
             "cross_examination_status": _one(
                 graph, prov, QF.crossExaminationStatus),
+            "confidence": _one(graph, prov, QF.fieldConfidence) or "high",
+            "consensus_tier": _one(graph, prov, QF.consensusTier),
+            "salvaged": _one(graph, prov, QF.consensusSalvaged) == "true",
             "entered_by": _one(graph, prov, QF.enteredBy),
             "modified": _one(graph, prov, DCT.modified),
             "evidence": sorted(
@@ -619,7 +680,14 @@ def write_record(record: dict, *, graph: Optional[Graph] = None) -> dict:
         pool.update(existing_shared(approved, kind))
         pools[kind] = pool
 
-    issues = ms.validate_record({**record, "review_status": "Draft"}, stage="draft")
+    previous_uri = URIRef(record.get("model_uri") or record.get("uri") or str(find_model_uri(drafts, record["label"])))
+    previous = read_record(drafts, previous_uri) if (previous_uri, RDF.type, QF.QuantitativeModel) in drafts else {}
+    if record.get("schema_version") == ms.SCHEMA_VERSION or previous.get("schema_version") == ms.SCHEMA_VERSION:
+        record = ms.migrate_card({**record, "model_uri": str(previous_uri)})
+        record["revision"] = previous.get("revision", 0) + 1
+        issues = ms.validate_card(record)
+    else:
+        issues = ms.validate_record({**record, "review_status": "Draft"}, stage="draft")
     record = {**record, "review_status": "NeedsReview" if not issues else "Draft"}
 
     model_graph, uri = build_model_graph(record, shared_pool=pools)
@@ -723,7 +791,7 @@ def set_field(label: str, field: str, value: Any, *, entered_by: str) -> dict:
                 "expected": ms.FIELD_VALUE_SHAPES.get(field)}
 
     drafts = load_draft()
-    uri = QF[model_local_name(label)]
+    uri = find_model_uri(drafts, label)
     if (uri, RDF.type, QF.QuantitativeModel) not in drafts:
         return {"ok": False, "error": f"no draft named {label!r}"}
 
@@ -744,7 +812,7 @@ def set_field(label: str, field: str, value: Any, *, entered_by: str) -> dict:
     record["sources"] = [_source_without_uri(source)
                          for source in record["sources"]]
 
-    new_uri = model_uri(record["label"])
+    new_uri = URIRef(record.get("model_uri") or str(uri))
     if new_uri != uri:
         approved = load_approved()
         if ((new_uri, RDF.type, QF.QuantitativeModel) in drafts
@@ -774,7 +842,7 @@ def set_gap(label: str, fields: Iterable[str], *, kind: str = "not_determined",
     if kind not in ("not_determined", "not_applicable"):
         raise ValueError(f"unknown gap kind {kind!r}")
     drafts = load_draft()
-    uri = QF[model_local_name(label)]
+    uri = find_model_uri(drafts, label)
     if (uri, RDF.type, QF.QuantitativeModel) not in drafts:
         return {"ok": False, "error": f"no draft named {label!r}"}
 
@@ -835,7 +903,7 @@ def promote(label: str, approver: str, notes: str = "") -> dict:
     """
     drafts = load_draft()
     approved = load_approved()
-    uri = QF[model_local_name(label)]
+    uri = find_model_uri(drafts, label)
 
     if (uri, RDF.type, QF.QuantitativeModel) not in drafts:
         return {"ok": False, "model": label, "issues": [f"no draft named {label!r}"]}
@@ -846,6 +914,8 @@ def promote(label: str, approver: str, notes: str = "") -> dict:
     record = read_record(subgraph, uri)
     issues = ms.validate_record({**record, "review_status": "NeedsReview"},
                                 stage="approval")
+    if record.get("schema_version") == ms.SCHEMA_VERSION:
+        issues = ms.validate_card(record, approval=True)
     if issues:
         return {"ok": False, "model": label, "issues": issues}
 
@@ -856,6 +926,7 @@ def promote(label: str, approver: str, notes: str = "") -> dict:
     if notes:
         subgraph.add((uri, RDFS.comment, Literal(notes)))
 
+    remove_model(approved, uri)
     for triple in subgraph:
         approved.add(triple)
     remove_model(drafts, uri)
@@ -906,11 +977,22 @@ def export_view_data() -> dict:
     models = []
     for graph, partition in ((approved, "approved"), (drafts, "draft")):
         for uri in all_models(graph):
-            record = read_record(graph, uri)
+            # The workbench renders cards, so the export is the migrated card
+            # view - identity, revision and per-field disposition included.
+            # Without it the Model Cards tab has no revision to show and no
+            # way to tell a declared gap from a field nobody has reached yet.
+            record = ms.migrate_card(read_record(graph, uri))
             record["partition"] = partition
             record["validation"] = {
                 "draft": ms.validate_record(record, stage="draft"),
                 "approval": ms.validate_record(record, stage="approval"),
+            }
+            # The stricter v2 contract is reported beside the gate that
+            # actually governs promotion, never in place of it: a legacy card
+            # must stay readable while its new requirements are still open.
+            record["card_validation"] = {
+                "draft": ms.validate_card(record),
+                "approval": ms.validate_card(record, approval=True),
             }
             models.append(record)
 

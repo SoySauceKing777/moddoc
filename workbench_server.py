@@ -20,9 +20,13 @@ from __future__ import annotations
 import json
 import itertools
 import os
+import re
 import subprocess
 import sys
 import threading
+import uuid
+from email import policy
+from email.parser import BytesParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -34,6 +38,10 @@ ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("QM_WORKBENCH_PORT", "8765"))
 ACTION_TIMEOUT_SECONDS = int(os.environ.get("QM_WORKBENCH_ACTION_TIMEOUT", "1800"))
+INGEST_DIR = ROOT / "output" / "document_ingest" / "inbox"
+MAX_INGEST_DOCUMENTS = 6
+MAX_INGEST_FILE_BYTES = 50 * 1024 * 1024
+MAX_INGEST_REQUEST_BYTES = MAX_INGEST_DOCUMENTS * MAX_INGEST_FILE_BYTES
 
 _ACTION_LOCK = threading.Lock()
 _RUNS: dict[str, dict] = {}
@@ -43,9 +51,9 @@ _RUN_IDS = itertools.count(1)
 PROGRESS_MARKER = "@@PROGRESS@@ "
 
 # Actions that take minutes and stream progress, versus ones that return at once.
-LONG_ACTIONS = frozenset({"research", "refine"})
+LONG_ACTIONS = frozenset({"research", "refine", "ingest-pdfs"})
 MUTATING_ACTIONS = frozenset({
-    "approve", "research", "refine", "flag-gap", "clear-gap", "set-field",
+    "approve", "research", "refine", "ingest-pdfs", "flag-gap", "clear-gap", "set-field",
 })
 
 
@@ -58,9 +66,11 @@ def build_command(action: str, *, query: str = "", approver: str = "",
     must never be able to put an arbitrary token on a command line, and a new
     action must be added to this table to exist at all.
     """
-    if action in {"approve", "research", "refine", "flag-gap",
+    if action in {"approve", "research", "refine", "ingest-pdfs", "flag-gap",
                   "clear-gap", "set-field"} and not query:
         raise ValueError("A model is required for this action.")
+    if action == "ingest-pdfs" and (len(query) > 160 or "\n" in query or "\r" in query):
+        raise ValueError("The model label is too long or contains a line break.")
     if field and field not in ms.CORE_FIELDS:
         raise ValueError(f"Field is not allowed: {field!r}")
     if action in {"approve"} and not approver:
@@ -98,6 +108,11 @@ def build_command(action: str, *, query: str = "", approver: str = "",
                      "--progress-json", *(("--field", field) if field else ())],
         "refine": [sys.executable, "model_research.py", "refine", query,
                    "--progress-json", *(("--field", field) if field else ())],
+        "ingest-pdfs": [sys.executable, "document_to_graph_claude.py",
+                        "--pdf-dir", str(INGEST_DIR), "--max-documents",
+                        str(MAX_INGEST_DOCUMENTS), "--model-label", query,
+                        "--record-json", str(ROOT / "output" / "document_ingest" /
+                                             "record.json")],
     }
     if action not in commands:
         raise ValueError(f"Action is not allowed: {action!r}")
@@ -238,8 +253,52 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         return json.loads(self.rfile.read(length) or b"{}")
 
+    def _ingest_files(self) -> list[dict]:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > MAX_INGEST_REQUEST_BYTES:
+            raise ValueError("The upload is empty or exceeds the six-file size limit.")
+        content_type = self.headers.get("Content-Type", "")
+        if not content_type.lower().startswith("multipart/form-data"):
+            raise ValueError("PDF uploads must use multipart/form-data.")
+        body = self.rfile.read(length)
+        message = BytesParser(policy=policy.default).parsebytes(
+            b"Content-Type: " + content_type.encode("ascii", "ignore")
+            + b"\r\nMIME-Version: 1.0\r\n\r\n" + body
+        )
+        files = []
+        for part in message.iter_attachments():
+            filename = part.get_filename()
+            if not filename:
+                continue
+            if Path(filename).suffix.lower() != ".pdf":
+                raise ValueError(f"Only PDF files are accepted: {filename}")
+            payload = part.get_payload(decode=True) or b""
+            if len(payload) > MAX_INGEST_FILE_BYTES:
+                raise ValueError(f"File exceeds the 50 MB limit: {filename}")
+            if len(files) >= MAX_INGEST_DOCUMENTS:
+                raise ValueError("A maximum of six PDFs can be staged at once.")
+            safe = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(filename).name).strip(".-")
+            if not safe:
+                raise ValueError("One uploaded file has no usable filename.")
+            target = INGEST_DIR / f"{uuid.uuid4().hex[:10]}-{safe}"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+            files.append({"name": target.name, "original_name": filename,
+                          "bytes": len(payload)})
+        if not files:
+            raise ValueError("No PDF files were found in the upload.")
+        return files
+
     def do_POST(self) -> None:  # noqa: N802 - stdlib handler API
+        from workflow_api import handle
+        if handle(self, "POST"):
+            return
         try:
+            if self.path == "/api/document-ingest/upload":
+                files = self._ingest_files()
+                self._json(201, {"ok": True, "files": files,
+                                 "max_documents": MAX_INGEST_DOCUMENTS})
+                return
             if self.path == "/api/discovery-lead":
                 request = self._read_request()
                 lead = discovery_leads.add(
@@ -295,15 +354,21 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
             self._json(500, {"ok": False, "error": f"{type(exc).__name__}: {exc}"})
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
+        from workflow_api import handle
+        if handle(self, "GET"):
+            return
+        if self.path == "/api/document-ingest":
+            INGEST_DIR.mkdir(parents=True, exist_ok=True)
+            files = [{"name": path.name, "bytes": path.stat().st_size}
+                     for path in sorted(INGEST_DIR.glob("*.pdf"))]
+            self._json(200, {"ok": True, "files": files,
+                             "max_documents": MAX_INGEST_DOCUMENTS})
+            return
         if self.path == "/api/discovery-leads":
             self._json(200, {"ok": True, "leads": discovery_leads.read()})
             return
         if self.path == "/api/schema":
-            self._json(200, {"ok": True, "fields": list(ms.CORE_FIELDS),
-                             "research_fields": list(ms.RESEARCH_FIELDS),
-                             "gloss": dict(ms.FIELD_GLOSS),
-                             "shapes": dict(ms.FIELD_VALUE_SHAPES),
-                             "review_statuses": list(ms.REVIEW_STATUSES)})
+            self._json(200, {"ok": True, **ms.schema_contract()})
             return
         if self.path.startswith("/api/run/"):
             run_id = self.path.rsplit("/", 1)[-1]

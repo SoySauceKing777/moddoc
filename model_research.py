@@ -16,11 +16,47 @@ THE SHAPE OF A RUN
       |        instruments - equations - inputs - outputs
       |        calibration_parameters - assumptions - limitations - sources
       |        Each owns one field and runs the consensus loop for it:
-      |        three independently phrased questions -> quorum -> cross-examine.
-      |        None of them writes RDF.
+      |        independently phrased questions in TRANCHES, widening only
+      |        while the answer is still moving -> quorum over the rounds that
+      |        ANSWERED -> cross-examination as a veto. None writes RDF.
+      |
+      +-- 3b. COMPLETION PASS .... only for fields the ATTEMPT failed on
+      |        One cheap focused retry, then the field is written off. A field
+      |        the evidence refused is left alone.
       |
       +-- 4. ASSEMBLY ............ deterministic Python, no LLM
                admit_packet -> record -> model_graph.write_record -> Turtle
+
+WHY A FIELD USED TO COME BACK EMPTY, AND WHAT CHANGED
+------------------------------------------------------
+Three defects, all of them visible in the research log rather than deduced.
+
+1. ROUNDS SPENT WHERE THEY COULD CHANGE NOTHING.  The stop test between the
+   first six rounds and the last four asked whether EVERY key in the tally had
+   reached quorum - including the one-off item a single round always throws in.
+   It therefore never fired: every logged field shows `rounds_requested=10,
+   rounds_completed=10`, `sources` included at ten-of-ten unanimous agreement.
+   Eight fields x ten rounds x two cross-examinations is ninety-seven agent
+   sessions for one model, and that is what exhausted the session budget
+   mid-run.  `has_converged` replaces it with a real convergence test - the
+   admitted set stopped moving, or every round already named every admitted
+   item, or the set is at the schema cap - and a clean model now costs about
+   forty sessions.
+
+2. A QUORUM MEASURED AGAINST EVIDENCE THAT NEVER ARRIVED.  `needed` was a
+   fixed six out of the rounds REQUESTED.  When rounds died - and 121 of them
+   died on Claude session limits - the log shows fields reaching `ans=4 q=6`
+   and `ans=6 q=6`, where six agreeing answers could not carry a field because
+   six was arithmetically out of reach.  `required_quorum` takes the bar as a
+   share of the rounds that answered, so the gate is as strict as ever at full
+   length and merely possible when the run is degraded.
+
+3. A VERIFIER DISCARDING A CONSENSUS IT HAD ONLY FAILED TO CONFIRM.  An item
+   survived cross-examination only if every batch returned AGREE, so an
+   UNCLEAR - the web does not settle this - deleted an item several
+   web-grounded rounds had already agreed on, and deleting all of them deleted
+   the field.  Cross-examination is now a VETO: it removes what credible
+   contrary evidence CONTRADICTS, and nothing else.
 
 WHY THE COORDINATOR MAY NOT WRITE A FIELD VALUE
 ------------------------------------------------
@@ -44,9 +80,34 @@ tie by taking the first answer throws away the only check this path has.
 An overview that cites no page is refused, and an agent turn that never called
 WebSearch is refused: both are indistinguishable from the model answering out
 of memory, which is the one failure mode worse than an unresolved field.
+
+WHY THERE IS A LADDER UNDER THE GATE, AND WHERE IT STOPS
+---------------------------------------------------------
+Agreement is still the admission gate and `build_consensus` still decides
+first.  What sits under it is a declared ladder for the cases where the gate
+declines for a reason that is not disagreement:
+
+    item_quorum / majority   high    the gate proper
+    plurality                medium  two independent rounds named it, short of
+                                     quorum because the rest of the list split
+    best_round               low     too few rounds answered to take a quorum
+                                     at all - the lone survivor of a run the
+                                     session limit killed
+
+Every rung is stamped into `field_provenance` and spelled out in the claim
+text, so a weaker basis is legible to the reviewer reading the record rather
+than buried in a field nobody opens, and approval still needs a human.
+
+The ladder rescues evidence lost to FAILURE.  It never overrules
+DISAGREEMENT: rounds that answered and contradicted each other still leave the
+field a declared gap, because breaking that tie by taking the first answer
+throws away the only check this path has.  `best_round` refuses to fire
+whenever two or more rounds answered, which is precisely when there was
+something to disagree with.
 """
 
 from __future__ import annotations
+import copy
 
 import argparse
 import asyncio
@@ -72,7 +133,7 @@ try:
 except ImportError:  # pragma: no cover - the transport is a Windows-only shim
     WindowsPopenTransport = None  # type: ignore
 
-CACHE_VERSION = "model-research-v2-high-confidence"
+CACHE_VERSION = "model-research-v3-batched-cross-examination"
 CACHE_DIR = mg.ROOT / "quant_model_sources" / ".research_cache"
 CACHE_TTL_SECONDS = int(os.environ.get("QM_RESEARCH_CACHE_TTL", "604800"))
 
@@ -80,10 +141,55 @@ AIO_MODEL = os.environ.get("QM_AIO_MODEL", "claude-sonnet-5")
 ROUNDS = max(1, int(os.environ.get("QM_AIO_ROUNDS", "10")))
 QUORUM = max(1, int(os.environ.get("QM_AIO_QUORUM", "6")))
 FIELD_BUDGET_USD = float(os.environ.get("QM_FIELD_BUDGET_USD", "2.00"))
-MODEL_BUDGET_USD = float(os.environ.get("QM_MODEL_BUDGET_USD", "250.00"))
-XEXAM_ROUNDS = max(1, int(os.environ.get("QM_AIO_XEXAM_ROUNDS", "2")))
+MODEL_BUDGET_USD = float(os.environ.get("QM_MODEL_BUDGET_USD", "25.00"))
+XEXAM_ROUNDS = max(1, int(os.environ.get("QM_AIO_XEXAM_ROUNDS", "1")))
+INITIAL_ROUNDS = max(1, int(os.environ.get("QM_AIO_INITIAL_ROUNDS", "4")))
+# Left where it was measured. Turns are the other token lever - each one
+# re-sends every search result accumulated before it - but cutting them risks
+# truncating an agent mid-search, and a truncated round now returns
+# `overview_returned_no_json`, which `_is_transient` retries. A round that
+# costs two sessions to fail is worse than the turn it saved. The measured win
+# here is in the round COUNT; this stays tunable and stays at six.
 MAX_TURNS = int(os.environ.get("QM_AIO_MAX_TURNS", "6"))
 TIMEOUT_SECONDS = int(os.environ.get("QM_AIO_TIMEOUT", "300"))
+
+# ROUNDS is a CEILING, not a plan. `QUORUM` is the quorum at that ceiling, and
+# `QUORUM_FRACTION` is what it means as a proportion - the number the gate
+# actually uses, taken against the rounds that ANSWERED.
+#
+# Measured against rounds REQUESTED, the gate was arithmetically unreachable
+# whenever rounds died: the log shows fields reaching `ans=4 q=6` and `ans=6
+# q=6` after session-limit errors killed the rest, so six answers that agreed
+# perfectly still could not carry a field. A quorum has to be a share of the
+# evidence that exists, not of the evidence that was ordered.
+QUORUM_FRACTION = float(os.environ.get("QM_AIO_QUORUM_FRACTION",
+                                       f"{QUORUM / ROUNDS:.4f}"))
+MIN_QUORUM = max(2, int(os.environ.get("QM_AIO_MIN_QUORUM", "2")))
+
+# The salvage ladder. Strict item quorum first; below it, an item two
+# independent rounds both named; below that, the single best-cited round. Each
+# tier is stamped into the provenance and the claim text, so a weaker basis is
+# visible to a reviewer rather than dressed up as consensus. Approval still
+# needs a human either way - see ms.validate_record(stage="approval").
+SALVAGE = os.environ.get("QM_AIO_SALVAGE", "1") != "0"
+PLURALITY_MIN = max(2, int(os.environ.get("QM_AIO_PLURALITY_MIN", "2")))
+
+# A hard stop on sessions per model, independent of dollars. The dollar ceiling
+# could not prevent exhaustion because it is charged after the fact; this is
+# charged before a session starts. Crossing the reserve does not skip the
+# remaining fields - it drops them into economy mode, because a field resolved
+# on three rounds is worth far more to the record than a field not attempted.
+SESSION_CEILING = max(8, int(os.environ.get("QM_MODEL_SESSION_CEILING", "56")))
+ECONOMY_ROUNDS = max(2, int(os.environ.get("QM_AIO_ECONOMY_ROUNDS", "3")))
+
+# One retry for a round that failed transiently. A timeout is not a finding.
+ROUND_RETRIES = max(0, int(os.environ.get("QM_AIO_ROUND_RETRIES", "1")))
+
+# Wall-clock guard. One logged run took 84854s - 23.6 hours - because nothing
+# bounded the run as a whole once individual sessions kept just missing their
+# own timeout. Past the deadline a run stops spawning and writes what it has.
+MODEL_DEADLINE_SECONDS = max(
+    600, int(os.environ.get("QM_MODEL_DEADLINE", "5400")))
 
 # Bounded twice. Each field agent fans out to `ROUNDS` question agents, so
 # in-flight sessions are FIELD_CONCURRENCY * ROUND_CONCURRENCY.
@@ -93,8 +199,8 @@ TIMEOUT_SECONDS = int(os.environ.get("QM_AIO_TIMEOUT", "300"))
 # round unanswered - the Black-Scholes `assumptions` gap in the first live run,
 # on a question the model answers perfectly when asked alone. Six in flight
 # leaves headroom, and the timeout allows for the queueing that remains.
-FIELD_CONCURRENCY = max(1, int(os.environ.get("QM_FIELD_CONCURRENCY", "2")))
-ROUND_CONCURRENCY = max(1, int(os.environ.get("QM_ROUND_CONCURRENCY", "3")))
+FIELD_CONCURRENCY = max(1, int(os.environ.get("QM_FIELD_CONCURRENCY", "1")))
+ROUND_CONCURRENCY = max(1, int(os.environ.get("QM_ROUND_CONCURRENCY", "2")))
 
 # The engine whose synthesis this is. Recorded as the source's creator because
 # the honest answer to "who wrote this text" is neither a person nor a journal.
@@ -115,7 +221,8 @@ SCHOLAR_MCP_URL = "https://connector.scholargateway.ai/mcp"
 
 def _cache_path(kind: str, key: dict) -> Path:
     digest = hashlib.sha256(json.dumps(
-        {"version": CACHE_VERSION, "kind": kind, "key": key},
+        {"version": CACHE_VERSION, "schema": ms.SCHEMA_VERSION,
+         "field_contract": ms.FIELD_VALUE_SHAPES, "kind": kind, "key": key},
         sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str,
     ).encode("utf-8")).hexdigest()
     return CACHE_DIR / kind / f"{digest}.json"
@@ -348,8 +455,15 @@ ANSWER_PROTOCOL: dict[str, str] = {
     ),
 }
 
-for _field in ("instruments", "equations", "inputs", "outputs",
-               "calibration_parameters", "assumptions", "limitations"):
+for _field in ms.RESEARCH_FIELDS:
+    if _field not in FIELD_QUESTIONS:
+        FIELD_QUESTIONS[_field] = tuple(
+            prefix + " {model}: " + ms.FIELD_GLOSS[_field]
+            for prefix in ("What do primary sources establish for", "What evidence documents", "What should reviewers know about",
+                "Which published details support", "What is the documented procedure for", "What constraints apply to",
+                "Which methodological details define", "What information is required to reproduce", "What source-backed specification describes", "What remains uncertain about"))
+        ANSWER_PROTOCOL[_field] = ms.FIELD_VALUE_SHAPES[_field]
+for _field in ms.LIST_FIELDS:
     ANSWER_PROTOCOL[_field] += ms.LOCAL_NAME_RULE
 del _field
 
@@ -520,6 +634,170 @@ def build_consensus(field: str, round_values: list[Any], *,
 
 
 # ---------------------------------------------------------------------------
+# The salvage ladder, and the convergence test that decides when to stop
+# asking. `build_consensus` above stays strict and unchanged - it is the top
+# rung. Everything here sits underneath it.
+# ---------------------------------------------------------------------------
+
+# Which tiers count as consensus proper, and what each is worth to a reviewer.
+CONSENSUS_TIERS = {
+    "majority": "high",
+    "item_quorum": "high",
+    "cited_formula": "high",
+    "plurality": "medium",
+    "best_round": "low",
+}
+
+
+def required_quorum(answered: int, *, ceiling: int,
+                    explicit: Optional[int] = None) -> int:
+    """How many rounds must agree, given how many actually answered.
+
+    An explicit quorum is honoured as an absolute, because callers and tests
+    that name a number mean that number. Otherwise the bar is a SHARE of the
+    answers in hand, floored at `MIN_QUORUM` and never above the ceiling.
+    """
+    if explicit is not None:
+        return max(1, min(explicit, ceiling))
+    if answered <= 0:
+        return MIN_QUORUM
+    scaled = int(-(-answered * QUORUM_FRACTION // 1))  # ceil, no float drift
+    return max(MIN_QUORUM, min(scaled, answered, ceiling))
+
+
+def admitted_keys(field: str, consensus: dict) -> frozenset[str]:
+    """The canonical keys a consensus result actually admitted."""
+    value = consensus.get("value")
+    if value is None:
+        return frozenset()
+    return frozenset(round_keys(field, value))
+
+
+def has_converged(field: str, consensus: dict,
+                  previous: Optional[frozenset[str]]) -> bool:
+    """Would more rounds still be able to change the answer?
+
+    Two ways to be sure they would not: the admitted set has stopped moving
+    between tranches, or every admitted item was named by every round that
+    answered, which no further agreeing round can disturb.
+
+    This replaces a stop test that never once fired in production. The old one
+    asked whether EVERY key in the tally had reached quorum - including the
+    one-off items a single round always throws in - so every field ran the full
+    ten rounds, even `sources` at ten-of-ten unanimous agreement. A saving that
+    never fires is just a comment.
+    """
+    keys = admitted_keys(field, consensus)
+    if not keys:
+        return False
+    if previous is not None and keys == previous:
+        return True
+    # Already at the schema cap. Everything past this point is discarded by
+    # `_cap_candidates` before anyone sees it, so the rounds that would find it
+    # are rounds spent to change nothing. This is the binding stop for
+    # `equations`, which admits on a cited formula rather than on agreement and
+    # so has an admitted set that only ever grows.
+    if len(keys) >= ms.MAX_ITEMS.get(field, 10):
+        return True
+    answered = consensus.get("rounds_answered") or 0
+    tally = consensus.get("tally") or {}
+    return answered > 0 and all(tally.get(key, 0) >= answered for key in keys)
+
+
+def _salvage_plurality(field: str, keyed_rounds: list[dict], base: dict) -> Optional[dict]:
+    """Items two independent rounds both named, when none reached quorum."""
+    if field not in ITEM_QUORUM_FIELDS:
+        return None
+    answered = [keyed for keyed in keyed_rounds if keyed]
+    counts = Counter(key for keyed in answered for key in keyed)
+    agreed = [key for key, count in counts.items() if count >= PLURALITY_MIN]
+    if not agreed:
+        return None
+    representative: dict[str, Any] = {}
+    for keyed in answered:
+        for key, value in keyed.items():
+            representative.setdefault(key, value)
+    order = {key: index for index, key in enumerate(answered[0])}
+    agreed.sort(key=lambda key: (order.get(key, len(order)), key))
+    return {**base, "value": [representative[key] for key in agreed],
+            "agreement": min(counts[key] for key in agreed),
+            "reason": "plurality", "tier": "plurality", "salvaged": True}
+
+
+def _salvage_best_round(field: str, rounds: list[dict], base: dict) -> Optional[dict]:
+    """The lone surviving round, when too few answered to take a quorum at all.
+
+    Deliberately narrow. Salvage rescues evidence lost to FAILURE; it never
+    overrules DISAGREEMENT. Rounds that answered and contradicted each other
+    are a finding - the module's whole premise is that breaking that tie by
+    taking the first answer throws away the only check this path has - so this
+    rung refuses to fire whenever there was anything to disagree with.
+
+    What it does catch is the case the log is full of: nine rounds killed by a
+    session limit, one good web-grounded answer left standing, and a field
+    written off as though the web had been searched and found wanting. That
+    answer is admitted at "low", labelled in the provenance and spelled out in
+    the claim text, because one cited answer a reviewer can correct beats an
+    empty field they cannot.
+    """
+    if sum(1 for entry in rounds if not entry.get("error")) >= PLURALITY_MIN:
+        return None
+    def shown(entry: dict) -> dict:
+        """An equation still has to carry a formula a page actually showed."""
+        keyed = round_keys(field, entry.get("value"))
+        if field not in EVIDENCE_ITEM_FIELDS:
+            return keyed
+        return {key: item for key, item in keyed.items()
+                if str((item or {}).get("latex") or "").strip()}
+
+    usable = [entry for entry in rounds
+              if not entry.get("error") and entry.get("citations") and shown(entry)]
+    if not usable:
+        return None
+    best = max(usable, key=lambda entry: (len(entry.get("citations") or []),
+                                          len(shown(entry))))
+    return {**base, "value": list(shown(best).values()), "agreement": 1,
+            "reason": "best_round", "tier": "best_round", "salvaged": True}
+
+
+def resolve_consensus(field: str, rounds: list[dict], *, quorum: int,
+                      salvage: bool = SALVAGE) -> dict:
+    """Strict consensus, then the ladder beneath it.
+
+    The module's premise is that agreement is the admission gate, and that has
+    not changed: `build_consensus` still decides first and its verdict still
+    wins. What changed is what happens when it declines. Returning nothing was
+    defensible when the alternative was inventing a value, but it also threw
+    away six web-grounded answers that genuinely agreed on three of five items
+    because the other two split - and an empty field is not a more honest
+    record than a field marked "plurality, medium confidence".
+    """
+    values = [entry.get("value") for entry in rounds]
+    consensus = build_consensus(field, values, quorum=quorum)
+    if consensus.get("value") is not None:
+        consensus["tier"] = consensus["reason"]
+        consensus["confidence"] = CONSENSUS_TIERS.get(consensus["reason"], "high")
+        consensus["salvaged"] = False
+        return consensus
+    if not salvage:
+        return consensus
+
+    base = {key: consensus[key] for key in
+            ("field", "rounds_run", "rounds_answered", "quorum", "tally")}
+    base["strict_reason"] = consensus["reason"]
+    keyed_rounds = [round_keys(field, value) for value in values]
+    if field in ITEM_QUORUM_FIELDS or field in EVIDENCE_ITEM_FIELDS:
+        keyed_rounds = merge_item_aliases(keyed_rounds)
+
+    for candidate in (_salvage_plurality(field, keyed_rounds, base),
+                      _salvage_best_round(field, rounds, base)):
+        if candidate is not None:
+            candidate["confidence"] = CONSENSUS_TIERS.get(candidate["tier"], "low")
+            return candidate
+    return consensus
+
+
+# ---------------------------------------------------------------------------
 # One agent call.
 # ---------------------------------------------------------------------------
 
@@ -682,82 +960,176 @@ async def run_overview(model_name: str, field: str, question: str,
     return result
 
 
-async def cross_examine_item(model_name: str, field: str, item: Any, *,
-                             challenge: str,
-                             anchor: Optional[dict] = None) -> dict:
-    """Challenge one candidate item, keeping disputes local to that item."""
-    rendered = json.dumps(item, ensure_ascii=False, default=str)[:1500]
+def _is_session_limit(result: Any) -> bool:
+    """Recognise Claude usage exhaustion without depending on one SDK error."""
+    if isinstance(result, dict):
+        if result.get("session_limit_reached"):
+            return True
+        text = " ".join(str(result.get(key) or "")
+                        for key in ("error", "detail", "reason"))
+    else:
+        text = str(result or "")
+    lowered = text.casefold()
+    return any(marker in lowered for marker in (
+        "session limit", "usage limit", "rate limit", "quota exceeded",
+        "credit balance", "too many requests",
+    ))
+
+
+_TRANSIENT_ERRORS = ("agent_timeout", "overview_returned_no_json",
+                     "overview_returned_no_answer", "agent_failed:")
+
+
+def _is_transient(result: Any) -> bool:
+    """Is this failure a finding, or just bad luck worth one more try?
+
+    A timeout or a malformed reply says nothing about the model being
+    researched. Burning the round on it is how a field arrived at `ans=4` with
+    a quorum of six and no possible way to reach it. A session limit is
+    explicitly NOT transient - retrying that is what exhausts the run.
+    """
+    if not isinstance(result, dict):
+        return False
+    error = str(result.get("error") or "")
+    if not error or _is_session_limit(result):
+        return False
+    return any(error.startswith(marker) for marker in _TRANSIENT_ERRORS)
+
+
+def _cap_candidates(field: str, value: Any) -> Any:
+    """Apply the schema limit before paid verification, not afterwards."""
+    if not isinstance(value, list):
+        return value
+    return value[:ms.MAX_ITEMS.get(field, 10)]
+
+
+def _batch_check_rows(result: dict, item_count: int) -> dict[int, dict]:
+    """Normalise a batched verifier response into one check per item index."""
+    rows = result.get("value")
+    if isinstance(rows, dict):
+        rows = rows.get("items") or rows.get("results")
+    if not isinstance(rows, list):
+        rows = []
+    citations = result.get("citations") or []
+    normalised: dict[int, dict] = {}
+    for fallback, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        try:
+            index = int(row.get("index", fallback))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= index < item_count:
+            continue
+        raw = str(row.get("verdict") or row.get("status") or "").upper()
+        verdict = ("supported" if raw.startswith("AGREE") else
+                   "unsupported" if raw.startswith("DISAGREE") else "uncertain")
+        row_citations = row.get("citations")
+        if not isinstance(row_citations, list):
+            row_citations = citations
+        normalised[index] = {
+            "verdict": verdict,
+            "reason": str(row.get("reason") or result.get("answer") or
+                          result.get("error") or "")[:600],
+            "verified_url": (row_citations or [""])[0],
+            "citations": row_citations or [],
+            "value": verdict,
+        }
+    return normalised
+
+
+async def cross_examine_batch(model_name: str, field: str, items: list[Any], *,
+                              challenge: str, mode: str,
+                              anchor: Optional[dict] = None,
+                              abort_event: Optional[asyncio.Event] = None) -> dict:
+    """Verify all capped candidates in one web-grounded agent session."""
+    if abort_event and abort_event.is_set():
+        return {"checks": {}, "cost_usd": 0.0,
+                "error": "session_limit_aborted"}
+    rendered = json.dumps(
+        [{"index": index, "claim": item} for index, item in enumerate(items)],
+        ensure_ascii=False, default=str,
+    )
     gloss = ms.FIELD_GLOSS.get(field, "")
     question = (
-        f"{challenge} Is it accurate to say that, for the {model_name}, "
-        f"this {field.replace('_', ' ')} claim is {rendered}? "
-        f"Read the claim under this definition, the one the value was collected "
-        f"under: {gloss} "
-        "Answer AGREE, DISAGREE, or UNCLEAR as the very first word, then one "
-        "sentence saying why. Disagree if the search results contradict the claim "
-        "AS DEFINED above; evidence about a different proposition is not a "
-        "contradiction."
+        f"{challenge}\nEvaluate every numbered claim independently for the "
+        f"{model_name}. The field means: {gloss}\nClaims: {rendered}\n"
+        "Return a JSON array in value with exactly one object per index: "
+        '{"index":0,"verdict":"AGREE|DISAGREE|UNCLEAR",'
+        '"reason":"one evidence-based sentence","citations":["https://..."]}. '
+        "AGREE means the claim remains accurate, DISAGREE means credible evidence "
+        "contradicts it, and UNCLEAR means the web evidence does not settle it. "
+        "Evidence about a different proposition is not a contradiction."
     )
-    cache_key = {
-        "purpose": "cross_examine",
-        "model": " ".join(model_name.split()).casefold(),
-        "field": field,
-        "item": hashlib.sha256(rendered.encode("utf-8")).hexdigest(),
-        "challenge": challenge,
+    key = {
+        "purpose": "cross_examine_batch", "mode": mode,
+        "model": " ".join(model_name.split()).casefold(), "field": field,
+        "items": hashlib.sha256(rendered.encode("utf-8")).hexdigest(),
         "gloss": hashlib.sha256(gloss.encode("utf-8")).hexdigest()[:16],
     }
-    cached = read_cache("crossexam", cache_key)
+    cached = read_cache("crossexam", key)
     if cached is not None:
-        return cached
-
-    result = await run_overview(model_name, f"{field}__crossexam", question, anchor)
-    text = str(result.get("answer", ""))
-    first = text.strip().split(" ", 1)[0].strip(".,:;!*").upper() if text.strip() else ""
-    if result.get("error"):
-        verdict = "uncertain"
-    elif first.startswith("AGREE"):
-        verdict = "supported"
-    elif first.startswith("DISAGREE"):
-        verdict = "unsupported"
-    else:
-        verdict = "uncertain"
-    verified = {"verdict": verdict,
-                "reason": text[:600] or str(result.get("error", "")),
-                "verified_url": (result.get("citations") or [""])[0],
-                "citations": result.get("citations") or [],
-                "value": verdict}
-    # Only a positive verdict is durable: the next run proposes a different
-    # candidate, and a cached rejection would judge it on the old one.
-    if verdict == "supported":
-        write_cache("crossexam", cache_key, verified)
-    return verified
+        return {**cached, "cached": True, "cost_usd": 0.0}
+    result = await run_overview(model_name, f"{field}__crossexam_{mode}",
+                                question, anchor)
+    if abort_event and _is_session_limit(result):
+        abort_event.set()
+    payload = {
+        "checks": _batch_check_rows(result, len(items)),
+        "cost_usd": result.get("cost_usd") or 0.0,
+        "error": result.get("error"),
+        "detail": result.get("detail"),
+    }
+    if not payload["error"] and payload["checks"]:
+        write_cache("crossexam", key, {**payload, "cost_usd": 0.0})
+    return payload
 
 
 async def cross_examine(model_name: str, field: str, value: Any,
                         anchor: Optional[dict] = None,
-                        rounds: Optional[int] = None) -> dict:
-    """Cross-examine every item with support and contradiction prompts."""
+                        rounds: Optional[int] = None,
+                        abort_event: Optional[asyncio.Event] = None) -> dict:
+    """Cross-examine a field item-by-item using at most two batched searches."""
     items = value if isinstance(value, list) else [value]
+    # Contradiction first, and by default alone. The support pass asks whether
+    # the web agrees with something several web-grounded rounds already said,
+    # which is close to asking the same question twice; the contradiction pass
+    # is the one that can actually overturn a consensus, so it is the one worth
+    # paying for. Raise QM_AIO_XEXAM_ROUNDS to 2 to run both.
+    challenges = (
+        ("contradiction", "Actively search for credible contrary evidence for each claim."),
+        ("support", "Search for authoritative evidence supporting each claim."),
+    )
+    count = min(2, XEXAM_ROUNDS if rounds is None else max(1, rounds))
+    batches = []
+    for mode, challenge in challenges[:count]:
+        batch = await cross_examine_batch(
+            model_name, field, items, challenge=challenge, mode=mode,
+            anchor=anchor, abort_event=abort_event)
+        batches.append(batch)
+        if abort_event and abort_event.is_set():
+            break
 
-    async def check(item: Any) -> dict:
-        challenges = (
-            "Search for evidence supporting this claim.",
-            "Actively search for credible evidence that contradicts this claim.",
-        )
-        count = XEXAM_ROUNDS if rounds is None else max(1, rounds)
-        verdicts = await asyncio.gather(*(
-            cross_examine_item(model_name, field, item,
-                               challenge=challenge, anchor=anchor)
-            for challenge in (challenges * count)[:count]
-        ))
-        labels = [one["verdict"] for one in verdicts]
+    reviewed = []
+    for index, item in enumerate(items):
+        checks = [batch["checks"].get(index, {
+            "verdict": "uncertain", "reason": batch.get("detail") or
+            batch.get("error") or "No item-level verdict returned.",
+            "verified_url": "", "citations": [], "value": "uncertain",
+        }) for batch in batches]
+        labels = [one["verdict"] for one in checks]
         status = ("disputed" if "unsupported" in labels else
                   "supported" if labels and all(label == "supported" for label in labels)
                   else "uncertain")
-        return {"item": item, "status": status, "checks": verdicts}
-
-    reviewed = await asyncio.gather(*(check(item) for item in items))
-    return {"status": "complete", "items": list(reviewed)}
+        reviewed.append({"item": item, "status": status, "checks": checks})
+    return {
+        "status": "aborted" if abort_event and abort_event.is_set() else "complete",
+        "items": reviewed,
+        "cost_usd": sum(batch.get("cost_usd") or 0.0 for batch in batches),
+        "calls_requested": count,
+        "calls_completed": len(batches),
+        "session_limit_reached": bool(abort_event and abort_event.is_set()),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -812,10 +1184,23 @@ def build_packet(model_name: str, field: str, consensus: dict,
     # The QUESTIONS stay out of title and claim_text. They are recorded on the
     # source instead, where nothing can mistake a question for an answer - a
     # field must not pass its own check on the strength of having been asked.
+    # A salvaged value says so here, in the text a reviewer reads, and not only
+    # in a provenance field they may never open. "Three of six agreed" and "one
+    # round, best cited" are different claims and must not read alike.
+    basis = {
+        "plurality": (f"{consensus['agreement']} of {consensus['rounds_run']} "
+                      "independently phrased questions named this, short of the "
+                      f"{consensus.get('quorum')} needed for quorum"),
+        "best_round": ("a single best-cited round; the questions did not "
+                       "converge, so this is one grounded answer rather than "
+                       "agreement between several"),
+    }.get(consensus.get("tier"),
+          f"{consensus['agreement']} of {consensus['rounds_run']} "
+          "independently phrased questions agreed")
     claim_text = (
         f"{dedupe_sentences(best['answer'])} "
-        f"[AI Overview consensus: {consensus['agreement']} of "
-        f"{consensus['rounds_run']} independently phrased questions agreed; "
+        f"[AI Overview consensus ({consensus.get('confidence', 'high')} "
+        f"confidence): {basis}; "
         f"pages cited: {', '.join(citations[:4])}]"
     )[:4000]
     source_id = "aio-" + hashlib.sha256(json.dumps(
@@ -886,8 +1271,21 @@ async def research_field(model_name: str, field: str, *,
                          cross_examine_rounds: Optional[int] = None,
                          cross_examine_value: bool = True,
                          anchor: Optional[dict] = None,
-                         progress: Optional[Callable] = None) -> dict:
-    """Resolve one field by repeated, independently-phrased questioning."""
+                         progress: Optional[Callable] = None,
+                         abort_event: Optional[asyncio.Event] = None,
+                         economy: bool = False,
+                         salvage: Optional[bool] = None,
+                         session_ledger: Optional[dict] = None) -> dict:
+    """Resolve one field by repeated, independently-phrased questioning.
+
+    Rounds are asked in TRANCHES and stop as soon as more of them could not
+    change the answer - see `has_converged`. The old fixed plan asked six, then
+    ten, and the stop test between them never once fired in production: every
+    logged field shows `rounds_requested=10, rounds_completed=10`, including a
+    `sources` field that was unanimous at ten of ten. Ten sessions per field
+    across eight fields is what exhausted the session budget mid-run, and the
+    rounds lost to that exhaustion are what emptied the fields.
+    """
     def emit(**event):
         if progress:
             progress({"field": field, **event})
@@ -897,32 +1295,94 @@ async def research_field(model_name: str, field: str, *,
                 "field_status": FieldStatus.NOT_APPLICABLE.value,
                 "error": f"unsupported_research_field:{field}"}
 
-    round_count = ROUNDS if rounds is None else max(1, rounds)
-    needed = min(QUORUM if quorum is None else max(1, quorum), round_count)
+    ceiling = ROUNDS if rounds is None else max(1, rounds)
+    if economy:
+        ceiling = min(ceiling, ECONOMY_ROUNDS)
     phrasings = FIELD_QUESTIONS[field]
     questions = [phrasings[index % len(phrasings)].format(model=model_name)
-                 for index in range(round_count)]
+                 for index in range(ceiling)]
+    allow_salvage = SALVAGE if salvage is None else salvage
 
-    emit(kind="field", status="running", detail=f"0 of {round_count} answered")
+    def take_session(count: int = 1) -> bool:
+        """Charge `count` agent sessions against the run's ledger, all or none.
+
+        Cross-examination spends one session per challenge, so it has to be
+        charged for what it will actually run. A ledger that undercounts is the
+        same unenforceable ceiling the dollar budget already was.
+        """
+        if session_ledger is None:
+            return True
+        spawned = session_ledger.get("spawned", 0)
+        if spawned + count > session_ledger.get("ceiling", 10 ** 9):
+            return False
+        session_ledger["spawned"] = spawned + count
+        return True
+
+    emit(kind="field", status="running", detail=f"0 of {ceiling} planned")
     semaphore = asyncio.Semaphore(ROUND_CONCURRENCY)
+    results: list[dict] = []
     answered = 0
+    launched = 0
+    ledger_exhausted = False
 
     async def ask(question: str) -> dict:
-        nonlocal answered
-        async with semaphore:
-            result = await run_overview(model_name, field, question, anchor)
+        """One round, with one retry for a failure that is not a finding."""
+        nonlocal answered, launched, ledger_exhausted
+        attempt = 0
+        result: dict = {"question": question, "value": None,
+                        "error": "round_not_attempted", "cost_usd": 0.0}
+        while attempt <= ROUND_RETRIES:
+            async with semaphore:
+                if abort_event and abort_event.is_set():
+                    return {"question": question, "value": None,
+                            "error": "session_limit_aborted", "cost_usd": 0.0}
+                if not take_session():
+                    ledger_exhausted = True
+                    return {"question": question, "value": None,
+                            "error": "session_ceiling_reached", "cost_usd": 0.0}
+                launched += 1
+                result = await run_overview(model_name, field, question, anchor)
+                if abort_event and _is_session_limit(result):
+                    abort_event.set()
+                    return result
+            if not _is_transient(result):
+                break
+            attempt += 1
+            emit(kind="round", status="retry", detail=result.get("error"))
         answered += 1
         emit(kind="round", status="done",
-             detail=f"{answered} of {round_count} answered",
+             detail=f"{answered} of {ceiling} asked",
              error=result.get("error"), cached=result.get("cached", False))
         return result
 
-    results = list(await asyncio.gather(*(ask(question) for question in questions)))
+    # Ask a first tranche, then widen only while the answer is still moving.
+    previous: Optional[frozenset[str]] = None
+    index = 0
+    while index < ceiling:
+        size = (min(INITIAL_ROUNDS, ceiling) if index == 0
+                else min(ROUND_CONCURRENCY, ceiling - index))
+        tranche = questions[index:index + size]
+        results.extend(await asyncio.gather(*(ask(one) for one in tranche)))
+        index += len(tranche)
+        if (abort_event and abort_event.is_set()) or ledger_exhausted:
+            break
+        live = [one for one in results if not one.get("error")]
+        needed = required_quorum(len(live), ceiling=ceiling, explicit=quorum)
+        interim = resolve_consensus(field, results, quorum=needed, salvage=False)
+        if has_converged(field, interim, previous):
+            break
+        previous = admitted_keys(field, interim)
+
+    live = [one for one in results if not one.get("error")]
+    needed = required_quorum(len(live), ceiling=ceiling, explicit=quorum)
     cost = sum(one.get("cost_usd") or 0.0 for one in results)
-    consensus = build_consensus(field, [one.get("value") for one in results],
-                                quorum=needed)
+    consensus = resolve_consensus(field, results, quorum=needed,
+                                  salvage=allow_salvage)
+    consensus["rounds_requested"] = ceiling
+    consensus["rounds_completed"] = launched
     emit(kind="consensus", status=consensus["reason"],
-         detail=f"{consensus['agreement']} of {consensus['rounds_run']} agreed",
+         detail=f"{consensus['agreement']} of {consensus['rounds_run']} agreed"
+                f" ({consensus.get('confidence', 'high')})",
          cost=cost)
 
     if consensus.get("value") is None:
@@ -944,20 +1404,33 @@ async def research_field(model_name: str, field: str, *,
             "error": f"no_consensus:{consensus['reason']}",
             "failure_reason": failure_reason,
             "consensus": consensus, "round_errors": errors,
+            "session_limit_reached": any(_is_session_limit(one) for one in errors),
         }
 
+    consensus["value"] = _cap_candidates(field, consensus["value"])
     packet = build_packet(model_name, field, consensus, results)
     if packet.get("error"):
         emit(kind="field", status="gap", detail=packet["error"], cost=cost)
         return {**packet, "cost_usd": cost}
 
-    if cross_examine_value:
+    xexam_batches = min(2, XEXAM_ROUNDS if cross_examine_rounds is None
+                        else max(1, cross_examine_rounds))
+    if cross_examine_value and not economy and take_session(xexam_batches):
         emit(kind="crossexam", status="running")
         if cross_examine_rounds is None:
-            verdict = await cross_examine(model_name, field, consensus["value"], anchor)
+            if abort_event is None:
+                verdict = await cross_examine(model_name, field, consensus["value"], anchor)
+            else:
+                verdict = await cross_examine(
+                    model_name, field, consensus["value"], anchor,
+                    abort_event=abort_event)
         else:
-            verdict = await cross_examine(model_name, field, consensus["value"], anchor,
-                                          rounds=cross_examine_rounds)
+            kwargs = {"rounds": cross_examine_rounds}
+            if abort_event is not None:
+                kwargs["abort_event"] = abort_event
+            verdict = await cross_examine(
+                model_name, field, consensus["value"], anchor, **kwargs)
+        cost += verdict.get("cost_usd") or 0.0
         packet["cross_examination"] = verdict
         # Keep compatibility with test/integration callers that supplied the
         # old whole-field verifier while production uses item-level results.
@@ -971,21 +1444,39 @@ async def research_field(model_name: str, field: str, *,
                         "error": "cross_examination_disagreed"}
         else:
             item_reviews = verdict.get("items") or []
-            supported = [review["item"] for review in item_reviews
+            # A VETO, not a second admission gate. Cross-examination removes an
+            # item credible contrary evidence contradicts; it does not remove
+            # one it merely failed to confirm. Those are different findings, and
+            # conflating them produced three logged
+            # `cross_examination_no_supported_items` gaps - fields where several
+            # web-grounded rounds had already agreed, and a verifier's "UNCLEAR"
+            # discarded every item and the whole consensus behind it.
+            disputed = [review["item"] for review in item_reviews
+                        if review.get("status") == "disputed"]
+            kept = [review["item"] for review in item_reviews
+                    if review.get("status") != "disputed"]
+            confirmed = [review["item"] for review in item_reviews
                          if review.get("status") == "supported"]
             packet["item_reviews"] = item_reviews
             packet["cross_examination_status"] = (
-                "supported" if supported and len(supported) == len(item_reviews)
-                else "partial" if supported else "rejected"
+                "supported" if confirmed and len(confirmed) == len(item_reviews)
+                else "partial" if kept else "rejected"
             )
             emit(kind="crossexam", status=packet["cross_examination_status"])
-            if not supported:
+            if not kept:
                 emit(kind="field", status="gap",
                      detail="cross_examination_no_supported_items", cost=cost)
                 return {**packet, "claims": [], "sources": [], "cost_usd": cost,
                         "field_status": FieldStatus.INVALID_EVIDENCE.value,
                         "error": "cross_examination_no_supported_items"}
-            packet["claims"][0]["value"] = supported
+            if disputed:
+                # Contradicted items drop the whole field a confidence rung:
+                # the set a reviewer is shown is no longer the set the rounds
+                # agreed on.
+                consensus["confidence"] = ("medium"
+                                           if consensus.get("confidence") == "high"
+                                           else "low")
+            packet["claims"][0]["value"] = kept
 
     if field == "sources":
         packet = _sources_packet_to_record(packet)
@@ -999,7 +1490,8 @@ async def research_field(model_name: str, field: str, *,
                 "error": ";".join(admitted["issues"])}
 
     emit(kind="field", status="complete",
-         detail=f"{consensus['agreement']} of {consensus['rounds_run']}", cost=cost)
+         detail=f"{consensus['agreement']} of {consensus['rounds_run']}"
+                f" ({consensus.get('confidence', 'high')})", cost=cost)
     return {**packet, "cost_usd": cost,
             "claims": [{"field": field, "value": admitted["value"],
                         "evidence_ref": (packet.get("sources") or [{}])[0].get("id")}],
@@ -1104,6 +1596,22 @@ async def run_coordinator(model_name: str, *,
     return result
 
 
+# Which empty-field outcomes the completion pass is allowed to retry. Every
+# one of them says the ATTEMPT fell short, not that the web has no answer. A
+# field the cross-examiner contradicted, or one the schema refused, is a
+# finding and stays a gap - asking again would only spend money to be told the
+# same thing.
+RETRYABLE_FIELD_ERRORS = frozenset({
+    "no_consensus:no_round_answered",
+    "no_consensus:no_item_reached_quorum",
+    "no_consensus:below_quorum",
+    "no_consensus:tied_answers",
+    "no_consensus:no_item_showed_a_formula",
+    "no_admissible_overview_round",
+    "no_cited_page",
+})
+
+
 # ---------------------------------------------------------------------------
 # THE RUN. Graph check -> coordinator -> field agents -> assembly.
 # ---------------------------------------------------------------------------
@@ -1117,6 +1625,8 @@ async def research_model(
     budget: Optional[float] = None,
     force: bool = False,
     cross_examine_value: bool = True,
+    completion_pass: bool = True,
+    session_ceiling: Optional[int] = None,
     coordinator_runner: Optional[Callable] = None,
     field_runner: Optional[Callable] = None,
     progress: Optional[Callable] = None,
@@ -1135,6 +1645,8 @@ async def research_model(
 
     started = time.perf_counter()
     ceiling = MODEL_BUDGET_USD if budget is None else budget
+    session_ceiling = (SESSION_CEILING if session_ceiling is None
+                       else max(len(ms.RESEARCH_FIELDS), session_ceiling))
     coordinate = coordinator_runner or run_coordinator
     research_one = field_runner or research_field
 
@@ -1147,7 +1659,11 @@ async def research_model(
     if existing and not force:
         open_gaps = [f for f in (existing.get("not_determined") or [])
                      if f in ms.RESEARCH_FIELDS]
-        worklist = sorted(set(fields) & set(ms.RESEARCH_FIELDS)) if fields else open_gaps
+        open_gaps += [f for f in ms.RESEARCH_FIELDS if not existing.get(f)
+                      and f not in existing.get("not_applicable", [])]
+        open_gaps += [f for f, meta in existing.get("field_status", {}).items()
+                      if meta.get("status") in ("partial", "conflicted") and f in ms.RESEARCH_FIELDS]
+        worklist = sorted(set(fields) & set(ms.RESEARCH_FIELDS)) if fields else sorted(set(open_gaps))
         if not worklist:
             emit(kind="run", status="from_graph", detail=existing["label"])
             # The guarantee, made checkable: a complete node costs nothing
@@ -1177,50 +1693,160 @@ async def research_model(
 
     spent = coordinator.get("cost_usd") or 0.0
 
-    # 3. FIELD AGENTS. One per field, isolated, bounded.
+    # 3. FIELD AGENTS. Run one field at a time by default. A usage-limit error
+    # opens the circuit immediately so queued fields never start new sessions.
     emit(kind="run", status="fan_out", detail=f"{len(worklist)} field agents",
          fields=list(worklist))
-    semaphore = asyncio.Semaphore(FIELD_CONCURRENCY)
     budget_exhausted: list[str] = []
+    session_limit_aborted: list[str] = []
+    deadline_exceeded: list[str] = []
+    economised: list[str] = []
+    abort_event = asyncio.Event()
+    agents_spawned = 0
+
+    # The ledger is what makes "always complete" enforceable rather than
+    # aspirational. Dollars are charged after a session runs, so the dollar
+    # ceiling could never prevent the exhaustion in the log; sessions are
+    # charged before one starts. Fields run at full strength until the reserve
+    # is reached and in economy mode after it - fewer rounds, no
+    # cross-examination - because a field resolved on three rounds is worth
+    # incomparably more to the record than an eighth field never attempted.
+    ledger = {"spawned": 0, "ceiling": session_ceiling}
+    deadline = started + MODEL_DEADLINE_SECONDS
+
+    # Every field in the worklist is guaranteed an economy allocation. A field
+    # may spend more than that only out of the surplus left once that guarantee
+    # is reserved for every field behind it, so the field count can grow
+    # without the last fields going unattempted. A fixed reserve could not do
+    # this: at thirteen fields it let the first six spend the whole ceiling,
+    # and `limitations`, `validation_specification` and `sources` were never
+    # asked about at all.
+    positions = {name: index for index, name in enumerate(worklist)}
+
+    def allowance(field: str) -> int:
+        unstarted_behind = len(worklist) - positions[field] - 1
+        return (session_ceiling - ECONOMY_ROUNDS * unstarted_behind
+                - ledger["spawned"])
 
     async def one_field(field: str) -> tuple[str, dict]:
-        nonlocal spent
-        async with semaphore:
-            if spent >= ceiling:
-                # Stop spawning rather than overrunning, and say so: an
-                # unreached field is a declared gap, never a silent omission.
-                budget_exhausted.append(field)
-                if progress:
-                    progress({"field": field, "kind": "field", "status": "skipped",
-                              "detail": "model budget exhausted"})
-                return field, {"claims": [], "sources": [], "cost_usd": 0.0,
-                               "field_status": FieldStatus.TEMPORARY_FAILURE.value,
-                               "error": "model_budget_exhausted"}
-            try:
-                field_kwargs = {
-                    "rounds": rounds, "quorum": quorum,
-                    "cross_examine_value": cross_examine_value,
-                    "anchor": anchor, "progress": progress,
-                }
-                if cross_examine_rounds is not None:
-                    field_kwargs["cross_examine_rounds"] = cross_examine_rounds
-                packet = await research_one(label, field, **field_kwargs)
-            except Exception as exc:  # noqa: BLE001 - isolation is the point
-                if progress:
-                    progress({"field": field, "kind": "field", "status": "error",
-                              "detail": type(exc).__name__})
-                packet = {"claims": [], "sources": [], "cost_usd": 0.0,
-                          "field_status": FieldStatus.TEMPORARY_FAILURE.value,
-                          "error": f"field_agent_failed:{type(exc).__name__}",
-                          "detail": str(exc)[:600]}
+        nonlocal spent, agents_spawned
+        if abort_event.is_set():
+            session_limit_aborted.append(field)
+            if progress:
+                progress({"field": field, "kind": "field", "status": "skipped",
+                          "detail": "Claude session limit reached"})
+            return field, {"claims": [], "sources": [], "cost_usd": 0.0,
+                           "field_status": FieldStatus.TEMPORARY_FAILURE.value,
+                           "error": "session_limit_aborted"}
+        if time.perf_counter() >= deadline:
+            deadline_exceeded.append(field)
+            if progress:
+                progress({"field": field, "kind": "field", "status": "skipped",
+                          "detail": "run deadline reached"})
+            return field, {"claims": [], "sources": [], "cost_usd": 0.0,
+                           "field_status": FieldStatus.TEMPORARY_FAILURE.value,
+                           "error": "run_deadline_exceeded"}
+        if spent >= ceiling:
+            # Stop spawning rather than overrunning, and say so: an
+            # unreached field is a declared gap, never a silent omission.
+            budget_exhausted.append(field)
+            if progress:
+                progress({"field": field, "kind": "field", "status": "skipped",
+                          "detail": "model budget exhausted"})
+            return field, {"claims": [], "sources": [], "cost_usd": 0.0,
+                           "field_status": FieldStatus.TEMPORARY_FAILURE.value,
+                           "error": "model_budget_exhausted"}
+        budget = allowance(field)
+        # Cap this field at its allowance rather than at the run ceiling:
+        # `take_session` is the only thing that can stop a field mid-flight,
+        # and it reads the ledger.
+        ledger["ceiling"] = ledger["spawned"] + max(1, budget)
+        thrifty = budget <= ECONOMY_ROUNDS
+        if thrifty:
+            economised.append(field)
+            if progress:
+                progress({"field": field, "kind": "field", "status": "running",
+                          "detail": "economy mode - session reserve reached"})
+        try:
+            field_kwargs = {
+                "rounds": rounds, "quorum": quorum,
+                "cross_examine_value": cross_examine_value,
+                "anchor": anchor, "progress": progress,
+            }
+            if field_runner is None:
+                field_kwargs["abort_event"] = abort_event
+                field_kwargs["economy"] = thrifty
+                field_kwargs["session_ledger"] = ledger
+            if cross_examine_rounds is not None:
+                field_kwargs["cross_examine_rounds"] = cross_examine_rounds
+            agents_spawned += 1
+            packet = await research_one(label, field, **field_kwargs)
+        except Exception as exc:  # noqa: BLE001 - isolation is the point
+            if progress:
+                progress({"field": field, "kind": "field", "status": "error",
+                          "detail": type(exc).__name__})
+            packet = {"claims": [], "sources": [], "cost_usd": 0.0,
+                      "field_status": FieldStatus.TEMPORARY_FAILURE.value,
+                      "error": f"field_agent_failed:{type(exc).__name__}",
+                      "detail": str(exc)[:600]}
+        finally:
+            # The per-field cap is lifted again so the completion pass sees
+            # the run ceiling it was written against, not one field's share.
+            ledger["ceiling"] = session_ceiling
+        if _is_session_limit(packet) or (packet.get("cross_examination") or {}).get(
+                "session_limit_reached"):
+            abort_event.set()
         spent += packet.get("cost_usd") or 0.0
         return field, packet
 
-    packets = dict(await asyncio.gather(*(one_field(f) for f in worklist)))
+    packets = {}
+    for field in worklist:
+        name, packet = await one_field(field)
+        packets[name] = packet
+
+    # 3b. THE COMPLETION PASS. A field that ended empty for a reason the run
+    # might survive - a transient agent failure, a quorum the rounds just
+    # missed - gets one cheap, focused retry before it is written off. This is
+    # the difference between "the web does not settle this" and "our first
+    # attempt did not settle this", and only the first deserves to reach a
+    # reviewer as a gap. Fields the run itself refused - budget, deadline,
+    # session limit - are left alone: retrying inside a run that has already
+    # run out is theatre, and `refine` exists to pick them up later.
+    if field_runner is None and completion_pass:
+        for field in worklist:
+            packet = packets[field]
+            if packet.get("claims") or not packet.get("error"):
+                continue
+            error = str(packet.get("error") or "")
+            if not (error in RETRYABLE_FIELD_ERRORS
+                    or error.startswith("field_agent_failed:")):
+                continue
+            if (abort_event.is_set() or spent >= ceiling
+                    or time.perf_counter() >= deadline
+                    or ledger["spawned"] >= session_ceiling):
+                continue
+            emit(kind="field", field=field, status="running",
+                 detail="completion pass")
+            agents_spawned += 1
+            try:
+                retry = await research_field(
+                    label, field, rounds=ECONOMY_ROUNDS, anchor=anchor,
+                    progress=progress, abort_event=abort_event,
+                    cross_examine_value=False, salvage=True,
+                    session_ledger=ledger)
+            except Exception:  # noqa: BLE001 - a retry may not kill the run
+                continue
+            spent += retry.get("cost_usd") or 0.0
+            if retry.get("claims"):
+                retry["completion_pass"] = True
+                packets[field] = retry
 
     # 4. ASSEMBLY. Deterministic. No LLM past this line.
     record: dict[str, Any] = {"label": label, "definition": definition,
                               "drafted_by": f"model_research/{AIO_MODEL}"}
+    if existing:
+        for key in ("card_id", "model_uri", "schema_version", "revision", "field_status", "proposals"):
+            if key in existing: record[key] = copy.deepcopy(existing[key])
     if existing and not force:
         for field in ms.LIST_FIELDS:
             record[field] = existing.get(field) or []
@@ -1247,6 +1873,12 @@ async def research_model(
         admitted = ms.admit_packet(packet, field)
         if not admitted["ok"]:
             gaps.append(field)
+            continue
+        if existing and existing.get("field_provenance", {}).get(field, {}).get("method") == "human":
+            if admitted["value"] != existing.get(field):
+                record.setdefault("proposals", []).append({"field": field, "value": admitted["value"],
+                    "sources": admitted["sources"], "reason": "Conflicts with human-maintained field; review required"})
+            record[field] = existing[field]
             continue
         # Every field contributes sources, and `sources` is the field whose
         # VALUE is sources. Both merge into one list keyed by URL - assigning
@@ -1284,8 +1916,18 @@ async def research_model(
             "method": "agent",
             "agreement": consensus.get("agreement"),
             "rounds_run": consensus.get("rounds_run"),
+            # How strongly this value is held, and on what basis. A salvaged
+            # value is admitted, but it is never recorded as if the rounds had
+            # agreed on it: a reviewer sorting by confidence must be able to
+            # find every value the ladder caught on the way down.
+            "confidence": consensus.get("confidence", "high"),
+            "consensus_tier": consensus.get("tier", consensus.get("reason")),
+            "salvaged": bool(consensus.get("salvaged")),
+            "strict_reason": consensus.get("strict_reason"),
+            "completion_pass": bool(packet.get("completion_pass")),
             "verdict": (packet.get("cross_examination") or {}).get("verdict"),
             "cross_examination_status": packet.get("cross_examination_status"),
+            "items": packet.get("item_reviews") or [],
             # Field-level evidence is necessary even when the values are
             # shared nodes (instruments) or the field value is itself a source
             # list.  Those shapes have nowhere safe to put model-specific
@@ -1296,10 +1938,16 @@ async def research_model(
                 if source.get("id") or source.get("url")
             ],
             "diagnostics": {
-                "rounds_requested": consensus.get("rounds_run"),
+                "rounds_requested": consensus.get("rounds_requested",
+                                                   consensus.get("rounds_run")),
+                "rounds_completed": consensus.get("rounds_completed",
+                                                   consensus.get("rounds_run")),
                 "rounds_answered": consensus.get("rounds_answered"),
                 "quorum": consensus.get("quorum"),
                 "agreement": consensus.get("agreement"),
+                "confidence": consensus.get("confidence", "high"),
+                "consensus_tier": consensus.get("tier", consensus.get("reason")),
+                "salvaged": bool(consensus.get("salvaged")),
                 "citation_domains": sorted({
                     domain
                     for source in admitted["sources"]
@@ -1312,12 +1960,19 @@ async def research_model(
                                    for review in (packet.get("item_reviews") or ())}
                     if status
                 },
+                "item_evidence": packet.get("item_reviews") or [],
                 "cross_examination_status": packet.get(
                     "cross_examination_status"),
+                "cross_examination_calls": (packet.get("cross_examination") or {}).get(
+                    "calls_completed"),
+                "cross_examination_cost_usd": (packet.get("cross_examination") or {}).get(
+                    "cost_usd", 0.0),
                 "error": packet.get("error"),
             },
         }
         resolved.append(field)
+        if "field_status" in record:
+            record["field_status"][field] = {"status": "complete", "reason": ""}
 
     # A gap is a field that ended up EMPTY, not merely one whose agent failed.
     # The `sources` agent looks for the canonical literature; when it fails but
@@ -1339,6 +1994,14 @@ async def research_model(
         "model_uri": written["model_uri"], "review_status": written["review_status"],
         "fields_researched": resolved, "gaps": record["not_determined"],
         "budget_exhausted": budget_exhausted,
+        "session_limit_aborted": session_limit_aborted,
+        "deadline_exceeded": deadline_exceeded,
+        "economised": economised,
+        "sessions_used": ledger["spawned"], "session_ceiling": session_ceiling,
+        "confidence": {
+            field: record["field_provenance"].get(field, {}).get("confidence")
+            for field in resolved
+        },
         "cost_usd": round(spent, 4), "elapsed_s": round(time.perf_counter() - started, 1),
         "diagnostics": {
             field: record["field_provenance"].get(field, {}).get("diagnostics", {})
@@ -1366,7 +2029,15 @@ async def research_model(
                     if packets[field].get(key)}
             for field in worklist if packets[field].get("error")
         },
-        "agents_spawned": len(worklist),
+        "session_limit_aborted": session_limit_aborted,
+        "deadline_exceeded": deadline_exceeded,
+        "economised": economised,
+        "agents_spawned": agents_spawned,
+        "sessions_used": ledger["spawned"], "session_ceiling": session_ceiling,
+        "confidence": {
+            field: record["field_provenance"].get(field, {}).get("confidence")
+            for field in resolved
+        },
         "issues": written["issues"], "cost_usd": round(spent, 4),
         "elapsed_s": round(time.perf_counter() - started, 1),
     }
@@ -1405,7 +2076,8 @@ async def batch(names: Iterable[str], *, progress: Optional[Callable] = None,
 
 _STATUS_MARK = {"complete": "ok", "gap": "GAP", "skipped": "--", "error": "ERR",
                 "running": "..", "done": "..", "supported": "ok",
-                "unsupported": "GAP", "uncertain": "??"}
+                "unsupported": "GAP", "uncertain": "??", "partial": "ok?",
+                "rejected": "GAP", "retry": "rty"}
 
 
 def _print_progress(event: dict) -> None:
@@ -1452,6 +2124,12 @@ def build_parser() -> argparse.ArgumentParser:
     research.add_argument("--force", action="store_true",
                           help="re-research even if the node is already complete")
     research.add_argument("--no-cross-examine", action="store_true")
+    research.add_argument("--session-ceiling", type=int, default=None,
+                          help="hard cap on agent sessions for this model; "
+                               "fields past the reserve run in economy mode "
+                               "rather than being skipped")
+    research.add_argument("--no-completion-pass", action="store_true",
+                          help="do not retry fields whose first attempt failed")
     research.add_argument("--progress-json", action="store_true")
 
     refine_cmd = sub.add_parser("refine", help="repair declared gaps")
@@ -1461,6 +2139,8 @@ def build_parser() -> argparse.ArgumentParser:
     refine_cmd.add_argument("--quorum", type=int, default=None)
     refine_cmd.add_argument("--cross-exam-rounds", type=int, default=None)
     refine_cmd.add_argument("--budget", type=float, default=None)
+    refine_cmd.add_argument("--session-ceiling", type=int, default=None)
+    refine_cmd.add_argument("--no-completion-pass", action="store_true")
     refine_cmd.add_argument("--progress-json", action="store_true")
 
     batch_cmd = sub.add_parser("batch", help="research several models in order")
@@ -1468,6 +2148,8 @@ def build_parser() -> argparse.ArgumentParser:
                            help="file with one model name per line")
     batch_cmd.add_argument("--budget", type=float, default=None,
                            help="per-model ceiling in USD")
+    batch_cmd.add_argument("--session-ceiling", type=int, default=None,
+                           help="per-model ceiling on agent sessions")
     batch_cmd.add_argument("--progress-json", action="store_true")
     return parser
 
@@ -1483,6 +2165,7 @@ def main() -> None:
                  if line.strip() and not line.startswith("#")]
         print(f"researching {len(names)} models, ${args.budget or MODEL_BUDGET_USD:.2f} each")
         results = asyncio.run(batch(names, budget=args.budget,
+                                    session_ceiling=args.session_ceiling,
                                     progress=report))
         print(json.dumps(results, indent=2, default=str))
         raise SystemExit(0 if all(r.get("status") == "researched" for r in results) else 1)
@@ -1491,13 +2174,16 @@ def main() -> None:
         result = asyncio.run(refine(
             args.model, field=args.field, rounds=args.rounds,
             quorum=args.quorum, cross_examine_rounds=args.cross_exam_rounds,
-            budget=args.budget, progress=report))
+            budget=args.budget, session_ceiling=args.session_ceiling,
+            completion_pass=not args.no_completion_pass, progress=report))
     else:
         result = asyncio.run(research_model(
             args.model, fields=args.fields, rounds=args.rounds, quorum=args.quorum,
             cross_examine_rounds=args.cross_exam_rounds,
             budget=args.budget, force=args.force,
             cross_examine_value=not args.no_cross_examine,
+            session_ceiling=args.session_ceiling,
+            completion_pass=not args.no_completion_pass,
             progress=report))
 
     print(json.dumps(result, indent=2, default=str))

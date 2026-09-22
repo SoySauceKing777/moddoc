@@ -1,0 +1,209 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:HestonModel a qf:QuantitativeModel ;
+    rdfs:label "Heston model" ;
+    qf:hasApplicability qf:HestonModel_Ap_Applicability ;
+    qf:hasAssumption qf:HestonModel_As_NoArbitrage ;
+    qf:hasCalibrationParameter qf:HestonModel_Cp_VolatilityOfVolatility ;
+    qf:hasCalibrationStep qf:HestonModel_Cal_CalibrationMethodology ;
+    qf:hasConvention qf:HestonModel_Cv_Conventions ;
+    qf:hasEquation qf:HestonModel_Eq_ModelDynamics ;
+    qf:hasInput qf:HestonModel_In_SpotPrice ;
+    qf:hasLimitation qf:HestonModel_Li_Simplistic ;
+    qf:hasMethodologyStep qf:HestonModel_Step_Methodology ;
+    qf:hasOutput qf:HestonModel_Out_InstrumentValue ;
+    qf:hasSource qf:HestonModel_Ev_Lit1 ;
+    qf:hasValidationSpecification qf:HestonModel_Vs_ValidationSpecification ;
+    qf:pricesInstrument qf:Instrument_EquityOption ;
+    qf:producesOutput qf:HestonModel_Cp_MeanReversionSpeed ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Stochastic volatility model in which variance follows a CIR process." .
+
+qf:VanillaInterestRateSwap a qf:QuantitativeModel ;
+    rdfs:label "Vanilla interest rate swap" ;
+    qf:hasApplicability qf:VanillaInterestRateSwap_Ap_Applicability ;
+    qf:hasAssumption qf:VanillaInterestRateSwap_As_NoArbitrage ;
+    qf:hasCalibrationParameter qf:VanillaInterestRateSwap_Cp_SwapRate ;
+    qf:hasCalibrationStep qf:VanillaInterestRateSwap_Cal_CalibrationMethodology ;
+    qf:hasConvention qf:VanillaInterestRateSwap_Cv_Conventions ;
+    qf:hasEquation qf:VanillaInterestRateSwap_Eq_ModelDynamics ;
+    qf:hasInput qf:VanillaInterestRateSwap_In_SpotPrice ;
+    qf:hasLimitation qf:VanillaInterestRateSwap_Li_Simplistic ;
+    qf:hasMethodologyStep qf:VanillaInterestRateSwap_Step_Methodology ;
+    qf:hasOutput qf:VanillaInterestRateSwap_Out_InstrumentValue ;
+    qf:hasSource qf:VanillaInterestRateSwap_Ev_Lit1 ;
+    qf:hasValidationSpecification qf:VanillaInterestRateSwap_Vs_ValidationSpecification ;
+    qf:pricesInstrument qf:Instrument_InterestRateSwap ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Discounted cash flow valuation of a fixed-for-floating swap." .
+
+qf:Concept_MeanReversionSpeed a qf:Concept ;
+    rdfs:label "MeanReversionSpeed" .
+
+qf:Concept_SwapRate a qf:Concept ;
+    rdfs:label "SwapRate" .
+
+qf:Concept_VolatilityOfVolatility a qf:Concept ;
+    rdfs:label "VolatilityOfVolatility" .
+
+qf:HestonModel_Ap_Applicability a qf:Applicability ;
+    rdfs:label "Applicability" ;
+    qf:structuredValue "{\"local_name\": \"Applicability\", \"label\": \"Applicability\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_As_NoArbitrage a qf:Assumption ;
+    rdfs:label "NoArbitrage" ;
+    qf:structuredValue "{\"local_name\": \"NoArbitrage\", \"label\": \"NoArbitrage\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cal_CalibrationMethodology a qf:CalibrationStep ;
+    rdfs:label "CalibrationMethodology" ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodology\", \"label\": \"CalibrationMethodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cp_MeanReversionSpeed a qf:CalibrationParameter ;
+    rdfs:label "MeanReversionSpeed" ;
+    qf:concept qf:Concept_MeanReversionSpeed ;
+    qf:structuredValue "{\"local_name\": \"MeanReversionSpeed\", \"label\": \"MeanReversionSpeed\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cp_VolatilityOfVolatility a qf:CalibrationParameter ;
+    rdfs:label "VolatilityOfVolatility" ;
+    qf:concept qf:Concept_VolatilityOfVolatility ;
+    qf:structuredValue "{\"local_name\": \"VolatilityOfVolatility\", \"label\": \"VolatilityOfVolatility\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cv_Conventions a qf:Convention ;
+    rdfs:label "Conventions" ;
+    qf:structuredValue "{\"local_name\": \"Conventions\", \"label\": \"Conventions\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dS_t = a_t dt + b_t dW_t" ;
+    qf:structuredValue "{\"local_name\": \"ModelDynamics\", \"label\": \"model dynamics\", \"symbol\": \"\", \"definition\": \"the governing equation\", \"latex\": \"dS_t = a_t dt + b_t dW_t\"}" ;
+    skos:definition "the governing equation" .
+
+qf:HestonModel_Ev_Lit1 a qf:Evidence ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/HestonModel"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"lit-1\", \"title\": \"The Heston model paper\", \"creators\": \"An Author\", \"year\": 1990, \"url\": \"https://doi.org/10.1/HestonModel\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "An Author" ;
+    dct:issued "1990" ;
+    dct:title "The Heston model paper" .
+
+qf:HestonModel_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "SpotPrice" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"SpotPrice\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Li_Simplistic a qf:Limitation ;
+    rdfs:label "Simplistic" ;
+    qf:structuredValue "{\"local_name\": \"Simplistic\", \"label\": \"Simplistic\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Out_InstrumentValue a qf:ModelOutput ;
+    rdfs:label "InstrumentValue" ;
+    qf:concept qf:Concept_InstrumentValue ;
+    qf:structuredValue "{\"local_name\": \"InstrumentValue\", \"label\": \"InstrumentValue\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Step_Methodology a qf:MethodologyStep ;
+    rdfs:label "Methodology" ;
+    qf:structuredValue "{\"local_name\": \"Methodology\", \"label\": \"Methodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Vs_ValidationSpecification a qf:ValidationSpecification ;
+    rdfs:label "ValidationSpecification" ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecification\", \"label\": \"ValidationSpecification\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:Instrument_EquityOption a qf:Instrument ;
+    rdfs:label "EquityOption" .
+
+qf:Instrument_InterestRateSwap a qf:Instrument ;
+    rdfs:label "InterestRateSwap" .
+
+qf:VanillaInterestRateSwap_Ap_Applicability a qf:Applicability ;
+    rdfs:label "Applicability" ;
+    qf:structuredValue "{\"local_name\": \"Applicability\", \"label\": \"Applicability\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_As_NoArbitrage a qf:Assumption ;
+    rdfs:label "NoArbitrage" ;
+    qf:structuredValue "{\"local_name\": \"NoArbitrage\", \"label\": \"NoArbitrage\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cal_CalibrationMethodology a qf:CalibrationStep ;
+    rdfs:label "CalibrationMethodology" ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodology\", \"label\": \"CalibrationMethodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cp_SwapRate a qf:CalibrationParameter ;
+    rdfs:label "SwapRate" ;
+    qf:concept qf:Concept_SwapRate ;
+    qf:structuredValue "{\"local_name\": \"SwapRate\", \"label\": \"SwapRate\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cv_Conventions a qf:Convention ;
+    rdfs:label "Conventions" ;
+    qf:structuredValue "{\"local_name\": \"Conventions\", \"label\": \"Conventions\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dS_t = a_t dt + b_t dW_t" ;
+    qf:structuredValue "{\"local_name\": \"ModelDynamics\", \"label\": \"model dynamics\", \"symbol\": \"\", \"definition\": \"the governing equation\", \"latex\": \"dS_t = a_t dt + b_t dW_t\"}" ;
+    skos:definition "the governing equation" .
+
+qf:VanillaInterestRateSwap_Ev_Lit1 a qf:Evidence ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/VanillaInterestRateSwap"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"lit-1\", \"title\": \"The Vanilla interest rate swap paper\", \"creators\": \"An Author\", \"year\": 1990, \"url\": \"https://doi.org/10.1/VanillaInterestRateSwap\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "An Author" ;
+    dct:issued "1990" ;
+    dct:title "The Vanilla interest rate swap paper" .
+
+qf:VanillaInterestRateSwap_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "SpotPrice" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"SpotPrice\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Li_Simplistic a qf:Limitation ;
+    rdfs:label "Simplistic" ;
+    qf:structuredValue "{\"local_name\": \"Simplistic\", \"label\": \"Simplistic\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Out_InstrumentValue a qf:ModelOutput ;
+    rdfs:label "InstrumentValue" ;
+    qf:concept qf:Concept_InstrumentValue ;
+    qf:structuredValue "{\"local_name\": \"InstrumentValue\", \"label\": \"InstrumentValue\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Step_Methodology a qf:MethodologyStep ;
+    rdfs:label "Methodology" ;
+    qf:structuredValue "{\"local_name\": \"Methodology\", \"label\": \"Methodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Vs_ValidationSpecification a qf:ValidationSpecification ;
+    rdfs:label "ValidationSpecification" ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecification\", \"label\": \"ValidationSpecification\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:Concept_InstrumentValue a qf:Concept ;
+    rdfs:label "InstrumentValue" .
+
+qf:Concept_SpotPrice a qf:Concept ;
+    rdfs:label "SpotPrice" .
+

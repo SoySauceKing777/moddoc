@@ -88,6 +88,44 @@ qf:BlackScholesModel a qf:QuantitativeModel ;
     qf:reviewStatus qf:NeedsReview ;
     skos:definition "The Black-Scholes option-pricing model, extracted from a sanitized model-validation document." .
 
+qf:CashFlowDiscountModel a qf:QuantitativeModel ;
+    rdfs:label "Cash flow discount model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "assumptions",
+        "calibration_parameters",
+        "limitations",
+        "outputs" ;
+    qf:fieldProvenance qf:CashFlowDiscountModel_Prov_Equations,
+        qf:CashFlowDiscountModel_Prov_Inputs,
+        qf:CashFlowDiscountModel_Prov_Instruments ;
+    qf:hasEquation qf:CashFlowDiscountModel_Eq_CashFlowDiscountFormula,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlow,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlowStream,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlows,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfSingleCashFlow ;
+    qf:hasInput qf:CashFlowDiscountModel_In_EurFundingCurve,
+        qf:CashFlowDiscountModel_In_Euribor3mCurve,
+        qf:CashFlowDiscountModel_In_Euribor6mCurve,
+        qf:CashFlowDiscountModel_In_HkdSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_JpySwapZeroCurve,
+        qf:CashFlowDiscountModel_In_NokSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_PrimeSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_RmbZeroFundingCurve,
+        qf:CashFlowDiscountModel_In_UsdFundingCurve,
+        qf:CashFlowDiscountModel_In_UsdFvaCurve,
+        qf:CashFlowDiscountModel_In_UsdLibor3mCurve,
+        qf:CashFlowDiscountModel_In_UsdLibor6mCurve ;
+    qf:hasSource qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f,
+        qf:CashFlowDiscountModel_Ev_Local1 ;
+    qf:pricesInstrument qf:Instrument_Depo,
+        qf:Instrument_FRA,
+        qf:Instrument_Guarantee,
+        qf:Instrument_IRS,
+        qf:Instrument_InterestRateFuturesIRF,
+        qf:Instrument_RepoBD ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "The Cash flow discount model, extracted from a bounded set of local source documents." .
+
 qf:DermanKaniImpliedBinomialTreeModel a qf:QuantitativeModel ;
     rdfs:label "Derman-Kani Implied Binomial Tree Model" ;
     qf:draftedBy "model_research/claude-sonnet-5" ;
@@ -133,6 +171,39 @@ qf:DermanKaniImpliedBinomialTreeModel a qf:QuantitativeModel ;
         qf:Instrument_ExoticOptions ;
     qf:reviewStatus qf:NeedsReview ;
     skos:definition "A discrete-time, arbitrage-free binomial tree of the underlying asset's price, whose node transition probabilities and local volatilities are backed out (via forward induction) from a set of observed market European option prices across all strikes and maturities, so that the tree exactly reproduces the volatility smile/skew; it belongs to the local-volatility family of models (contrasted with stochastic-volatility or jump-diffusion smile models) and generalizes the constant-volatility Cox-Ross-Rubinstein binomial tree used under Black-Scholes." .
+
+qf:DiscountedCashFlowDCFModel a qf:QuantitativeModel ;
+    rdfs:label "Discounted Cash Flow (DCF) Model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "calibration_parameters",
+        "outputs" ;
+    qf:fieldProvenance qf:DiscountedCashFlowDCFModel_Prov_Assumptions,
+        qf:DiscountedCashFlowDCFModel_Prov_Equations,
+        qf:DiscountedCashFlowDCFModel_Prov_Inputs,
+        qf:DiscountedCashFlowDCFModel_Prov_Instruments,
+        qf:DiscountedCashFlowDCFModel_Prov_Limitations ;
+    qf:hasAssumption qf:DiscountedCashFlowDCFModel_As_TimeValueOfMoney ;
+    qf:hasEquation qf:DiscountedCashFlowDCFModel_Eq_DiscountedCashFlowValue,
+        qf:DiscountedCashFlowDCFModel_Eq_EnterpriseValueWithTerminalValue,
+        qf:DiscountedCashFlowDCFModel_Eq_FreeCashFlowToEquityValuation,
+        qf:DiscountedCashFlowDCFModel_Eq_GordonGrowthDividendValue,
+        qf:DiscountedCashFlowDCFModel_Eq_PresentValueOfTerminalValue,
+        qf:DiscountedCashFlowDCFModel_Eq_WilliamsDividendPresentValue ;
+    qf:hasInput qf:DiscountedCashFlowDCFModel_In_DiscountRate,
+        qf:DiscountedCashFlowDCFModel_In_ForecastHorizon,
+        qf:DiscountedCashFlowDCFModel_In_ProjectedFreeCashFlows,
+        qf:DiscountedCashFlowDCFModel_In_TerminalGrowthRate,
+        qf:DiscountedCashFlowDCFModel_In_ValuationDate ;
+    qf:hasLimitation qf:DiscountedCashFlowDCFModel_Li_TerminalValueDominance ;
+    qf:hasSource qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee,
+        qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88,
+        qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493,
+        qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e,
+        qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 ;
+    qf:pricesInstrument qf:Instrument_Bond,
+        qf:Instrument_Stock ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A valuation framework that determines the value of an asset, project, or firm as the present value of its expected future cash flows, discounted at a rate reflecting their risk and the time value of money; it is a general present-value approach rather than a single closed-form pricing formula like option-pricing or structural credit models." .
 
 qf:HestonModel1993 a qf:QuantitativeModel ;
     rdfs:label "Heston Model (1993)" ;
@@ -181,6 +252,46 @@ qf:HestonModel1993 a qf:QuantitativeModel ;
         qf:Instrument_ForeignCurrencyOption ;
     qf:reviewStatus qf:NeedsReview ;
     skos:definition "A stochastic volatility model for pricing European options in which the underlying asset's variance itself follows a mean-reverting square-root (CIR-type) random process, allowing correlation between asset returns and volatility shocks; it extends Black-Scholes by relaxing the constant-volatility assumption to reproduce volatility smiles/skews." .
+
+qf:SABRModel a qf:QuantitativeModel ;
+    rdfs:label "SABR Model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldProvenance qf:SABRModel_Prov_Assumptions,
+        qf:SABRModel_Prov_CalibrationParameters,
+        qf:SABRModel_Prov_Equations,
+        qf:SABRModel_Prov_Inputs,
+        qf:SABRModel_Prov_Instruments,
+        qf:SABRModel_Prov_Limitations,
+        qf:SABRModel_Prov_Outputs ;
+    qf:hasAssumption qf:SABRModel_As_ConstantCorrelation ;
+    qf:hasCalibrationParameter qf:SABRModel_Cp_CevExponent,
+        qf:SABRModel_Cp_Correlation,
+        qf:SABRModel_Cp_InitialVolatility,
+        qf:SABRModel_Cp_VolatilityOfVolatility ;
+    qf:hasEquation qf:SABRModel_Eq_BrownianCorrelation,
+        qf:SABRModel_Eq_ForwardPriceDynamics,
+        qf:SABRModel_Eq_ForwardPriceInitialCondition,
+        qf:SABRModel_Eq_ModelDynamics,
+        qf:SABRModel_Eq_VolatilityDynamics,
+        qf:SABRModel_Eq_VolatilityInitialCondition ;
+    qf:hasInput qf:SABRModel_In_ForwardPrice,
+        qf:SABRModel_In_StrikePrice,
+        qf:SABRModel_In_TimeToExpiry ;
+    qf:hasLimitation qf:SABRModel_Li_AsymptoticApproximationError,
+        qf:SABRModel_Li_NegativeRateIncompatibility ;
+    qf:hasOutput qf:SABRModel_Out_ImpliedVolatility,
+        qf:SABRModel_Out_OptionPrice ;
+    qf:hasSource qf:SABRModel_Ev_Aio1d96c086a30c,
+        qf:SABRModel_Ev_Aio1de972dc041d,
+        qf:SABRModel_Ev_Aio4c8a49833a88,
+        qf:SABRModel_Ev_Aio7f782d62fa78,
+        qf:SABRModel_Ev_AioA64493cf04f0,
+        qf:SABRModel_Ev_AioAc2f485daa0e,
+        qf:SABRModel_Ev_AioFa5590096789 ;
+    qf:pricesInstrument qf:Instrument_EurodollarFutureOption,
+        qf:Instrument_EuropeanSwaption ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A stochastic volatility model for the forward price of an asset (e.g., a forward rate or forward price) where both the forward and its volatility follow correlated stochastic processes, used to fit and interpolate the implied volatility smile/skew observed in options markets across strikes for a given expiry." .
 
 qf:VanillaInterestRateSwap a qf:QuantitativeModel ;
     rdfs:label "Vanilla Interest Rate Swap" ;
@@ -446,6 +557,121 @@ qf:BlackScholesModel_Prov_Outputs a qf:FieldProvenance ;
     qf:field "outputs" ;
     qf:method "agent" .
 
+qf:CashFlowDiscountModel_Eq_CashFlowDiscountFormula a qf:Equation ;
+    rdfs:label "cash flow discount formula" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The value of an asset is the sum over all forecast periods of each period's cash flow divided by (1 + discount rate) raised to the power of the number of periods until that cash flow occurs." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlow a qf:Equation ;
+    rdfs:label "present value of cash flow" ;
+    qf:latex "PV = \\dfrac{CF}{(1+r)^n}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The present value of a single future cash flow equals that cash flow divided by one plus the discount rate raised to the power of the number of periods until it is received." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlowStream a qf:Equation ;
+    rdfs:label "present value of a cash flow stream" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\dfrac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The total present value of a series of future cash flows is the sum of each individual cash flow discounted back to the present at rate r over its respective number of periods." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlows a qf:Equation ;
+    rdfs:label "present value of cash flows" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The intrinsic value of an asset or company is the sum of its expected future cash flows, each discounted back to the present using a discount rate that accounts for the time value of money and risk." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfSingleCashFlow a qf:Equation ;
+    rdfs:label "present value of a single cash flow" ;
+    qf:latex "PV = \\dfrac{CF}{(1+r)^n}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The value today of one future cash flow, found by dividing that cash flow by one plus the discount rate raised to the number of periods until it is received." .
+
+qf:CashFlowDiscountModel_Ev_Local1 a qf:Evidence ;
+    qf:claimText "Local source document retained for review." ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "supporting" ;
+    qf:sourceType qf:LocalSourceDocument ;
+    qf:sourceURL "https://learning.local/quantmodel/source/52e5d67cbd-2.-Cash-Flow-Discount-Model.pdf"^^xsd:anyURI ;
+    dct:title "52e5d67cbd-2.-Cash-Flow-Discount-Model.pdf" .
+
+qf:CashFlowDiscountModel_In_EurFundingCurve a qf:ModelInput ;
+    rdfs:label "EUR funding curve" ;
+    qf:concept qf:Concept_EurFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_Euribor3mCurve a qf:ModelInput ;
+    rdfs:label "EURIBOR 3M curve" ;
+    qf:concept qf:Concept_Euribor3mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_Euribor6mCurve a qf:ModelInput ;
+    rdfs:label "EURIBOR 6M curve" ;
+    qf:concept qf:Concept_Euribor6mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_HkdSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "HKD swap zero curve" ;
+    qf:concept qf:Concept_HkdSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_JpySwapZeroCurve a qf:ModelInput ;
+    rdfs:label "JPY swap zero curve" ;
+    qf:concept qf:Concept_JpySwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_NokSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "NOK swap zero curve" ;
+    qf:concept qf:Concept_NokSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_PrimeSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "Prime swap zero curve" ;
+    qf:concept qf:Concept_PrimeSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2017." .
+
+qf:CashFlowDiscountModel_In_RmbZeroFundingCurve a qf:ModelInput ;
+    rdfs:label "RMB zero funding curve" ;
+    qf:concept qf:Concept_RmbZeroFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_UsdFundingCurve a qf:ModelInput ;
+    rdfs:label "USD funding curve" ;
+    qf:concept qf:Concept_UsdFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_UsdFvaCurve a qf:ModelInput ;
+    rdfs:label "USD FVA curve" ;
+    qf:concept qf:Concept_UsdFvaCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_UsdLibor3mCurve a qf:ModelInput ;
+    rdfs:label "USD LIBOR 3M curve" ;
+    qf:concept qf:Concept_UsdLibor3mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_UsdLibor6mCurve a qf:ModelInput ;
+    rdfs:label "USD LIBOR 6M curve" ;
+    qf:concept qf:Concept_UsdLibor6mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "equations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [\"biz.libretexts.org\", \"corporatefinanceinstitute.com\", \"ecampusontario.pressbooks.pub\", \"en.wikipedia.org\", \"openstax.org\", \"www.coursera.org\", \"www.wallstreetmojo.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.2253808, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"CFI's DCF guide explicitly shows the single-period term CF1/(1+r)^1, the n=1 special case of PV = CF/(1+r)^n, matching this claim.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://www.wallstreetprep.com/knowledge/present-value-pv/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"The single-cash-flow present value formula PV = CF/(1+r)^n is confirmed as the standard time-value-of-money building block by multiple educational finance sources.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/present-value-pv/\"}], \"item\": {\"definition\": \"The value today of one future cash flow, found by dividing that cash flow by one plus the discount rate raised to the number of periods until it is received.\", \"label\": \"present value of a single cash flow\", \"latex\": \"PV = \\\\dfrac{CF}{(1+r)^n}\", \"local_name\": \"PresentValueOfSingleCashFlow\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"], \"reason\": \"CFI's DCF guide states the formula as DCF = \\u03a3 [CF_t/(1+r)^t], which is identical to the claimed stream present-value equation.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"], \"reason\": \"NYU Stern's Damodaran valuation notes explicitly compute firm value as CF1/(1+r)^1 + CF2/(1+r)^2 + ..., matching the summation formula PV = \\u03a3 CF_t/(1+r)^t.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"}], \"item\": {\"definition\": \"The total present value of a series of future cash flows is the sum of each individual cash flow discounted back to the present at rate r over its respective number of periods.\", \"label\": \"present value of a cash flow stream\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\dfrac{CF_t}{(1+r)^t}\", \"local_name\": \"PresentValueOfCashFlowStream\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"], \"reason\": \"The same \\u03a3 CF_t/(1+r)^t formula given by CFI and echoed in Damodaran's valuation notes is used generically as 'the' cash flow discount formula for valuing an asset over its life.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"Corporate Finance Institute's DCF guide states the identical summation formula PV = \\u03a3 CF_t/(1+r)^t as the core DCF valuation equation.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}], \"item\": {\"definition\": \"The value of an asset is the sum over all forecast periods of each period's cash flow divided by (1 + discount rate) raised to the power of the number of periods until that cash flow occurs.\", \"label\": \"cash flow discount formula\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\frac{CF_t}{(1+r)^t}\", \"local_name\": \"CashFlowDiscountFormula\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"], \"reason\": \"Damodaran's notes describe present value of a single expected cash flow via discounting by (1+r) to the relevant power, consistent with PV = CF/(1+r)^n.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"}, {\"citations\": [\"https://www.wallstreetprep.com/knowledge/present-value-pv/\", \"https://www.pearson.com/channels/financial-accounting/asset/24004615/calculating-the-present-value-of-a-future-cas\"], \"reason\": \"This is the same single-period present value equation confirmed across finance references as PV = CF/(1+r)^n.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/present-value-pv/\"}], \"item\": {\"definition\": \"The present value of a single future cash flow equals that cash flow divided by one plus the discount rate raised to the power of the number of periods until it is received.\", \"label\": \"present value of cash flow\", \"latex\": \"PV = \\\\dfrac{CF}{(1+r)^n}\", \"local_name\": \"PresentValueOfCashFlow\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"], \"reason\": \"Damodaran states that 'the value of an asset is the present value of its expected future cash flows,' discounted at a risk-adjusted rate, matching PV = \\u03a3 CF_t/(1+r)^t as the intrinsic-value formula.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"The intrinsic-value framing (sum of discounted expected future cash flows) matches Damodaran's DCF valuation notes and CFI's summation formula, with no source disputing this characterization.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"}], \"item\": {\"definition\": \"The intrinsic value of an asset or company is the sum of its expected future cash flows, each discounted back to the present using a discount rate that accounts for the time value of money and risk.\", \"label\": \"present value of cash flows\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\frac{CF_t}{(1+r)^t}\", \"local_name\": \"PresentValueOfCashFlows\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 5}, \"quorum\": 6, \"rounds_answered\": 4, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f .
+
+qf:CashFlowDiscountModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:field "inputs" ;
+    qf:method "agent" .
+
+qf:CashFlowDiscountModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:field "instruments" ;
+    qf:method "agent" .
+
 qf:Concept_ArrowDebreuPrice a qf:Concept ;
     rdfs:label "ArrowDebreuPrice" .
 
@@ -457,6 +683,9 @@ qf:Concept_CapPrice a qf:Concept ;
 
 qf:Concept_CapletValue a qf:Concept ;
     rdfs:label "CapletValue" .
+
+qf:Concept_CevExponent a qf:Concept ;
+    rdfs:label "CevExponent" .
 
 qf:Concept_CharacteristicFunction a qf:Concept ;
     rdfs:label "CharacteristicFunction" .
@@ -473,9 +702,6 @@ qf:Concept_CommodityOptionStrikePrice a qf:Concept ;
 qf:Concept_CommodityPutOptionValue a qf:Concept ;
     rdfs:label "CommodityPutOptionValue" .
 
-qf:Concept_Correlation a qf:Concept ;
-    rdfs:label "Correlation" .
-
 qf:Concept_CurrencyOptionPrice a qf:Concept ;
     rdfs:label "CurrencyOptionPrice" .
 
@@ -488,8 +714,20 @@ qf:Concept_DayCountFractions a qf:Concept ;
 qf:Concept_DiscountCurve a qf:Concept ;
     rdfs:label "DiscountCurve" .
 
+qf:Concept_DiscountRate a qf:Concept ;
+    rdfs:label "DiscountRate" .
+
 qf:Concept_DomesticCurrencyRiskFreeRate a qf:Concept ;
     rdfs:label "DomesticCurrencyRiskFreeRate" .
+
+qf:Concept_EurFundingCurve a qf:Concept ;
+    rdfs:label "EurFundingCurve" .
+
+qf:Concept_Euribor3mCurve a qf:Concept ;
+    rdfs:label "Euribor3mCurve" .
+
+qf:Concept_Euribor6mCurve a qf:Concept ;
+    rdfs:label "Euribor6mCurve" .
 
 qf:Concept_EuropeanOptionPrice a qf:Concept ;
     rdfs:label "EuropeanOptionPrice" .
@@ -503,8 +741,14 @@ qf:Concept_FloorPrice a qf:Concept ;
 qf:Concept_FloorletValue a qf:Concept ;
     rdfs:label "FloorletValue" .
 
+qf:Concept_ForecastHorizon a qf:Concept ;
+    rdfs:label "ForecastHorizon" .
+
 qf:Concept_ForeignCurrencyRiskFreeRate a qf:Concept ;
     rdfs:label "ForeignCurrencyRiskFreeRate" .
+
+qf:Concept_ForwardPrice a qf:Concept ;
+    rdfs:label "ForwardPrice" .
 
 qf:Concept_ForwardRateCurve a qf:Concept ;
     rdfs:label "ForwardRateCurve" .
@@ -527,8 +771,20 @@ qf:Concept_FxOptionStrikePrice a qf:Concept ;
 qf:Concept_FxSpotPrice a qf:Concept ;
     rdfs:label "FxSpotPrice" .
 
+qf:Concept_HkdSwapZeroCurve a qf:Concept ;
+    rdfs:label "HkdSwapZeroCurve" .
+
+qf:Concept_ImpliedVolatility a qf:Concept ;
+    rdfs:label "ImpliedVolatility" .
+
 qf:Concept_InitialVariance a qf:Concept ;
     rdfs:label "InitialVariance" .
+
+qf:Concept_InitialVolatility a qf:Concept ;
+    rdfs:label "InitialVolatility" .
+
+qf:Concept_JpySwapZeroCurve a qf:Concept ;
+    rdfs:label "JpySwapZeroCurve" .
 
 qf:Concept_LongRunVariance a qf:Concept ;
     rdfs:label "LongRunVariance" .
@@ -539,11 +795,11 @@ qf:Concept_MarketOptionPrices a qf:Concept ;
 qf:Concept_MeanReversionSpeed a qf:Concept ;
     rdfs:label "MeanReversionSpeed" .
 
+qf:Concept_NokSwapZeroCurve a qf:Concept ;
+    rdfs:label "NokSwapZeroCurve" .
+
 qf:Concept_NotionalAmount a qf:Concept ;
     rdfs:label "NotionalAmount" .
-
-qf:Concept_OptionPrice a qf:Concept ;
-    rdfs:label "OptionPrice" .
 
 qf:Concept_ParSwapRate a qf:Concept ;
     rdfs:label "ParSwapRate" .
@@ -554,20 +810,47 @@ qf:Concept_PayerSwaptionPrice a qf:Concept ;
 qf:Concept_PaymentSchedules a qf:Concept ;
     rdfs:label "PaymentSchedules" .
 
+qf:Concept_PrimeSwapZeroCurve a qf:Concept ;
+    rdfs:label "PrimeSwapZeroCurve" .
+
+qf:Concept_ProjectedFreeCashFlows a qf:Concept ;
+    rdfs:label "ProjectedFreeCashFlows" .
+
 qf:Concept_RiskFreeInterestRate a qf:Concept ;
     rdfs:label "RiskFreeInterestRate" .
 
 qf:Concept_RiskFreeRate a qf:Concept ;
     rdfs:label "RiskFreeRate" .
 
-qf:Concept_StrikePrice a qf:Concept ;
-    rdfs:label "StrikePrice" .
+qf:Concept_RmbZeroFundingCurve a qf:Concept ;
+    rdfs:label "RmbZeroFundingCurve" .
 
 qf:Concept_SwapPresentValue a qf:Concept ;
     rdfs:label "SwapPresentValue" .
 
+qf:Concept_TerminalGrowthRate a qf:Concept ;
+    rdfs:label "TerminalGrowthRate" .
+
+qf:Concept_TimeToExpiry a qf:Concept ;
+    rdfs:label "TimeToExpiry" .
+
 qf:Concept_TimeToMaturity a qf:Concept ;
     rdfs:label "TimeToMaturity" .
+
+qf:Concept_UsdFundingCurve a qf:Concept ;
+    rdfs:label "UsdFundingCurve" .
+
+qf:Concept_UsdFvaCurve a qf:Concept ;
+    rdfs:label "UsdFvaCurve" .
+
+qf:Concept_UsdLibor3mCurve a qf:Concept ;
+    rdfs:label "UsdLibor3mCurve" .
+
+qf:Concept_UsdLibor6mCurve a qf:Concept ;
+    rdfs:label "UsdLibor6mCurve" .
+
+qf:Concept_ValuationDate a qf:Concept ;
+    rdfs:label "ValuationDate" .
 
 qf:Concept_Volatility a qf:Concept ;
     rdfs:label "Volatility" .
@@ -580,9 +863,6 @@ qf:Concept_VolatilityOfCurrencyPairForCommodity a qf:Concept ;
 
 qf:Concept_VolatilityOfUnderlyingCommodity a qf:Concept ;
     rdfs:label "VolatilityOfUnderlyingCommodity" .
-
-qf:Concept_VolatilityOfVolatility a qf:Concept ;
-    rdfs:label "VolatilityOfVolatility" .
 
 qf:DermanKaniImpliedBinomialTreeModel_As_InterpolatedOptionSurface a qf:Assumption ;
     rdfs:label "interpolated option surface" ;
@@ -779,6 +1059,132 @@ qf:DermanKaniImpliedBinomialTreeModel_Prov_Sources a qf:FieldProvenance ;
     qf:sourceEvidence qf:DermanKaniImpliedBinomialTreeModel_Ev_DermanKani1994,
         qf:DermanKaniImpliedBinomialTreeModel_Ev_DermanLecture7,
         qf:DermanKaniImpliedBinomialTreeModel_Ev_MoriggiaMuzzioliTorricelli2009 .
+
+qf:DiscountedCashFlowDCFModel_As_TimeValueOfMoney a qf:Assumption ;
+    rdfs:label "time value of money" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 ;
+    skos:definition "A unit of cash received today is worth more than the same unit received in the future, which is what makes discounting future cash flows to a present value meaningful." .
+
+qf:DiscountedCashFlowDCFModel_Eq_DiscountedCashFlowValue a qf:Equation ;
+    rdfs:label "discounted cash flow value" ;
+    qf:latex "V_0 = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t} + \\frac{TV}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The present value of an asset, project, or firm equals the sum of each forecast period's expected free cash flow discounted at the required rate of return, plus the discounted terminal value." .
+
+qf:DiscountedCashFlowDCFModel_Eq_EnterpriseValueWithTerminalValue a qf:Equation ;
+    rdfs:label "enterprise value with terminal value" ;
+    qf:latex "EV = \\sum_{t=1}^{n} \\frac{FCF_t}{(1+r)^t} + \\frac{TV}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The full DCF enterprise valuation, summing discounted free cash flows over an explicit forecast period and adding a discounted terminal value for cash flows beyond that period." .
+
+qf:DiscountedCashFlowDCFModel_Eq_FreeCashFlowToEquityValuation a qf:Equation ;
+    rdfs:label "free cash flow to equity valuation" ;
+    qf:latex "\\text{Equity Value} = \\sum_{t=1}^{\\infty} \\frac{FCFE_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The value of equity equals the sum of expected future free cash flows to equity, discounted at the cost of equity." .
+
+qf:DiscountedCashFlowDCFModel_Eq_GordonGrowthDividendValue a qf:Equation ;
+    rdfs:label "Gordon growth dividend value" ;
+    qf:latex "P_0 = \\frac{D_1}{r-g}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The related but narrower Dividend Discount Model / Gordon Growth Model values a share as the present value of a perpetually growing dividend stream only, rather than general firm or project free cash flow, distinguishing it from the broader DCF method." .
+
+qf:DiscountedCashFlowDCFModel_Eq_PresentValueOfTerminalValue a qf:Equation ;
+    rdfs:label "present value of terminal value" ;
+    qf:latex "PV(TV_n) = \\frac{TV_n}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The terminal value is discounted back to the present using the same discount rate and the number of forecast years." .
+
+qf:DiscountedCashFlowDCFModel_Eq_WilliamsDividendPresentValue a qf:Equation ;
+    rdfs:label "Williams' original present value of dividends formula" ;
+    qf:latex "P_0 = \\sum_{t=1}^{\\infty} \\frac{D_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "John Burr Williams' 1938 formulation values a security as the present value of its expected future dividend stream discounted at an appropriate rate, the historical precursor to the general DCF model." .
+
+qf:DiscountedCashFlowDCFModel_In_DiscountRate a qf:ModelInput ;
+    rdfs:label "discount rate" ;
+    qf:concept qf:Concept_DiscountRate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "r (WACC or k_e)" ;
+    skos:definition "The weighted average cost of capital or cost of equity used to convert future cash flows into present value, reflecting the risk and time value of money." .
+
+qf:DiscountedCashFlowDCFModel_In_ForecastHorizon a qf:ModelInput ;
+    rdfs:label "forecast horizon" ;
+    qf:concept qf:Concept_ForecastHorizon ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "n" ;
+    skos:definition "The number of years over which cash flows are explicitly projected before a terminal value is applied, typically 5-10 years." .
+
+qf:DiscountedCashFlowDCFModel_In_ProjectedFreeCashFlows a qf:ModelInput ;
+    rdfs:label "projected free cash flows" ;
+    qf:concept qf:Concept_ProjectedFreeCashFlows ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "FCF_t" ;
+    skos:definition "The explicit-period forecast of cash generated by the business (to the firm or to equity) for each future year, built from revenue, margin, capex, and working-capital assumptions." .
+
+qf:DiscountedCashFlowDCFModel_In_TerminalGrowthRate a qf:ModelInput ;
+    rdfs:label "terminal growth rate" ;
+    qf:concept qf:Concept_TerminalGrowthRate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "g" ;
+    skos:definition "The assumed long-run steady-state growth rate (or alternatively an exit multiple) applied to cash flows beyond the explicit forecast period to compute terminal value." .
+
+qf:DiscountedCashFlowDCFModel_In_ValuationDate a qf:ModelInput ;
+    rdfs:label "valuation date" ;
+    qf:concept qf:Concept_ValuationDate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "t_0" ;
+    skos:definition "The as-of date to which all future cash flows are discounted back." .
+
+qf:DiscountedCashFlowDCFModel_Li_TerminalValueDominance a qf:Limitation ;
+    rdfs:label "terminal value dominance" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 ;
+    skos:definition "Terminal value typically represents 60-80% (sometimes over 75%) of total DCF valuation, so the result is driven mainly by a distant, hard-to-verify estimate rather than explicit near-term forecasts." .
+
+qf:DiscountedCashFlowDCFModel_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 8 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "assumptions" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 8, \"citation_domains\": [\"arxiv.org\", \"aswathdamodaran.blogspot.com\", \"blogs.cfainstitute.org\", \"bradyware.com\", \"corporatefinanceinstitute.com\", \"diversification.com\", \"en.wikipedia.org\", \"financialmodellinguniversity.com\", \"libraries.escp.eu\", \"online.hbs.edu\", \"openstax.org\", \"pages.stern.nyu.edu\", \"www.cfainstitute.org\", \"www.ebsco.com\", \"www.fe.training\", \"www.financestrategists.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.14619179999999998, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://online.hbs.edu/blog/post/discounted-cash-flow\", \"https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Harvard Business School Online, Corporate Finance Institute, and EBSCO Research Starters all describe DCF as grounded in the time-value-of-money principle, stating that future cash flows are discounted to present value precisely because money today is worth more than the same amount received later.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://online.hbs.edu/blog/post/discounted-cash-flow\"}, {\"citations\": [\"https://www.open.edu/openlearn/money-business/challenges-advanced-management-accounting/content-section-3.2\", \"https://online.hbs.edu/blog/post/discounted-cash-flow\", \"https://textbook.getrefm.com/prerequisite-i/\", \"https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf\"], \"reason\": \"Multiple educational and reference sources state DCF is 'premised upon' the concept that a dollar today is worth more than a dollar in the future, which is exactly what justifies discounting future cash flows to present value.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.open.edu/openlearn/money-business/challenges-advanced-management-accounting/content-section-3.2\"}], \"item\": {\"definition\": \"A unit of cash received today is worth more than the same unit received in the future, which is what makes discounting future cash flows to a present value meaningful.\", \"label\": \"time value of money\", \"local_name\": \"TimeValueOfMoney\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 .
+
+qf:DiscountedCashFlowDCFModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "equations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"blogs.cfainstitute.org\", \"corporatefinanceinstitute.com\", \"ecampusontario.pressbooks.pub\", \"einvestingforbeginners.com\", \"en.wikipedia.org\", \"online.hbs.edu\", \"pages.stern.nyu.edu\", \"www.capital-flow-analysis.com\", \"www.cfainstitute.org\", \"www.wallstreetprep.com\"], \"cross_examination_status\": \"partial\", \"error\": null, \"item_statuses\": {\"supported\": 6, \"uncertain\": 3}, \"quorum\": 6, \"rounds_answered\": 6, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 .
+
+qf:DiscountedCashFlowDCFModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 6 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "inputs" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 6, \"citation_domains\": [\"corporatefinanceinstitute.com\", \"dealroom.net\", \"en.wikipedia.org\", \"macabacus.com\", \"mergersandinquisitions.com\", \"online.hbs.edu\", \"pages.stern.nyu.edu\", \"soferadvisors.com\", \"valuationmasterclass.com\", \"www.abacum.ai\", \"www.fe.training\", \"www.streetofwalls.com\", \"www.wallstreetprep.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.2897206, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://online.hbs.edu/blog/post/discounted-cash-flow\"], \"reason\": \"Free Cash Flow Valuation from CFA Institute and standard DCF guides confirm FCF_t is the explicit-period forecast built from revenue, margin, capex and working-capital assumptions that must be supplied to run the model.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"CFA Institute's Free Cash Flow Valuation reading and Damodaran's DCF notes confirm explicit-period FCF is built from revenue, margin, capex, and working-capital forecasts for the firm or equity.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The explicit-period forecast of cash generated by the business (to the firm or to equity) for each future year, built from revenue, margin, capex, and working-capital assumptions.\", \"label\": \"projected free cash flows\", \"local_name\": \"ProjectedFreeCashFlows\", \"symbol\": \"FCF_t\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.wallstreetprep.com/knowledge/terminal-value/\", \"https://thecfoclub.com/fpa/discounted-cash-flow-model/\"], \"reason\": \"Multiple practitioner sources confirm the explicit forecast horizon is typically 5\\u201310 years before a terminal value is applied.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/terminal-value/\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/\"], \"reason\": \"Multiple sources (CFA Institute reading, Wall Street Prep) state a 5-10 year explicit forecast horizon is standard practice before terminal value is applied.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The number of years over which cash flows are explicitly projected before a terminal value is applied, typically 5-10 years.\", \"label\": \"forecast horizon\", \"local_name\": \"ForecastHorizon\", \"symbol\": \"n\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/Discounted_cash_flow\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Wikipedia and Corporate Finance Institute confirm the discount rate is WACC (or cost of equity for equity-flow variants), used to convert projected cash flows into present value based on risk and time value of money.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"CFA Institute and Damodaran confirm WACC is used to discount unlevered FCF to enterprise value while cost of equity discounts equity FCF, both reflecting risk and time value of money.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The weighted average cost of capital or cost of equity used to convert future cash flows into present value, reflecting the risk and time value of money.\", \"label\": \"discount rate\", \"local_name\": \"DiscountRate\", \"symbol\": \"r (WACC or k_e)\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.wallstreetprep.com/knowledge/terminal-value/\"], \"reason\": \"Wall Street Prep's terminal value guide confirms the terminal growth rate (Gordon Growth) or an exit multiple are the two standard alternative inputs for valuing cash flows beyond the explicit forecast period.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/terminal-value/\"}, {\"citations\": [\"https://en.wikipedia.org/wiki/Terminal_value_(finance)\", \"https://www.wallstreetprep.com/knowledge/terminal-value/\"], \"reason\": \"Wikipedia's Terminal Value entry and practitioner sources confirm the two accepted conventions are a perpetuity growth rate g (Gordon growth) or an exit multiple applied to final-year cash flow/EBITDA.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Terminal_value_(finance)\"}], \"item\": {\"definition\": \"The assumed long-run steady-state growth rate (or alternatively an exit multiple) applied to cash flows beyond the explicit forecast period to compute terminal value.\", \"label\": \"terminal growth rate\", \"local_name\": \"TerminalGrowthRate\", \"symbol\": \"g\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.footnotesanalyst.com/dcf-valuation-date-and-cash-flow-timing/\", \"https://en.wikipedia.org/wiki/Valuation_using_discounted_cash_flows\"], \"reason\": \"The Footnotes Analyst and related DCF timing guides treat the valuation date as the as-of date to which all projected cash flows are discounted, including conventions like mid-year discounting relative to t0.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.footnotesanalyst.com/dcf-valuation-date-and-cash-flow-timing/\"}, {\"citations\": [\"https://en.wikipedia.org/wiki/Discounted_cash_flow\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"General DCF/present-value references confirm the valuation date is the as-of reference point to which all projected future cash flows are discounted back.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"}], \"item\": {\"definition\": \"The as-of date to which all future cash flows are discounted back.\", \"label\": \"valuation date\", \"local_name\": \"ValuationDate\", \"symbol\": \"t_0\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 5}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e .
+
+qf:DiscountedCashFlowDCFModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 6 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "instruments" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 6, \"citation_domains\": [\"arxiv.org\", \"corporatefinanceinstitute.com\", \"en.wikipedia.org\", \"eqvista.com\", \"online.hbs.edu\", \"origininvestments.com\", \"pages.stern.nyu.edu\", \"ramp.com\", \"textbook.getrefm.com\", \"thecfoclub.com\", \"umbrex.com\", \"www.cfainstitute.org\", \"www.ebsco.com\", \"www.financestrategists.com\", \"www.fool.com\", \"www.thehartford.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.1519384, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/Bond_valuation\", \"https://analystprep.com/cfa-level-1-exam/fixed-income/bonds-price-given-market-discount-rate/\"], \"reason\": \"Multiple sources confirm bond price equals the sum of the present values of coupon and face-value cash flows discounted at the market discount rate, which is the DCF model applied to bonds.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Bond_valuation\"}, {\"citations\": [\"https://fastercapital.com/content/Bond-Valuation--How-to-Value-Bonds-using-Discounted-Cash-Flow-Analysis.html\", \"https://fastercapital.com/content/Bond-valuation-example--Discounted-Cash-Flow-Model-for-Bond-Valuation.html\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Multiple finance sources confirm bonds are valued by discounting the periodic coupon payments and the face value at maturity using an appropriate rate (e.g., yield to maturity), which is a textbook DCF application.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://fastercapital.com/content/Bond-Valuation--How-to-Value-Bonds-using-Discounted-Cash-Flow-Analysis.html\"}], \"item\": {\"label\": \"bond\", \"local_name\": \"Bond\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://corpgov.law.harvard.edu/2022/04/20/the-dcf-valuation-methodology-is-untestable/\", \"https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/\"], \"reason\": \"CFA Institute and other practitioner sources describe DCF/free-cash-flow valuation as the standard approach to estimating a stock's or company's intrinsic value by discounting expected future cash flows to present value.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/discounted-dividend-valuation\", \"https://www.fool.com/terms/d/discounted-cash-flow-model/\"], \"reason\": \"CFA Institute and other established practitioner sources confirm that stock/equity valuation via free cash flow to equity (FCFE) or the dividend discount model is a core, widely-used DCF application.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"label\": \"stock\", \"local_name\": \"Stock\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 6, \"rounds_answered\": 6, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee .
+
+qf:DiscountedCashFlowDCFModel_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 7 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "limitations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 7, \"citation_domains\": [\"arxiv.org\", \"aswathdamodaran.blogspot.com\", \"blogs.cfainstitute.org\", \"bradyware.com\", \"corporatefinanceinstitute.com\", \"daloopa.com\", \"en.wikipedia.org\", \"fastercapital.com\", \"link.springer.com\", \"mtfinstitute.com\", \"pages.stern.nyu.edu\", \"privateequityinfo.com\", \"rpc.cfainstitute.org\", \"site.financialmodelingprep.com\", \"stablebread.com\", \"www.fe.training\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.29574520000000004, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/\", \"https://www.wallstreetprep.com/knowledge/terminal-value/\", \"https://macabacus.com/valuation/dcf-terminal-value\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/blog/TermValueMyth5.pdf\"], \"reason\": \"CFA Institute and multiple valuation references confirm terminal value typically constitutes 60-80% (up to 80%) of total DCF enterprise value, making the valuation hinge on a distant, hard-to-validate perpetuity or exit-multiple assumption rather than the explicit forecast period, even though Damodaran notes this magnitude is a mathematical consequence of equity valuation rather than inherently a modeling flaw.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/valonlineslides/session9.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/country/TerminalValue.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/blog/TermValueMyth5.pdf\"], \"reason\": \"Multiple independent sources, including Damodaran's own NYU Stern teaching materials, confirm terminal value typically represents 60-80% (often over 75%) of total DCF value, validating the claim's core quantitative and structural assertion even though Damodaran separately argues this share alone shouldn't be read as automatically invalidating the model.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/valonlineslides/session9.pdf\"}], \"item\": {\"definition\": \"Terminal value typically represents 60-80% (sometimes over 75%) of total DCF valuation, so the result is driven mainly by a distant, hard-to-verify estimate rather than explicit near-term forecasts.\", \"label\": \"terminal value dominance\", \"local_name\": \"TerminalValueDominance\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 .
 
 qf:HestonModel1993_As_CorrelatedBrownianMotions a qf:Assumption ;
     rdfs:label "correlated Wiener processes for price and variance" ;
@@ -995,11 +1401,20 @@ qf:Instrument_AmericanStyleOption a qf:Instrument ;
 qf:Instrument_BarrierOption a qf:Instrument ;
     rdfs:label "barrier option" .
 
+qf:Instrument_Bond a qf:Instrument ;
+    rdfs:label "bond" .
+
 qf:Instrument_BondOption a qf:Instrument ;
     rdfs:label "bond option" .
 
 qf:Instrument_CapsFloors a qf:Instrument ;
     rdfs:label "caps-floors" .
+
+qf:Instrument_Depo a qf:Instrument ;
+    rdfs:label "Depo" .
+
+qf:Instrument_EurodollarFutureOption a qf:Instrument ;
+    rdfs:label "Eurodollar future option" .
 
 qf:Instrument_EuropeanCallOption a qf:Instrument ;
     rdfs:label "European call option" .
@@ -1007,8 +1422,14 @@ qf:Instrument_EuropeanCallOption a qf:Instrument ;
 qf:Instrument_EuropeanStyleIndexOption a qf:Instrument ;
     rdfs:label "European-style index option" .
 
+qf:Instrument_EuropeanSwaption a qf:Instrument ;
+    rdfs:label "European swaption" .
+
 qf:Instrument_ExoticOptions a qf:Instrument ;
     rdfs:label "exotic options" .
+
+qf:Instrument_FRA a qf:Instrument ;
+    rdfs:label "FRA" .
 
 qf:Instrument_FXOptions a qf:Instrument ;
     rdfs:label "FX Options" .
@@ -1016,14 +1437,221 @@ qf:Instrument_FXOptions a qf:Instrument ;
 qf:Instrument_ForeignCurrencyOption a qf:Instrument ;
     rdfs:label "foreign currency option" .
 
+qf:Instrument_Guarantee a qf:Instrument ;
+    rdfs:label "Guarantee" .
+
+qf:Instrument_IRS a qf:Instrument ;
+    rdfs:label "IRS" .
+
+qf:Instrument_InterestRateFuturesIRF a qf:Instrument ;
+    rdfs:label "Interest Rate Futures (IRF)" .
+
 qf:Instrument_InterestRateSwap a qf:Instrument ;
     rdfs:label "interest rate swap" .
+
+qf:Instrument_RepoBD a qf:Instrument ;
+    rdfs:label "Repo BD" .
 
 qf:Instrument_SimpleCommodityOptions a qf:Instrument ;
     rdfs:label "Simple commodity options" .
 
+qf:Instrument_Stock a qf:Instrument ;
+    rdfs:label "stock" .
+
 qf:Instrument_Swaptions a qf:Instrument ;
     rdfs:label "Swaptions" .
+
+qf:SABRModel_As_ConstantCorrelation a qf:Assumption ;
+    rdfs:label "constant correlation between forward and volatility shocks" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioFa5590096789 ;
+    skos:definition "The Brownian motions driving the forward and its volatility have a fixed instantaneous correlation ρ∈[-1,1]." .
+
+qf:SABRModel_Cp_CevExponent a qf:CalibrationParameter ;
+    rdfs:label "CEV beta exponent" ;
+    qf:concept qf:Concept_CevExponent ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "beta" ;
+    skos:definition "Determines the elasticity/backbone shape linking the forward's level to its volatility, interpolating between normal (beta=0) and lognormal (beta=1) dynamics; often fixed rather than freely calibrated." .
+
+qf:SABRModel_Cp_Correlation a qf:CalibrationParameter ;
+    rdfs:label "correlation between the forward and its volatility" ;
+    qf:concept qf:Concept_Correlation ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "rho" ;
+    skos:definition "Governs the correlation between moves in the forward price and moves in its stochastic volatility, producing the skew (asymmetry) of the implied volatility smile." .
+
+qf:SABRModel_Cp_InitialVolatility a qf:CalibrationParameter ;
+    rdfs:label "initial volatility (alpha)" ;
+    qf:concept qf:Concept_InitialVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "alpha" ;
+    skos:definition "Sets the overall level of the SABR volatility curve, typically calibrated so the model matches the market's at-the-money implied volatility." .
+
+qf:SABRModel_Cp_VolatilityOfVolatility a qf:CalibrationParameter ;
+    rdfs:label "volatility of volatility" ;
+    qf:concept qf:Concept_VolatilityOfVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "nu" ;
+    skos:definition "Controls the volatility of the volatility process itself, driving the curvature (convexity) of the implied volatility smile." .
+
+qf:SABRModel_Eq_BrownianCorrelation a qf:Equation ;
+    rdfs:label "Brownian motion correlation" ;
+    qf:latex "\\langle dW_t, dZ_t\\rangle = \\rho\\, dt" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The two Brownian motions driving the forward and its volatility are correlated with constant instantaneous correlation ρ." .
+
+qf:SABRModel_Eq_ForwardPriceDynamics a qf:Equation ;
+    rdfs:label "forward price dynamics" ;
+    qf:latex "dF_t = \\sigma_t F_t^{\\beta} dW_t,\\quad F_0=f" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward rate/price F_t follows a CEV-type diffusion driven by its own stochastic volatility σ_t and a Brownian motion W_t, with initial value F_0 = f." .
+
+qf:SABRModel_Eq_ForwardPriceInitialCondition a qf:Equation ;
+    rdfs:label "forward price initial condition" ;
+    qf:latex "F_0 = f" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward price process starts at today's observed forward value f at time zero." .
+
+qf:SABRModel_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dF_t = \\sigma_t F_t^{\\beta} dW_t^1, \\qquad d\\sigma_t = \\nu \\sigma_t dW_t^2, \\qquad dW_t^1\\,dW_t^2 = \\rho\\,dt" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward price follows a CEV-type diffusion driven by a stochastic volatility level, and that volatility level follows a driftless lognormal process; the two Brownian motions are correlated by a constant coefficient." .
+
+qf:SABRModel_Eq_VolatilityDynamics a qf:Equation ;
+    rdfs:label "volatility dynamics" ;
+    qf:latex "d\\sigma_t = \\nu \\sigma_t dZ_t,\\quad \\sigma_0=\\alpha" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The instantaneous volatility σ_t of the forward is itself a driftless lognormal process driven by a second Brownian motion Z_t, with initial value σ_0 = α." .
+
+qf:SABRModel_Eq_VolatilityInitialCondition a qf:Equation ;
+    rdfs:label "volatility initial condition" ;
+    qf:latex "\\sigma_0 = \\alpha" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The stochastic volatility process starts at the initial volatility level alpha at time zero." .
+
+qf:SABRModel_In_ForwardPrice a qf:ModelInput ;
+    rdfs:label "forward price" ;
+    qf:concept qf:Concept_ForwardPrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "F0" ;
+    skos:definition "The current forward price (or forward rate) of the underlying asset for the expiry date in question, observed from the market at time t=0." .
+
+qf:SABRModel_In_StrikePrice a qf:ModelInput ;
+    rdfs:label "strike price" ;
+    qf:concept qf:Concept_StrikePrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "K" ;
+    skos:definition "The strike (exercise) price of the option contract for which the implied volatility or price is being computed under SABR." .
+
+qf:SABRModel_In_TimeToExpiry a qf:ModelInput ;
+    rdfs:label "time to expiry" ;
+    qf:concept qf:Concept_TimeToExpiry ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "T" ;
+    skos:definition "The time remaining, in years, from the valuation date to the expiry (maturity) date of the option, used as the horizon over which the SABR dynamics are evaluated." .
+
+qf:SABRModel_Li_AsymptoticApproximationError a qf:Limitation ;
+    rdfs:label "breakdown of the Hagan asymptotic expansion" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e ;
+    skos:definition "The closed-form Hagan et al. implied-volatility formula is a small-time, near-the-money asymptotic expansion whose accuracy degrades for long maturities, high volatility-of-volatility, and strikes far from at-the-money." .
+
+qf:SABRModel_Li_NegativeRateIncompatibility a qf:Limitation ;
+    rdfs:label "incompatibility with negative forward/interest rates" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e ;
+    skos:definition "The classical CEV-type SABR forward dynamics (Fᵝ with β<1, or log-normal β=1) are not well defined for a negative forward, so the unshifted model cannot handle negative-rate environments." .
+
+qf:SABRModel_Out_ImpliedVolatility a qf:ModelOutput ;
+    rdfs:label "implied volatility" ;
+    qf:concept qf:Concept_ImpliedVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c ;
+    qf:symbol "sigma_B(K,f)" ;
+    skos:definition "The Black-76 implied volatility as a function of strike K and forward f (for fixed expiry), given by Hagan's asymptotic SABR formula, which reproduces the observed volatility smile/skew." .
+
+qf:SABRModel_Out_OptionPrice a qf:ModelOutput ;
+    rdfs:label "option price" ;
+    qf:concept qf:Concept_OptionPrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c ;
+    qf:symbol "C(K,T)" ;
+    skos:definition "The price of a European call or put of strike K and maturity T, obtained by substituting the SABR-implied volatility into the standard Black (Black-76) option pricing formula." .
+
+qf:SABRModel_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "assumptions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"mfe.baruch.cuny.edu\", \"uu.diva-portal.org\", \"wilmott.com\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.maths.univ-evry.fr\", \"www.next-finance.net\", \"www.researchgate.net\", \"www.sciencedirect.com\", \"www1.se.cuhk.edu.hk\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0769304, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf\"], \"reason\": \"Multiple independent sources (Wikipedia's SABR entry, Baruch College lecture notes, and academic papers citing the original Hagan et al. 'Managing Smile Risk' formulation) consistently state the SABR SDEs include \\u27e8dW,dZ\\u27e9=\\u03c1 dt with \\u03c1 treated as a fixed constant in [-1,1], and this constancy is what enables the singular perturbation/asymptotic expansion technique used to derive the model's implied volatility formula.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"The Brownian motions driving the forward and its volatility have a fixed instantaneous correlation \\u03c1\\u2208[-1,1].\", \"label\": \"constant correlation between forward and volatility shocks\", \"local_name\": \"ConstantCorrelation\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioFa5590096789 .
+
+qf:SABRModel_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "calibration_parameters" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"medium.com\", \"www.clarusft.com\", \"www.imperial.ac.uk\", \"www.mathworks.com\", \"www.researchgate.net\", \"www.risk.net\", \"www.wallstreetmojo.com\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.1521784, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\", \"https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html\"], \"reason\": \"Multiple sources confirm alpha sets the overall level of the SABR smile and is routinely implied/fitted so the model matches the market's ATM volatility.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\"}], \"item\": {\"definition\": \"Sets the overall level of the SABR volatility curve, typically calibrated so the model matches the market's at-the-money implied volatility.\", \"label\": \"initial volatility (alpha)\", \"local_name\": \"InitialVolatility\", \"symbol\": \"alpha\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model\"], \"reason\": \"Standard references state rho governs the correlation between forward and volatility moves and controls the slope/skew of the implied vol curve, though it is noted to share this skew-generating effect with beta.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"Governs the correlation between moves in the forward price and moves in its stochastic volatility, producing the skew (asymmetry) of the implied volatility smile.\", \"label\": \"correlation between the forward and its volatility\", \"local_name\": \"Correlation\", \"symbol\": \"rho\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf\"], \"reason\": \"Sources consistently describe nu (vol-of-vol) as controlling the curvature/convexity of the implied volatility smile, with larger nu producing more curved smiles.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"Controls the volatility of the volatility process itself, driving the curvature (convexity) of the implied volatility smile.\", \"label\": \"volatility of volatility\", \"local_name\": \"VolatilityOfVolatility\", \"symbol\": \"nu\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/1911.13123\", \"https://www.sciencedirect.com/science/article/abs/pii/S0165188921000786\", \"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\"], \"reason\": \"Beta is confirmed as the CEV backbone exponent interpolating normal (0) and lognormal (1) dynamics, and market practice is to fix beta and calibrate only alpha, rho, nu due to beta-rho redundancy.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/1911.13123\"}], \"item\": {\"definition\": \"Determines the elasticity/backbone shape linking the forward's level to its volatility, interpolating between normal (beta=0) and lognormal (beta=1) dynamics; often fixed rather than freely calibrated.\", \"label\": \"CEV beta exponent\", \"local_name\": \"CevExponent\", \"symbol\": \"beta\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 4}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 .
+
+qf:SABRModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 1 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "cited_formula" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "equations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 1, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"mfe.baruch.cuny.edu\", \"www.maths.univ-evry.fr\", \"www.next-finance.net\"], \"confidence\": \"high\", \"consensus_tier\": \"cited_formula\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0953924, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\", \"https://arxiv.org/pdf/0708.0998\"], \"reason\": \"Multiple sources (the original Hagan et al. paper and subsequent arXiv papers) state the SABR dynamics identically as dF_t=\\u03c3_tF_t^\\u03b2 dW_t, d\\u03c3_t=\\u03bd\\u03c3_t dZ_t, dW dZ=\\u03c1dt.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The forward price follows a CEV-type diffusion driven by a stochastic volatility level, and that volatility level follows a driftless lognormal process; the two Brownian motions are correlated by a constant coefficient.\", \"label\": \"model dynamics\", \"latex\": \"dF_t = \\\\sigma_t F_t^{\\\\beta} dW_t^1, \\\\qquad d\\\\sigma_t = \\\\nu \\\\sigma_t dW_t^2, \\\\qquad dW_t^1\\\\,dW_t^2 = \\\\rho\\\\,dt\", \"local_name\": \"ModelDynamics\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"The original paper and derivative works give the initial condition F(0)=f for the forward process.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The forward price process starts at today's observed forward value f at time zero.\", \"label\": \"forward price initial condition\", \"latex\": \"F_0 = f\", \"local_name\": \"ForwardPriceInitialCondition\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Hagan et al.'s formulation sets the initial volatility level to \\u03b1 (\\u03c3(0)=\\u03b1), consistent across cited sources.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The stochastic volatility process starts at the initial volatility level alpha at time zero.\", \"label\": \"volatility initial condition\", \"latex\": \"\\\\sigma_0 = \\\\alpha\", \"local_name\": \"VolatilityInitialCondition\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/2408.01470\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"The correlation between the two driving Brownian motions is confirmed as constant \\u03c1 in both the original paper and arXiv restatements, just using W/Z notation rather than W1/W2.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/2408.01470\"}], \"item\": {\"definition\": \"The two Brownian motions driving the forward and its volatility are correlated with constant instantaneous correlation \\u03c1.\", \"label\": \"Brownian motion correlation\", \"latex\": \"\\\\langle dW_t, dZ_t\\\\rangle = \\\\rho\\\\, dt\", \"local_name\": \"BrownianCorrelation\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/0708.0998\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Search results explicitly give dF_t=\\u03c3_tF_t^\\u03b2 dW_t with F_0=f as the forward-price SDE in SABR.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/0708.0998\"}], \"item\": {\"definition\": \"The forward rate/price F_t follows a CEV-type diffusion driven by its own stochastic volatility \\u03c3_t and a Brownian motion W_t, with initial value F_0 = f.\", \"label\": \"forward price dynamics\", \"latex\": \"dF_t = \\\\sigma_t F_t^{\\\\beta} dW_t,\\\\quad F_0=f\", \"local_name\": \"ForwardPriceDynamics\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/0708.0998\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Search results explicitly give d\\u03c3_t=\\u03bd\\u03c3_t dZ_t with \\u03c3_0=\\u03b1 as the driftless lognormal volatility SDE in SABR.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/0708.0998\"}], \"item\": {\"definition\": \"The instantaneous volatility \\u03c3_t of the forward is itself a driftless lognormal process driven by a second Brownian motion Z_t, with initial value \\u03c3_0 = \\u03b1.\", \"label\": \"volatility dynamics\", \"latex\": \"d\\\\sigma_t = \\\\nu \\\\sigma_t dZ_t,\\\\quad \\\\sigma_0=\\\\alpha\", \"local_name\": \"VolatilityDynamics\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 6}, \"quorum\": 2, \"rounds_answered\": 2, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 .
+
+qf:SABRModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 5 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "inputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 5, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"pyfeng.readthedocs.io\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.maths.univ-evry.fr\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\", \"www.wallstreetmojo.com\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0848266, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The current forward price (or forward rate) of the underlying asset for the expiry date in question, observed from the market at time t=0.\", \"label\": \"forward price\", \"local_name\": \"ForwardPrice\", \"symbol\": \"F0\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The strike (exercise) price of the option contract for which the implied volatility or price is being computed under SABR.\", \"label\": \"strike price\", \"local_name\": \"StrikePrice\", \"symbol\": \"K\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The time remaining, in years, from the valuation date to the expiry (maturity) date of the option, used as the horizon over which the SABR dynamics are evaluated.\", \"label\": \"time to expiry\", \"local_name\": \"TimeToExpiry\", \"symbol\": \"T\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 3}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d .
+
+qf:SABRModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"onlinelibrary.wiley.com\", \"www.deriscope.com\", \"www.maths.univ-evry.fr\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.078964, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\", \"https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf\", \"https://arxiv.org/pdf/2008.09108\"], \"reason\": \"The founding Hagan et al. (2002) paper and subsequent literature explicitly calibrate SABR to Eurodollar future option volatility smiles as a primary worked example.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\"}], \"item\": {\"label\": \"Eurodollar future option\", \"local_name\": \"EurodollarFutureOption\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\", \"https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html\", \"https://en.wikipedia.org/wiki/SABR_volatility_model\"], \"reason\": \"European swaptions are the other principal example in the original SABR paper and remain a standard, widely-documented SABR application (e.g., MATLAB's dedicated swaption-SABR pricing tool).\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\"}], \"item\": {\"label\": \"European swaption\", \"local_name\": \"EuropeanSwaption\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioA64493cf04f0 .
+
+qf:SABRModel_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 8 ;
+    qf:consensusSalvaged true ;
+    qf:consensusTier "plurality" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "limitations" ;
+    qf:fieldConfidence "medium" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [\"arxiv.org\", \"chasethedevil.github.io\", \"en.wikipedia.org\", \"github.com\", \"interestrate.pubpub.org\", \"link.springer.com\", \"mfe.baruch.cuny.edu\", \"research-api.cbs.dk\", \"research.cbs.dk\", \"www.bohrium.com\", \"www.clarusft.com\", \"www.math.kth.se\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"medium\", \"consensus_tier\": \"plurality\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [], \"reason\": \"session_limit_aborted\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The closed-form Hagan et al. implied-volatility formula is a small-time, near-the-money asymptotic expansion whose accuracy degrades for long maturities, high volatility-of-volatility, and strikes far from at-the-money.\", \"label\": \"breakdown of the Hagan asymptotic expansion\", \"local_name\": \"AsymptoticApproximationError\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"session_limit_aborted\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The classical CEV-type SABR forward dynamics (F\\u1d5d with \\u03b2<1, or log-normal \\u03b2=1) are not well defined for a negative forward, so the unshifted model cannot handle negative-rate environments.\", \"label\": \"incompatibility with negative forward/interest rates\", \"local_name\": \"NegativeRateIncompatibility\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 8, \"rounds_requested\": 10, \"salvaged\": true}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e .
+
+qf:SABRModel_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "outputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"bsic.it\", \"en.wikipedia.org\", \"uu.diva-portal.org\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0934992, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://www.researchgate.net/publication/264718376_Arbitrage-free_SABR\", \"https://arxiv.org/pdf/1502.03254\"], \"reason\": \"Multiple sources confirm \\u03c3_B(K,f) is defined by Hagan's asymptotic SABR expansion used to fit the market smile, though research (e.g., 'Arbitrage-free SABR', mass-at-zero papers) shows the classic Hagan formula can yield negative densities/arbitrage in extreme regimes, a known accuracy limitation rather than a redefinition of the quantity.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"The Black-76 implied volatility as a function of strike K and forward f (for fixed expiry), given by Hagan's asymptotic SABR formula, which reproduces the observed volatility smile/skew.\", \"label\": \"implied volatility\", \"local_name\": \"ImpliedVolatility\", \"symbol\": \"sigma_B(K,f)\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://quantpreps.substack.com/p/option-pricing-models-black-scholes\", \"https://www.mathworks.com/help/fininst/sabr-model.html\", \"https://en.wikipedia.org/wiki/Black_model\"], \"reason\": \"Practitioner and reference sources consistently describe SABR as producing an implied volatility that is then substituted into the standard Black-76 formula to obtain C(K,T), with no credible source found contradicting this mechanic.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://quantpreps.substack.com/p/option-pricing-models-black-scholes\"}], \"item\": {\"definition\": \"The price of a European call or put of strike K and maturity T, obtained by substituting the SABR-implied volatility into the standard Black (Black-76) option pricing formula.\", \"label\": \"option price\", \"local_name\": \"OptionPrice\", \"symbol\": \"C(K,T)\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c .
 
 qf:VanillaInterestRateSwap_As_ConsistentMarketCurves a qf:Assumption ;
     rdfs:label "consistent market curves" ;
@@ -1201,6 +1829,9 @@ qf:VanillaInterestRateSwap_Prov_Sources a qf:FieldProvenance ;
         qf:VanillaInterestRateSwap_Ev_Isda2020IrdCalculations,
         qf:VanillaInterestRateSwap_Ev_OpengammaCurveFramework .
 
+qf:Concept_Correlation a qf:Concept ;
+    rdfs:label "Correlation" .
+
 qf:Concept_DividendYield a qf:Concept ;
     rdfs:label "DividendYield" .
 
@@ -1210,11 +1841,20 @@ qf:Concept_LocalVolatility a qf:Concept ;
 qf:Concept_NodeStockPrice a qf:Concept ;
     rdfs:label "NodeStockPrice" .
 
+qf:Concept_OptionPrice a qf:Concept ;
+    rdfs:label "OptionPrice" .
+
 qf:Concept_RiskNeutralTransitionProbability a qf:Concept ;
     rdfs:label "RiskNeutralTransitionProbability" .
 
 qf:Concept_SpotPrice a qf:Concept ;
     rdfs:label "SpotPrice" .
+
+qf:Concept_StrikePrice a qf:Concept ;
+    rdfs:label "StrikePrice" .
+
+qf:Concept_VolatilityOfVolatility a qf:Concept ;
+    rdfs:label "VolatilityOfVolatility" .
 
 qf:DermanKaniImpliedBinomialTreeModel_Ev_Aio0099b28d5e71 a qf:Evidence ;
     qf:citedPage "https://academicweb.nd.edu/~zda/optiontree.pdf"^^xsd:anyURI,
@@ -1231,6 +1871,23 @@ qf:DermanKaniImpliedBinomialTreeModel_Ev_Aio0099b28d5e71 a qf:Evidence ;
     qf:sourceURL "https://academicweb.nd.edu/~zda/optiontree.pdf"^^xsd:anyURI ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: instruments of the Derman-Kani Implied Binomial Tree Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/2005.10100"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://eqvista.com/company-valuation/dcf-valuation/"^^xsd:anyURI,
+        "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI,
+        "https://thecfoclub.com/fpa/discounted-cash-flow-model/"^^xsd:anyURI,
+        "https://umbrex.com/resources/frameworks/finance-frameworks/discounted-cash-flow-valuation/"^^xsd:anyURI,
+        "https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf"^^xsd:anyURI ;
+    qf:claimText "Bonds, stocks, real estate, private businesses, whole company (firm) — these are the items the discounted cash flow (DCF) model is normally applied to, according to the pages reviewed. Corporate Finance Institute's DCF guide frames the method around \"valuing a whole company\" by applying a weighted average of the cost of debt and equity, and treats bonds and stocks as securities priced from the present value of their future cash flows. Aswath Damodaran's NYU Stern notes present DCF as valuing either \"the entire firm\" (discounting free cash flow to the firm at the WACC) or just the equity stake (discounting free cash flow to equity at the cost of equity) — one set of his notes is titled \"Equity Instruments: ... Discounted Cash Flow Valuation.\" CFA Institute's curriculum applies FCFF/FCFE discounted-cash-flow models to equity and to \"the total value of the firm.\" Wikipedia's \"Valuation using discounted cash flows\" article describes DCF as a method used to value \"a security, project, company, or asset,\" and the parent \"Discounted cash flow\" article notes its wide use in \"investment finance, real estate development, corporate financial management.\" The Motley Fool's glossary extends the same framework to \"stocks, bonds, real estate, and private businesses,\" and real-estate practitioner sources confirm DCF's routine use for commercial real estate cash-flow valuation. None of the pages found describe DCF as the standard pricing method for equity options, caps and floors, swaptions, or credit default swaps — those are priced with dedicated option-pricing, term-structure, or credit models rather than a generic present-value/DCF approach. [AI Overview consensus: 6 of 10 independently phrased questions agreed; pages cited: https://thecfoclub.com/fpa/discounted-cash-flow-model/, https://arxiv.org/pdf/2005.10100, https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf, https://eqvista.com/company-valuation/dcf-valuation/]" ;
+    qf:retrievalDate "2026-09-18"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the Discounted Cash Flow (DCF) Model" .
 
 qf:HestonModel1993_Ev_Aio7efee653aeb4 a qf:Evidence ;
     qf:citedPage "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747"^^xsd:anyURI,
@@ -1266,6 +1923,23 @@ qf:HestonModel1993_Ev_Lit950f4e0424f9 a qf:Evidence ;
     dct:issued "1993" ;
     dct:title "A Closed-Form Solution for Options with Stochastic Volatility with Applications to Bond and Currency Options" .
 
+qf:SABRModel_Ev_AioA64493cf04f0 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://onlinelibrary.wiley.com/doi/10.1002/fut.21552"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_Convexity_Conundrums.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/sabr-model.html"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick-Hagan-4/publication/235622441_Managing_Smile_Risk/links/59e4d89f458515250246e626/Managing-Smile-Risk.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/235622441_Managing_Smile_Risk"^^xsd:anyURI ;
+    qf:claimText "Eurodollar future options, caps/floors, European swaptions, FX options, constant maturity swaps (CMS) — SABR is applied to these interest-rate and FX derivative markets. Hagan, Kumar, Lesniewski and Woodward's original 2002 paper (\"Managing Smile Risk\") calibrated and tested the model on three groups of European options on US rates: Eurodollar future options, caps/floors, and European swaptions, finding it performs remarkably well in the swaptions and caps/floors markets. Building on that, SABR (with the closed-form HKLW implied-volatility approximation) has become the market standard for pricing and hedging plain-vanilla interest-rate options — caps, floors and swaptions — used to build the 'SABR volatility surface' for caps/floors and the 'SABR cube' for swaptions, and is likewise the market standard for pricing FX options. It is also used, via convexity-adjustment/replication, to price constant maturity swaps (CMS) and CMS European options. Empirical studies of the US dollar interest-rate caps market confirm continued practical use there. Note: some secondary sources add broader mentions of equity, commodity and other futures options, but the primary Hagan-et-al. and practitioner sources center the model's established use on interest-rate and FX options markets. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.researchgate.net/profile/Patrick-Hagan-4/publication/235622441_Managing_Smile_Risk/links/59e4d89f458515250246e626/Managing-Smile-Risk.pdf, https://arxiv.org/pdf/1103.2567, https://en.wikipedia.org/wiki/SABR_volatility_model, https://www.mathworks.com/help/fininst/sabr-model.html]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://onlinelibrary.wiley.com/doi/10.1002/fut.21552"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the SABR Model" .
+
 qf:BlackScholesModel_Ev_AioC1f899075d05 a qf:Evidence ;
     qf:citedPage "https://arxiv.org/pdf/1406.2133"^^xsd:anyURI,
         "https://arxiv.org/pdf/1908.08806"^^xsd:anyURI,
@@ -1282,6 +1956,57 @@ qf:BlackScholesModel_Ev_AioC1f899075d05 a qf:Evidence ;
     qf:sourceURL "https://www.sciencedirect.com/topics/economics-econometrics-and-finance/black-scholes-model"^^xsd:anyURI ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: calibration_parameters of the Black-Scholes Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 a qf:Evidence ;
+    qf:citedPage "https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/"^^xsd:anyURI,
+        "https://bradyware.com/discounted-cash-flow-analysis-business-valuation/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Terminal_value_(finance)"^^xsd:anyURI,
+        "https://privateequityinfo.com/blog/limitations-of-discounted-cash-flow-valuation-models"^^xsd:anyURI,
+        "https://site.financialmodelingprep.com/discounted-cash-flow-blogs/Understanding-the-Limitations-of-DCF-Analysis-A-Guide-to-Overcoming-Challenges"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/common-errors-in-dcf-models/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The DCF model systematically misprices situations that violate its core assumptions of smoothly forecastable cash flows and a single, stable risk-adjusted discount rate. Documented weaknesses include: (1) terminal-value dominance, where a large share (often 50–75%+) of the computed value comes from a perpetuity/terminal-growth assumption, making the output extremely sensitive to small changes in the assumed long-run growth rate — and mathematically unstable or undefined as that growth rate approaches the discount rate; (2) extreme sensitivity to the discount rate/WACC assumption, where small errors or mismatches between cash flows and discount rate produce large valuation swings; (3) breakdown for firms with negative, highly volatile, or non-forecastable cash flows (distressed, pre-revenue/early-stage, or deeply cyclical companies), since the model presumes cash flows can be meaningfully projected forward; (4) systematic undervaluation of managerial flexibility and embedded real options — DCF discounts a single 'expected scenario' cash-flow path under an assumption of passive commitment to a fixed operating strategy, and treats higher uncertainty as purely value-destroying via a higher discount rate rather than recognizing that flexibility to expand, delay, or abandon can make uncertainty value-additive; and (5) difficulty in M&A contexts of separating and estimating synergy-driven cash flows and post-merger management/risk changes, since standalone forecasting assumptions don't map cleanly onto combined-entity cash flows. [AI Overview consensus: 7 of 10 independently phrased questions agreed; pages cited: https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/, https://en.wikipedia.org/wiki/Discounted_cash_flow, https://en.wikipedia.org/wiki/Terminal_value_(finance), https://www.wallstreetprep.com/knowledge/common-errors-in-dcf-models/]" ;
+    qf:retrievalDate "2026-09-18"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://link.springer.com/rwe/10.1057/978-1-349-95121-5_2307-1"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the Discounted Cash Flow (DCF) Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 a qf:Evidence ;
+    qf:citedPage "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/adamodar/New_Home_Page/littlebook/terminalvalue.htm"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/stablegrowthrate.htm"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/DSV2/Ch2.pdf"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/valrisk/ch5.pdf"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The DCF framework rests on assumptions about cash flows and the discount rate rather than on any assumed volatility process or trading mechanism — unlike option-pricing or structural credit models, it imposes no restriction on continuous trading, dynamic replication, or a specific volatility dynamic; volatility only enters indirectly, if at all, through the risk premium built into the discount rate. Preconditions the standard DCF derivation relies on: (1) expected/probability-weighted future cash flows can be forecast over the horizon; (2) a single risk-appropriate discount rate (e.g., WACC or cost of equity) exists reflecting the time value of money and the risk of that cash-flow stream and is applied consistently; (3) cash flows and the discount rate must be matched by currency, tax basis and claimholder; (4) for the terminal-value/perpetuity component the assumed long-run growth rate must be strictly less than the discount rate so the infinite sum converges; (5) the entity/asset is treated as a going concern or an explicit terminal/liquidation value is substituted; (6) the discount rate is taken as a known, stable input (or known term structure) reflecting the market-determined opportunity cost of capital, not a stochastic variable requiring no-arbitrage dynamic replication or continuous trading of the underlying asset. Search results consistently discuss discount-rate matching, the growth-below-discount-rate convergence condition, going-concern/terminal-value treatment, and sensitivity to these inputs, but none frame DCF as imposing any volatility-process or trading-mechanism restriction — that is characteristic of option-pricing/structural models, not the general present-value DCF approach. [AI Overview consensus: 8 of 10 independently phrased questions agreed; pages cited: https://pages.stern.nyu.edu/~adamodar/pdfiles/DSV2/Ch2.pdf, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/stablegrowthrate.htm, https://pages.stern.nyu.edu/adamodar/New_Home_Page/littlebook/terminalvalue.htm, https://online.hbs.edu/blog/post/discounted-cash-flow]" ;
+    qf:retrievalDate "2026-09-17"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900277"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the Discounted Cash Flow (DCF) Model" .
+
+qf:SABRModel_Ev_AioFa5590096789 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1704.03110"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_2002.pdf"^^xsd:anyURI,
+        "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick-Hagan-4/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "The idealisations required by Hagan-Kumar-Lesniewski-Woodward's derivation of the SABR model are: (1) frictionless, arbitrage-free trading, so the forward can be modelled as driftless under its own forward measure; (2) the forward's instantaneous local volatility takes the constant-elasticity-of-variance (CEV) form αF^β for fixed β∈[0,1]; (3) the volatility level α is itself stochastic and follows a driftless lognormal (mean-reversion-free) diffusion; (4) the two driving Brownian motions have a constant instantaneous correlation ρ; (5) the parameters α, β, ρ, ν are held constant (time-homogeneous) over the option's life; (6) both the volatility level and the volatility-of-volatility are treated as small, so that a singular-perturbation / asymptotic expansion in this small parameter is valid and can be truncated at leading order; and (7) the absorbing boundary at F=0 (relevant when β<1) is neglected, i.e. the probability of the forward hitting zero is treated as negligible in the leading-order solution. Confidence is medium-high: items (1)-(6) are explicit in the original 2002 paper and corroborated by secondary sources; item (7) is documented mainly in later arbitrage-free-SABR literature as an implicit simplification of the original derivation rather than a stated assumption in the paper itself. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://en.wikipedia.org/wiki/SABR_volatility_model, https://www.deriscope.com/docs/Hagan_2002.pdf, https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/S016518891730177X"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the SABR Model" .
 
 qf:DermanKaniImpliedBinomialTreeModel_Ev_MoriggiaMuzzioliTorricelli2009 a qf:Evidence ;
     qf:claimText "The paper identifies negative transition probabilities as arbitrage violations that reduce smile fit and pricing performance in forward-induction implied trees." ;
@@ -1309,6 +2034,40 @@ qf:HestonModel1993_Ev_AioB3edd1305115 a qf:Evidence ;
     qf:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/S0927539801000524"^^xsd:anyURI ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: limitations of the Heston Model (1993)" .
+
+qf:SABRModel_Ev_Aio1d96c086a30c a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1812.09904"^^xsd:anyURI,
+        "https://bsic.it/sabr-stochastic-volatility-model-volatility-smile/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Volatility_smile"^^xsd:anyURI,
+        "https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_2002.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/blackvolbysabr.html"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice"^^xsd:anyURI ;
+    qf:claimText "The SABR model computes the Black-76 implied volatility (for a given strike, producing the volatility smile/skew) and, by inserting that implied volatility into the Black formula, the corresponding European option price. SABR (Stochastic Alpha Beta Rho, Hagan et al. 2002) models a forward F_t and its stochastic volatility σ_t under correlated diffusions; because no closed-form option price exists, Hagan et al. derived a closed-form asymptotic formula for the Black-implied volatility as a function of strike, forward, and the parameters α, β, ρ, ν, which is the model's principal output used to fit/interpolate the smile. That implied volatility is then plugged into Black-76 to yield the European call/put option price; the forward rate itself is an input state variable, not a priced output. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.deriscope.com/docs/Hagan_2002.pdf, https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice, https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf, https://bsic.it/sabr-stochastic-volatility-model-volatility-smile/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: outputs of the SABR Model" .
+
+qf:SABRModel_Ev_AioAc2f485daa0e a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1502.03254"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://interestrate.pubpub.org/pub/hcabnfsy"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://research.cbs.dk/files/98729776/1617240_modelling_the_volatility_smile_v20230514.pdf"^^xsd:anyURI,
+        "https://www.clarusft.com/arbitrage-free-sabr-and-near-negative-rates/"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick_Hagan3/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/264718376_Arbitrage-free_SABR"^^xsd:anyURI ;
+    qf:claimText "The SABR model, despite being designed to fix the smile-dynamics problems of local-volatility models, has several documented empirical shortcomings of its own: (1) its volatility process is a driftless lognormal (geometric Brownian motion) with no mean reversion, so variance of volatility grows unboundedly with time and the model fails to reproduce the term-structure and mean-reverting behaviour of volatility seen in equity and rates markets, especially at long maturities; (2) Hagan et al.'s standard asymptotic (singular-perturbation) implied-volatility formula is not exact and, for low strikes combined with long expiries, can imply a negative probability density, so the model is not strictly arbitrage-free and violates butterfly-arbitrage constraints, also generating inconsistent prices for wing-sensitive products such as CMS options; (3) the same asymptotic expansion loses accuracy for deep out-of-the-money strikes and long time-to-maturity options, producing systematically larger pricing/volatility errors there; (4) in its original lognormal/CEV-beta specification the forward process cannot cross zero, so the model cannot accommodate negative forward or interest rates without an ad hoc shift; and (5) because it has few, constant parameters and no mean reversion, a single SABR calibration cannot simultaneously fit the whole volatility surface across multiple expiries, forcing expiry-by-expiry recalibration and unstable term-structure behaviour. [AI Overview consensus (medium confidence): 2 of 8 independently phrased questions named this, short of the 4 needed for quorum; pages cited: https://en.wikipedia.org/wiki/SABR_volatility_model, https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://www.researchgate.net/profile/Patrick_Hagan3/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf, https://arxiv.org/pdf/1502.03254]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://link.springer.com/chapter/10.1007/978-3-319-61282-9_15"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the SABR Model" .
 
 qf:VanillaInterestRateSwap_Ev_Aio3765437ebbfa a qf:Evidence ;
     qf:citedPage "https://arxiv.org/html/1006.4767"^^xsd:anyURI,
@@ -1378,6 +2137,23 @@ qf:HestonModel1993_Ev_AioB1acd2eb2fb6 a qf:Evidence ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: equations of the Heston Model (1993)" .
 
+qf:SABRModel_Ev_Aio1de972dc041d a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI,
+        "https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/price-swaption-using-sabr-model-and-analytic-pricer.html"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "To evaluate the SABR model for a given option you must supply: the forward price (or forward rate), the strike price, the time to expiry, the discount curve, the forward/projection curve, and the contract's tenor, maturity and option type — these are exogenous inputs, distinct from the four SABR parameters (alpha, beta, rho, nu) that are fitted to market volatility quotes. In its native form (Hagan, Kumar, Lesniewski and Woodward, 'Managing Smile Risk', 2002; see also the Wikipedia summary), the SABR formula itself takes only the current forward F, the strike K and the time-to-expiry T, together with the fitted (alpha, beta, rho, nu), to produce the Black-equivalent implied volatility for that strike. When SABR is applied to real interest-rate instruments such as caps/floors or swaptions (as documented in MATLAB's Financial Instruments Toolbox examples and in multi-curve interest-rate literature), the forward itself is not a free quantity but is built from market curves and contract terms: a discount (funding) curve is needed to discount cash flows, and a forward or 'projection' curve (e.g. a LIBOR/SOFR or swap curve) is needed to derive the forward rate or forward swap rate for the specific underlying tenor; the option's strike, expiry date and, for swaptions, the underlying swap tenor/maturity and day-count convention, together with whether the instrument is a call/put or payer/receiver, are contract terms that pin down which point on those curves is used and how the resulting SABR-implied volatility is turned into a price via Black's or Bachelier's formula. Market-quoted implied volatilities across strikes are also market data, but they are the target data used to calibrate (fit) alpha, beta, rho and nu rather than direct inputs to the pricing formula itself, so they are excluded from the list below. [AI Overview consensus (high confidence): 5 of 6 independently phrased questions agreed; pages cited: https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf, https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf, https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html, https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the SABR Model" .
+
 qf:DermanKaniImpliedBinomialTreeModel_Ev_Aio730810f783c1 a qf:Evidence ;
     qf:citedPage "http://sfb649.wiwi.hu-berlin.de/fedc_homepage/xplore/tutorials/xfghtmlnode47.html"^^xsd:anyURI,
         "https://academicweb.nd.edu/~zda/optiontree.pdf"^^xsd:anyURI,
@@ -1412,6 +2188,39 @@ qf:HestonModel1993_Ev_Aio2b1606c42a6d a qf:Evidence ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: outputs of the Heston Model (1993)" .
 
+qf:SABRModel_Ev_Aio7f782d62fa78 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1301.3118"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://medium.com/@fordmanbell/implementing-the-sabr-model-0a4ad8391c4c"^^xsd:anyURI,
+        "https://www.clarusft.com/sabr-calibration-a-simple-explicit-initial-guess/"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice"^^xsd:anyURI,
+        "https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model"^^xsd:anyURI ;
+    qf:claimText "Alpha, beta, rho, nu — these are the SABR model's parameters fitted (calibrated) to the observed implied-volatility smile for a given forward and expiry. Alpha sets the initial (at-the-money) level of the stochastic volatility. Beta is the CEV exponent fixing the backbone shape of the smile as the forward level changes (in practice often pinned to a conventional value from historical analysis rather than freely optimized, but it remains part of the SABR parameter vector). Rho is the correlation between the forward's and its volatility's driving Brownian motions, controlling the skew/asymmetry of the smile. Nu is the volatility-of-volatility, controlling the curvature or convexity of the smile. A nonlinear least-squares fit typically adjusts alpha, rho and nu (and sometimes beta) so that Hagan's asymptotic implied-volatility formula matches market-quoted volatilities across strikes for a fixed maturity; the underlying forward/spot, strike and maturity are observed inputs, and the resulting fitted implied volatilities or option prices are outputs, not calibrated parameters. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html, https://medium.com/@fordmanbell/implementing-the-sabr-model-0a4ad8391c4c, https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model, https://arxiv.org/pdf/1103.2567]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: calibration_parameters of the SABR Model" .
+
+qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f a qf:Evidence ;
+    qf:citedPage "https://biz.libretexts.org/Bookshelves/Finance/Introduction_to_Investments_(Paiano)/02:_Chapter_2/04:_Fundamental_Analysis-_Valuation_Models/4.03:_New_Page"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://ecampusontario.pressbooks.pub/financemath/chapter/5-3-discounted-cash-flow-dcf-formula-approach/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://openstax.org/books/principles-finance/pages/11-3-discounted-cash-flow-dcf-model"^^xsd:anyURI,
+        "https://www.coursera.org/articles/discounted-cash-flow"^^xsd:anyURI,
+        "https://www.wallstreetmojo.com/dcf-discounted-cash-flow-formula/"^^xsd:anyURI ;
+    qf:claimText "The Cash Flow Discount Model (i.e., the discounted cash flow / DCF valuation model) is governed by the rule that the present value of an asset equals the sum, over all future periods, of each period's expected cash flow divided by one plus a discount rate raised to the power of the number of periods elapsed. In other words: today's value of a future cash flow shrinks geometrically the further out in time it occurs and the higher the discount rate applied, and the total value of a stream of cash flows is the sum of these individually discounted amounts. For a single cash flow CF occurring n periods from now at discount rate r, PV = CF/(1+r)^n; for a series of cash flows CF_1, CF_2, ..., CF_n received at the end of each period, the total present value is the sum PV = CF_1/(1+r)^1 + CF_2/(1+r)^2 + ... + CF_n/(1+r)^n. All web results describing a 'cash flow discount model' in a finance context point to this same standard discounted-cash-flow (DCF) valuation formula (present value of future cash flows discounted at a rate reflecting risk/cost of capital); no distinct, differently-named 'Cash flow discount model' with separate stochastic dynamics (e.g., an SDE-based model) was found in the search results, so this is presented as the general DCF present-value relation rather than a model-specific stochastic process. [AI Overview consensus: 2 of 10 independently phrased questions agreed; pages cited: https://en.wikipedia.org/wiki/Discounted_cash_flow, https://biz.libretexts.org/Bookshelves/Finance/Introduction_to_Investments_(Paiano)/02:_Chapter_2/04:_Fundamental_Analysis-_Valuation_Models/4.03:_New_Page, https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/, https://www.wallstreetmojo.com/dcf-discounted-cash-flow-formula/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Cash flow discount model" .
+
 qf:DermanKaniImpliedBinomialTreeModel_Ev_Aio81d1a45fe654 a qf:Evidence ;
     qf:citedPage "http://sfb649.wiwi.hu-berlin.de/fedc_homepage/xplore/tutorials/xfghtmlnode47.html"^^xsd:anyURI,
         "https://academicweb.nd.edu/~zda/optiontree.pdf"^^xsd:anyURI,
@@ -1428,6 +2237,23 @@ qf:DermanKaniImpliedBinomialTreeModel_Ev_Aio81d1a45fe654 a qf:Evidence ;
     qf:sourceURL "https://catalogimages.wiley.com/images/db/pdf/9781118959169.c14.pdf"^^xsd:anyURI ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: outputs of the Derman-Kani Implied Binomial Tree Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e a qf:Evidence ;
+    qf:citedPage "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://mergersandinquisitions.com/dcf-model/"^^xsd:anyURI,
+        "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://soferadvisors.com/insights/blog/terminal-value-formula-how-to-calculate-it-in-a-dcf/"^^xsd:anyURI,
+        "https://valuationmasterclass.com/dcf-valuation/"^^xsd:anyURI,
+        "https://www.streetofwalls.com/finance-training-courses/investment-banking-technical-training/discounted-cash-flow-analysis/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/"^^xsd:anyURI ;
+    qf:claimText "Projected free cash flows, the forecast horizon, the risk-free rate (yield curve), the market risk premium, equity beta, the cost of debt, the tax rate, the capital-structure (debt/equity) weights, the terminal-value assumption (terminal growth rate or exit multiple), the valuation/analysis date, and — when the object being valued is a specific instrument or project rather than a whole firm — the contractual cash-flow schedule (payment dates, amounts and maturity/tenor) are the items that must be supplied to run a Discounted Cash Flow model. A DCF is a present-value framework rather than a calibrated pricing formula, so its inputs are largely assumptions and market observables rather than parameters the model itself fits. The explicit forecast is built from projected free cash flows (revenue growth, margins, capex and working-capital assumptions) over a chosen forecast horizon, typically five to ten years or the life of the asset. Cash flows are converted to present value using a discount rate — usually WACC — built from the risk-free rate (a government-bond/Treasury curve), a market risk premium and beta (via CAPM) for the cost of equity, plus the cost of debt and tax rate combined using the entity's capital-structure weights. Because cash flows extend beyond the explicit forecast, a terminal-value input (a perpetual terminal growth rate or a market-based exit multiple) is also required. Where the DCF is applied to a specific security or project rather than an entire firm, the contract's own terms — the timing, amount and maturity of scheduled payments — replace or supplement projected operating cash flows as the raw cash-flow input. These supplied items are distinct from quantities the model computes internally, such as the blended WACC or an implied internal rate of return. [AI Overview consensus: 6 of 10 independently phrased questions agreed; pages cited: https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/, https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/, https://online.hbs.edu/blog/post/discounted-cash-flow, https://valuationmasterclass.com/dcf-valuation/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the Discounted Cash Flow (DCF) Model" .
 
 qf:HestonModel1993_Ev_Aio089dc3975d27 a qf:Evidence ;
     qf:citedPage "https://academic.oup.com/rfs/article-abstract/6/2/327/1574747"^^xsd:anyURI,
@@ -1462,6 +2288,40 @@ qf:HestonModel1993_Ev_AioCbd175b46b8c a qf:Evidence ;
     qf:sourceURL "https://www.sciencedirect.com/science/article/pii/S0377042718302498"^^xsd:anyURI ;
     dct:creator "Search AI Overview (web-grounded synthesis)" ;
     dct:title "AI Overview consensus: calibration_parameters of the Heston Model (1993)" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 a qf:Evidence ;
+    qf:citedPage "https://blogs.cfainstitute.org/investor/2012/08/03/dividend-investing-and-the-lasting-influence-of-john-burr-williams-the-theory-of-investment-value/"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/financial-modeling/dcf-terminal-value-formula/"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://ecampusontario.pressbooks.pub/financemath/chapter/5-3-discounted-cash-flow-dcf-formula-approach/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/John_Burr_Williams"^^xsd:anyURI,
+        "https://www.capital-flow-analysis.com/investment-theory/discounted-cash-flow.html"^^xsd:anyURI,
+        "https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The core Discounted Cash Flow (DCF) equation states that value equals the sum, over each future period, of that period's expected free cash flow divided by (one plus the discount rate) raised to the number of periods until it arrives, with a discounted terminal value appended for cash flows beyond the explicit forecast horizon: Value = Σ CF_t/(1+r)^t + TV/(1+r)^n. This generalized asset/firm-level free-cash-flow formulation (Williams, 1938) is what distinguishes DCF from the more specific, similarly-named Dividend Discount Model / Gordon Growth Model, whose governing equation, Value = D1/(r−g), restricts the discounted cash-flow stream specifically to a perpetually growing dividend rather than general free cash flow to firm or equity; the DDM is thus a narrower special case nested within the broader DCF framework rather than a distinct model. Bond discounting is a similarly narrower special case (fixed coupon/principal cash flows) of the same present-value logic, but no source found here explicitly displayed its formula, so it is described only qualitatively. All results found describe the same generalized DCF method matching the Williams/Fisher lineage in the question, with no evidence of a differently-named or differently-authored model being confused with it. [AI Overview consensus: 4 of 10 independently phrased questions agreed; pages cited: https://www.capital-flow-analysis.com/investment-theory/discounted-cash-flow.html, https://en.wikipedia.org/wiki/John_Burr_Williams, https://corporatefinanceinstitute.com/resources/financial-modeling/dcf-terminal-value-formula/, https://www.wallstreetprep.com/knowledge/terminal-value/]" ;
+    qf:retrievalDate "2026-09-16"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Discounted Cash Flow (DCF) Model" .
+
+qf:SABRModel_Ev_Aio4c8a49833a88 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1704.03110"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1801.02719"^^xsd:anyURI,
+        "https://arxiv.org/pdf/2407.20713"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "The SABR model's dynamics are given first in words: the forward price follows a constant-elasticity-of-variance (CEV) diffusion whose instantaneous volatility is itself a driftless lognormal (geometric Brownian) process, with the two driving Brownian motions correlated by a constant coefficient. In symbols: dF_t = \\sigma_t F_t^\\beta dW_t^1, \\quad d\\sigma_t = \\nu \\sigma_t dW_t^2, \\quad dW_t^1\\,dW_t^2 = \\rho\\,dt, with F_0=f (today's forward) and \\sigma_0=\\alpha (initial volatility), and parameters \\beta\\in[0,1] (CEV exponent), \\nu>0 (volatility of volatility) and \\rho\\in[-1,1] (correlation). Hagan, Kumar, Lesniewski and Woodward's 'Managing Smile Risk' (Wilmott, 2002) additionally derives a closed-form asymptotic (singular perturbation) approximation for the Black implied volatility as a function of strike, forward and these four parameters, but the search results describe that formula only qualitatively rather than showing its full algebraic form, so it is omitted here rather than reconstructed. [AI Overview consensus (high confidence): 1 of 4 independently phrased questions agreed; pages cited: https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://arxiv.org/pdf/1801.02719, https://arxiv.org/pdf/1704.03110, https://arxiv.org/pdf/1103.2567]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the SABR Model" .
 
 qf:VanillaInterestRateSwap_Ev_Isda2020IrdCalculations a qf:Evidence ;
     qf:claimText "ISDA explains calculation periods, notional or calculation amount, fixed and floating amounts, spreads, and day-count fractions for a fixed-to-floating swap." ;

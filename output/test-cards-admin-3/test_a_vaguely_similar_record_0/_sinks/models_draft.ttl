@@ -1,0 +1,785 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:DermanKaniImpliedBinomialTree a qf:QuantitativeModel ;
+    rdfs:label "Derman-Kani implied binomial tree" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldProvenance qf:DermanKaniImpliedBinomialTree_Prov_Applicability,
+        qf:DermanKaniImpliedBinomialTree_Prov_Assumptions,
+        qf:DermanKaniImpliedBinomialTree_Prov_CalibrationMethodology,
+        qf:DermanKaniImpliedBinomialTree_Prov_CalibrationParameters,
+        qf:DermanKaniImpliedBinomialTree_Prov_Conventions,
+        qf:DermanKaniImpliedBinomialTree_Prov_Equations,
+        qf:DermanKaniImpliedBinomialTree_Prov_Inputs,
+        qf:DermanKaniImpliedBinomialTree_Prov_Instruments,
+        qf:DermanKaniImpliedBinomialTree_Prov_Limitations,
+        qf:DermanKaniImpliedBinomialTree_Prov_Methodology,
+        qf:DermanKaniImpliedBinomialTree_Prov_Outputs,
+        qf:DermanKaniImpliedBinomialTree_Prov_Sources,
+        qf:DermanKaniImpliedBinomialTree_Prov_ValidationSpecification ;
+    qf:hasApplicability qf:DermanKaniImpliedBinomialTree_Ap_ApplicabilityItem ;
+    qf:hasAssumption qf:DermanKaniImpliedBinomialTree_As_AssumptionsItem ;
+    qf:hasCalibrationParameter qf:DermanKaniImpliedBinomialTree_Cp_CalibrationParametersItem ;
+    qf:hasCalibrationStep qf:DermanKaniImpliedBinomialTree_Cal_CalibrationMethodologyItem ;
+    qf:hasConvention qf:DermanKaniImpliedBinomialTree_Cv_ConventionsItem ;
+    qf:hasEquation qf:DermanKaniImpliedBinomialTree_Eq_EquationsItem ;
+    qf:hasInput qf:DermanKaniImpliedBinomialTree_In_InputsItem ;
+    qf:hasLimitation qf:DermanKaniImpliedBinomialTree_Li_LimitationsItem ;
+    qf:hasMethodologyStep qf:DermanKaniImpliedBinomialTree_Step_MethodologyItem ;
+    qf:hasOutput qf:DermanKaniImpliedBinomialTree_Out_OutputsItem ;
+    qf:hasSource qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioAssumptions,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationMethodology,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationParameters,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioConventions,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioEquations,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioInputs,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioLimitations,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioMethodology,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioOutputs,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioSources,
+        qf:DermanKaniImpliedBinomialTree_Ev_AioValidationSpecification,
+        qf:DermanKaniImpliedBinomialTree_Ev_HttpsDoiOrg101Dk ;
+    qf:hasValidationSpecification qf:DermanKaniImpliedBinomialTree_Vs_ValidationSpecificationItem ;
+    qf:pricesInstrument qf:Instrument_EquityOption ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A local-volatility binomial tree fitted to option prices." .
+
+qf:VanillaInterestRateSwap a qf:QuantitativeModel ;
+    rdfs:label "Vanilla interest rate swap" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldProvenance qf:VanillaInterestRateSwap_Prov_Applicability,
+        qf:VanillaInterestRateSwap_Prov_Assumptions,
+        qf:VanillaInterestRateSwap_Prov_CalibrationMethodology,
+        qf:VanillaInterestRateSwap_Prov_CalibrationParameters,
+        qf:VanillaInterestRateSwap_Prov_Conventions,
+        qf:VanillaInterestRateSwap_Prov_Equations,
+        qf:VanillaInterestRateSwap_Prov_Inputs,
+        qf:VanillaInterestRateSwap_Prov_Instruments,
+        qf:VanillaInterestRateSwap_Prov_Limitations,
+        qf:VanillaInterestRateSwap_Prov_Methodology,
+        qf:VanillaInterestRateSwap_Prov_Outputs,
+        qf:VanillaInterestRateSwap_Prov_Sources,
+        qf:VanillaInterestRateSwap_Prov_ValidationSpecification ;
+    qf:hasApplicability qf:VanillaInterestRateSwap_Ap_ApplicabilityItem ;
+    qf:hasAssumption qf:VanillaInterestRateSwap_As_AssumptionsItem ;
+    qf:hasCalibrationParameter qf:VanillaInterestRateSwap_Cp_CalibrationParametersItem ;
+    qf:hasCalibrationStep qf:VanillaInterestRateSwap_Cal_CalibrationMethodologyItem ;
+    qf:hasConvention qf:VanillaInterestRateSwap_Cv_ConventionsItem ;
+    qf:hasEquation qf:VanillaInterestRateSwap_Eq_EquationsItem ;
+    qf:hasInput qf:VanillaInterestRateSwap_In_InputsItem ;
+    qf:hasLimitation qf:VanillaInterestRateSwap_Li_LimitationsItem ;
+    qf:hasMethodologyStep qf:VanillaInterestRateSwap_Step_MethodologyItem ;
+    qf:hasOutput qf:VanillaInterestRateSwap_Out_OutputsItem ;
+    qf:hasSource qf:VanillaInterestRateSwap_Ev_AioApplicability,
+        qf:VanillaInterestRateSwap_Ev_AioAssumptions,
+        qf:VanillaInterestRateSwap_Ev_AioCalibrationMethodology,
+        qf:VanillaInterestRateSwap_Ev_AioCalibrationParameters,
+        qf:VanillaInterestRateSwap_Ev_AioConventions,
+        qf:VanillaInterestRateSwap_Ev_AioEquations,
+        qf:VanillaInterestRateSwap_Ev_AioInputs,
+        qf:VanillaInterestRateSwap_Ev_AioInstruments,
+        qf:VanillaInterestRateSwap_Ev_AioLimitations,
+        qf:VanillaInterestRateSwap_Ev_AioMethodology,
+        qf:VanillaInterestRateSwap_Ev_AioOutputs,
+        qf:VanillaInterestRateSwap_Ev_AioSources,
+        qf:VanillaInterestRateSwap_Ev_AioValidationSpecification,
+        qf:VanillaInterestRateSwap_Ev_HttpsDoiOrg101Dk ;
+    qf:hasValidationSpecification qf:VanillaInterestRateSwap_Vs_ValidationSpecificationItem ;
+    qf:pricesInstrument qf:Instrument_EquityOption ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Discounted cash flow valuation of a swap." .
+
+qf:DermanKaniImpliedBinomialTree_Ap_ApplicabilityItem a qf:Applicability ;
+    rdfs:label "applicability item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability ;
+    qf:structuredValue "{\"local_name\": \"ApplicabilityItem\", \"label\": \"applicability item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-applicability\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_As_AssumptionsItem a qf:Assumption ;
+    rdfs:label "assumptions item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioAssumptions ;
+    qf:structuredValue "{\"local_name\": \"AssumptionsItem\", \"label\": \"assumptions item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-assumptions\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Cal_CalibrationMethodologyItem a qf:CalibrationStep ;
+    rdfs:label "calibration_methodology item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationMethodology ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodologyItem\", \"label\": \"calibration_methodology item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-calibration_methodology\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Cp_CalibrationParametersItem a qf:CalibrationParameter ;
+    rdfs:label "calibration_parameters item" ;
+    qf:concept qf:Concept_CalibrationParametersItem ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationParameters ;
+    qf:structuredValue "{\"local_name\": \"CalibrationParametersItem\", \"label\": \"calibration_parameters item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-calibration_parameters\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Cv_ConventionsItem a qf:Convention ;
+    rdfs:label "conventions item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioConventions ;
+    qf:structuredValue "{\"local_name\": \"ConventionsItem\", \"label\": \"conventions item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-conventions\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Eq_EquationsItem a qf:Equation ;
+    rdfs:label "equations item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioEquations ;
+    qf:structuredValue "{\"local_name\": \"EquationsItem\", \"label\": \"equations item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"latex\": \"\", \"evidence_ref\": \"aio-equations\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_HttpsDoiOrg101Dk a qf:Evidence ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/dk"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"\", \"title\": \"The Volatility Smile\", \"creators\": \"Derman, Kani\", \"year\": 1994, \"url\": \"https://doi.org/10.1/dk\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Derman, Kani" ;
+    dct:issued "1994" ;
+    dct:title "The Volatility Smile" .
+
+qf:DermanKaniImpliedBinomialTree_In_InputsItem a qf:ModelInput ;
+    rdfs:label "inputs item" ;
+    qf:concept qf:Concept_InputsItem ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioInputs ;
+    qf:structuredValue "{\"local_name\": \"InputsItem\", \"label\": \"inputs item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-inputs\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Li_LimitationsItem a qf:Limitation ;
+    rdfs:label "limitations item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioLimitations ;
+    qf:structuredValue "{\"local_name\": \"LimitationsItem\", \"label\": \"limitations item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-limitations\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Out_OutputsItem a qf:ModelOutput ;
+    rdfs:label "outputs item" ;
+    qf:concept qf:Concept_OutputsItem ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioOutputs ;
+    qf:structuredValue "{\"local_name\": \"OutputsItem\", \"label\": \"outputs item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-outputs\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Applicability a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "applicability" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "assumptions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioAssumptions .
+
+qf:DermanKaniImpliedBinomialTree_Prov_CalibrationMethodology a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "calibration_methodology" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationMethodology .
+
+qf:DermanKaniImpliedBinomialTree_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "calibration_parameters" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationParameters .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Conventions a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "conventions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioConventions .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "equations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioEquations .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "inputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioInputs .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "limitations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioLimitations .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Methodology a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "methodology" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioMethodology .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "outputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioOutputs .
+
+qf:DermanKaniImpliedBinomialTree_Prov_Sources a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "sources" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioSources .
+
+qf:DermanKaniImpliedBinomialTree_Prov_ValidationSpecification a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "validation_specification" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioValidationSpecification .
+
+qf:DermanKaniImpliedBinomialTree_Step_MethodologyItem a qf:MethodologyStep ;
+    rdfs:label "methodology item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioMethodology ;
+    qf:structuredValue "{\"local_name\": \"MethodologyItem\", \"label\": \"methodology item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-methodology\"}" ;
+    skos:definition "one sentence" .
+
+qf:DermanKaniImpliedBinomialTree_Vs_ValidationSpecificationItem a qf:ValidationSpecification ;
+    rdfs:label "validation_specification item" ;
+    qf:sourceEvidence qf:DermanKaniImpliedBinomialTree_Ev_AioValidationSpecification ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecificationItem\", \"label\": \"validation_specification item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-validation_specification\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Ap_ApplicabilityItem a qf:Applicability ;
+    rdfs:label "applicability item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioApplicability ;
+    qf:structuredValue "{\"local_name\": \"ApplicabilityItem\", \"label\": \"applicability item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-applicability\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_As_AssumptionsItem a qf:Assumption ;
+    rdfs:label "assumptions item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioAssumptions ;
+    qf:structuredValue "{\"local_name\": \"AssumptionsItem\", \"label\": \"assumptions item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-assumptions\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cal_CalibrationMethodologyItem a qf:CalibrationStep ;
+    rdfs:label "calibration_methodology item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioCalibrationMethodology ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodologyItem\", \"label\": \"calibration_methodology item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-calibration_methodology\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cp_CalibrationParametersItem a qf:CalibrationParameter ;
+    rdfs:label "calibration_parameters item" ;
+    qf:concept qf:Concept_CalibrationParametersItem ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioCalibrationParameters ;
+    qf:structuredValue "{\"local_name\": \"CalibrationParametersItem\", \"label\": \"calibration_parameters item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-calibration_parameters\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Cv_ConventionsItem a qf:Convention ;
+    rdfs:label "conventions item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioConventions ;
+    qf:structuredValue "{\"local_name\": \"ConventionsItem\", \"label\": \"conventions item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-conventions\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Eq_EquationsItem a qf:Equation ;
+    rdfs:label "equations item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioEquations ;
+    qf:structuredValue "{\"local_name\": \"EquationsItem\", \"label\": \"equations item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"latex\": \"\", \"evidence_ref\": \"aio-equations\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Ev_HttpsDoiOrg101Dk a qf:Evidence ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/dk"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"\", \"title\": \"The Volatility Smile\", \"creators\": \"Derman, Kani\", \"year\": 1994, \"url\": \"https://doi.org/10.1/dk\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Derman, Kani" ;
+    dct:issued "1994" ;
+    dct:title "The Volatility Smile" .
+
+qf:VanillaInterestRateSwap_In_InputsItem a qf:ModelInput ;
+    rdfs:label "inputs item" ;
+    qf:concept qf:Concept_InputsItem ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioInputs ;
+    qf:structuredValue "{\"local_name\": \"InputsItem\", \"label\": \"inputs item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-inputs\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Li_LimitationsItem a qf:Limitation ;
+    rdfs:label "limitations item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioLimitations ;
+    qf:structuredValue "{\"local_name\": \"LimitationsItem\", \"label\": \"limitations item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-limitations\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Out_OutputsItem a qf:ModelOutput ;
+    rdfs:label "outputs item" ;
+    qf:concept qf:Concept_OutputsItem ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioOutputs ;
+    qf:structuredValue "{\"local_name\": \"OutputsItem\", \"label\": \"outputs item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-outputs\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Prov_Applicability a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "applicability" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioApplicability .
+
+qf:VanillaInterestRateSwap_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "assumptions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioAssumptions .
+
+qf:VanillaInterestRateSwap_Prov_CalibrationMethodology a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "calibration_methodology" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioCalibrationMethodology .
+
+qf:VanillaInterestRateSwap_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "calibration_parameters" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioCalibrationParameters .
+
+qf:VanillaInterestRateSwap_Prov_Conventions a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "conventions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioConventions .
+
+qf:VanillaInterestRateSwap_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "equations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioEquations .
+
+qf:VanillaInterestRateSwap_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "inputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioInputs .
+
+qf:VanillaInterestRateSwap_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioInstruments .
+
+qf:VanillaInterestRateSwap_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "limitations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioLimitations .
+
+qf:VanillaInterestRateSwap_Prov_Methodology a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "methodology" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioMethodology .
+
+qf:VanillaInterestRateSwap_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "outputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioOutputs .
+
+qf:VanillaInterestRateSwap_Prov_Sources a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "sources" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioSources .
+
+qf:VanillaInterestRateSwap_Prov_ValidationSpecification a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 3 ;
+    qf:crossExaminationVerdict "supported" ;
+    qf:field "validation_specification" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [], \"confidence\": \"high\", \"consensus_tier\": null, \"cross_examination_calls\": null, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": null, \"error\": null, \"item_evidence\": [], \"item_statuses\": {}, \"quorum\": null, \"rounds_answered\": null, \"rounds_completed\": 3, \"rounds_requested\": 3, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioValidationSpecification .
+
+qf:VanillaInterestRateSwap_Step_MethodologyItem a qf:MethodologyStep ;
+    rdfs:label "methodology item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioMethodology ;
+    qf:structuredValue "{\"local_name\": \"MethodologyItem\", \"label\": \"methodology item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-methodology\"}" ;
+    skos:definition "one sentence" .
+
+qf:VanillaInterestRateSwap_Vs_ValidationSpecificationItem a qf:ValidationSpecification ;
+    rdfs:label "validation_specification item" ;
+    qf:sourceEvidence qf:VanillaInterestRateSwap_Ev_AioValidationSpecification ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecificationItem\", \"label\": \"validation_specification item\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_ref\": \"aio-validation_specification\"}" ;
+    skos:definition "one sentence" .
+
+qf:Concept_CalibrationParametersItem a qf:Concept ;
+    rdfs:label "CalibrationParametersItem" .
+
+qf:Concept_InputsItem a qf:Concept ;
+    rdfs:label "InputsItem" .
+
+qf:Concept_OutputsItem a qf:Concept ;
+    rdfs:label "OutputsItem" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioInstruments a qf:Evidence ;
+    qf:claimText "about instruments" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-instruments\", \"title\": \"AI Overview: instruments\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about instruments\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: instruments" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioSources a qf:Evidence ;
+    qf:claimText "about sources" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-sources\", \"title\": \"AI Overview: sources\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about sources\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: sources" .
+
+qf:Instrument_EquityOption a qf:Instrument ;
+    rdfs:label "equity option" .
+
+qf:VanillaInterestRateSwap_Ev_AioInstruments a qf:Evidence ;
+    qf:claimText "about instruments" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-instruments\", \"title\": \"AI Overview: instruments\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about instruments\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: instruments" .
+
+qf:VanillaInterestRateSwap_Ev_AioSources a qf:Evidence ;
+    qf:claimText "about sources" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-sources\", \"title\": \"AI Overview: sources\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about sources\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: sources" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioApplicability a qf:Evidence ;
+    qf:claimText "about applicability" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-applicability\", \"title\": \"AI Overview: applicability\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about applicability\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: applicability" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioAssumptions a qf:Evidence ;
+    qf:claimText "about assumptions" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-assumptions\", \"title\": \"AI Overview: assumptions\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about assumptions\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: assumptions" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationMethodology a qf:Evidence ;
+    qf:claimText "about calibration_methodology" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-calibration_methodology\", \"title\": \"AI Overview: calibration_methodology\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about calibration_methodology\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: calibration_methodology" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioCalibrationParameters a qf:Evidence ;
+    qf:claimText "about calibration_parameters" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-calibration_parameters\", \"title\": \"AI Overview: calibration_parameters\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about calibration_parameters\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: calibration_parameters" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioConventions a qf:Evidence ;
+    qf:claimText "about conventions" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-conventions\", \"title\": \"AI Overview: conventions\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about conventions\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: conventions" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioEquations a qf:Evidence ;
+    qf:claimText "about equations" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-equations\", \"title\": \"AI Overview: equations\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about equations\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: equations" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioInputs a qf:Evidence ;
+    qf:claimText "about inputs" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-inputs\", \"title\": \"AI Overview: inputs\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about inputs\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: inputs" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioLimitations a qf:Evidence ;
+    qf:claimText "about limitations" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-limitations\", \"title\": \"AI Overview: limitations\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about limitations\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: limitations" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioMethodology a qf:Evidence ;
+    qf:claimText "about methodology" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-methodology\", \"title\": \"AI Overview: methodology\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about methodology\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: methodology" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioOutputs a qf:Evidence ;
+    qf:claimText "about outputs" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-outputs\", \"title\": \"AI Overview: outputs\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about outputs\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: outputs" .
+
+qf:DermanKaniImpliedBinomialTree_Ev_AioValidationSpecification a qf:Evidence ;
+    qf:claimText "about validation_specification" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-validation_specification\", \"title\": \"AI Overview: validation_specification\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about validation_specification\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: validation_specification" .
+
+qf:VanillaInterestRateSwap_Ev_AioApplicability a qf:Evidence ;
+    qf:claimText "about applicability" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-applicability\", \"title\": \"AI Overview: applicability\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about applicability\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: applicability" .
+
+qf:VanillaInterestRateSwap_Ev_AioAssumptions a qf:Evidence ;
+    qf:claimText "about assumptions" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-assumptions\", \"title\": \"AI Overview: assumptions\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about assumptions\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: assumptions" .
+
+qf:VanillaInterestRateSwap_Ev_AioCalibrationMethodology a qf:Evidence ;
+    qf:claimText "about calibration_methodology" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-calibration_methodology\", \"title\": \"AI Overview: calibration_methodology\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about calibration_methodology\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: calibration_methodology" .
+
+qf:VanillaInterestRateSwap_Ev_AioCalibrationParameters a qf:Evidence ;
+    qf:claimText "about calibration_parameters" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-calibration_parameters\", \"title\": \"AI Overview: calibration_parameters\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about calibration_parameters\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: calibration_parameters" .
+
+qf:VanillaInterestRateSwap_Ev_AioConventions a qf:Evidence ;
+    qf:claimText "about conventions" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-conventions\", \"title\": \"AI Overview: conventions\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about conventions\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: conventions" .
+
+qf:VanillaInterestRateSwap_Ev_AioEquations a qf:Evidence ;
+    qf:claimText "about equations" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-equations\", \"title\": \"AI Overview: equations\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about equations\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: equations" .
+
+qf:VanillaInterestRateSwap_Ev_AioInputs a qf:Evidence ;
+    qf:claimText "about inputs" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-inputs\", \"title\": \"AI Overview: inputs\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about inputs\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: inputs" .
+
+qf:VanillaInterestRateSwap_Ev_AioLimitations a qf:Evidence ;
+    qf:claimText "about limitations" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-limitations\", \"title\": \"AI Overview: limitations\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about limitations\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: limitations" .
+
+qf:VanillaInterestRateSwap_Ev_AioMethodology a qf:Evidence ;
+    qf:claimText "about methodology" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-methodology\", \"title\": \"AI Overview: methodology\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about methodology\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: methodology" .
+
+qf:VanillaInterestRateSwap_Ev_AioOutputs a qf:Evidence ;
+    qf:claimText "about outputs" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-outputs\", \"title\": \"AI Overview: outputs\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about outputs\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: outputs" .
+
+qf:VanillaInterestRateSwap_Ev_AioValidationSpecification a qf:Evidence ;
+    qf:claimText "about validation_specification" ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://doi.org/10.1/x"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"aio-validation_specification\", \"title\": \"AI Overview: validation_specification\", \"creators\": \"Search AI Overview (web-grounded synthesis)\", \"year\": null, \"url\": \"https://doi.org/10.1/x\", \"source_type\": \"AIOverview\", \"source_role\": \"discovery\", \"claim_text\": \"about validation_specification\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview: validation_specification" .
+

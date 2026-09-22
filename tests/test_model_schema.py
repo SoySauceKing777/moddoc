@@ -18,8 +18,8 @@ from conftest import make_record
 
 def test_the_schema_is_the_nine_fields_and_nothing_else():
     assert ms.CORE_FIELDS == (
-        "label", "definition", "instruments", "equations", "inputs", "outputs",
-        "calibration_parameters", "assumptions", "limitations", "sources",
+        "label", "definition", "instruments", "applicability", "equations", "methodology", "inputs", "outputs", "conventions",
+        "calibration_parameters", "calibration_methodology", "assumptions", "limitations", "validation_specification", "sources",
     )
 
 
@@ -116,10 +116,10 @@ def test_duplicate_items_collapse_by_identity():
 
 
 def test_item_counts_are_capped_so_one_runaway_answer_cannot_flood_a_record():
-    value = ms.coerce_value("instruments", [
-        {"local_name": f"Instrument{index}", "label": f"instrument {index}"}
-        for index in range(50)])
-    assert len(value) == ms.MAX_ITEMS["instruments"]
+    with pytest.raises(ValueError, match="nothing was saved"):
+        ms.coerce_value("instruments", [
+            {"local_name": f"Instrument{index}", "label": f"instrument {index}"}
+            for index in range(50)])
 
 
 def test_sources_hold_a_foundation_plus_one_evidence_page_per_field():

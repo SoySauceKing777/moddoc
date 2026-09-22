@@ -180,8 +180,13 @@ def _split_camel(name: str) -> str:
 
 
 def _identity_tokens(text: str) -> frozenset:
+    # Common finance spelling variants must identify the same model. In
+    # particular, users type both "cash flow" and "cashflow" while model
+    # documentation overwhelmingly uses the former.
+    normalized = re.sub(r"\bcashflow\b", "cash flow", _split_camel(str(text)),
+                        flags=re.IGNORECASE)
     return frozenset(
-        token for token in re.findall(r"[a-z]+", _split_camel(str(text)).lower())
+        token for token in re.findall(r"[a-z]+", normalized.lower())
         if len(token) > 1
     ) - GENERIC_TOKENS
 
@@ -610,7 +615,15 @@ def format_model(record: dict) -> str:
         note = ""
         if meta.get("agreement") and meta.get("rounds_run"):
             note = f"  [{meta['agreement']} of {meta['rounds_run']} agreed"
-            note += f", cross-examined: {meta['verdict']}]" if meta.get("verdict") else "]"
+            if meta.get("verdict"):
+                note += f", cross-examined: {meta['verdict']}"
+            # A value admitted below full consensus says so on the card. The
+            # card is what a reader is handed instead of the record, so a
+            # weaker basis that is only legible in the graph is not legible.
+            if (meta.get("confidence") or "high") != "high":
+                note += (f", {meta['confidence']} confidence"
+                         f" ({meta.get('consensus_tier') or 'salvaged'})")
+            note += "]"
         elif meta.get("method") == "human":
             note = f"  [entered by {meta.get('entered_by') or 'a reviewer'}]"
         lines.append(f"\n{heading}:{note}")

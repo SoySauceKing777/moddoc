@@ -214,6 +214,16 @@ def test_require_identity_still_honours_the_exact_and_alias_tiers(populated_grap
                       require_identity=True).method == "alias"
 
 
+def test_cashflow_and_cash_flow_are_the_same_identity(record):
+    mg.write_record(record(
+        "Discounted Cash Flow (DCF) Model",
+        definition="Values an asset from its discounted future cash flows."))
+    mr.reset_cache()
+    assert mr.get_model("discounted cashflow model", visibility="any",
+                        require_identity=True)["label"] == \
+        "Discounted Cash Flow (DCF) Model"
+
+
 def test_a_descriptive_query_still_works_when_identity_is_not_required(populated_graph):
     """The card tier is not being removed - it is being kept out of one
     decision it was never fit to make."""

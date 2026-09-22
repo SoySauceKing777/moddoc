@@ -401,8 +401,10 @@ def test_renaming_a_draft_does_not_leave_the_old_model_behind():
                           entered_by="A Reviewer")
     assert result["ok"]
     drafts = mg.load_draft()
-    assert (QF["OldModelName"], RDF.type, QF.QuantitativeModel) not in drafts
-    assert (QF["NewModelName"], RDF.type, QF.QuantitativeModel) in drafts
+    # Identity is stable across renaming; labels are not primary keys.
+    assert (QF["OldModelName"], RDF.type, QF.QuantitativeModel) in drafts
+    assert mg.read_record(drafts, QF["OldModelName"])["label"] == "New model name"
+    assert len(mg.all_models(drafts)) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -445,3 +447,78 @@ def test_a_shared_node_names_every_model_that_reaches_it(populated_graph):
     reached = shared["EquityOption"]["used_by"]
     owners = {uri.rsplit("#", 1)[-1] for uri in reached}
     assert {"BlackScholesMertonModel", "HestonModel"} <= owners
+
+
+# ---------------------------------------------------------------------------
+# Lossless round-trips. The card is the contract every other layer reads, so
+# what goes into the graph has to be what comes back out of it.
+# ---------------------------------------------------------------------------
+
+def test_every_item_in_a_field_is_linked_by_that_field_s_own_predicate(record):
+    """The regression that caught this: a loop over the cross-reference
+    predicates reused the name `predicate`, so after the first item of a field
+    the model's own edge was overwritten with whichever predicate that loop
+    ended on. A second calibration parameter arrived in the graph as an output,
+    and a query for it found nothing."""
+    mg.write_record(record("Heston model",
+                           parameters=("VolatilityOfVolatility", "MeanReversionSpeed")))
+    graph = mg.load_draft()
+    uri = next(iter(mg.all_models(graph)))
+    for field in ms.LIST_FIELDS:
+        linked = set(graph.objects(uri, ms.FIELD_PREDICATES[field]))
+        typed = set(graph.subjects(RDF.type, ms.CHILD_CLASSES[field]))
+        if field in ms.SHARED_FIELDS:
+            continue
+        assert typed <= linked, f"{field}: a child exists that the model does not link"
+
+
+def test_a_multi_item_field_survives_the_round_trip_intact(record):
+    mg.write_record(record("Heston model",
+                           parameters=("VolatilityOfVolatility", "MeanReversionSpeed")))
+    graph = mg.load_draft()
+    back = mg.read_record(graph, next(iter(mg.all_models(graph))))
+    assert [item["local_name"] for item in back["calibration_parameters"]] == \
+        ["MeanReversionSpeed", "VolatilityOfVolatility"]
+
+
+def test_ordered_methodology_keeps_its_order_through_the_graph():
+    """Methodology is steps, and a step list in the wrong order is wrong."""
+    record = make_record("Heston model")
+    record["methodology"] = [
+        {"local_name": "Calibrate", "label": "calibrate", "definition": "fit", "order": 1},
+        {"local_name": "Integrate", "label": "integrate", "definition": "price", "order": 2},
+        {"local_name": "Discount", "label": "discount", "definition": "discount", "order": 3}]
+    mg.write_record(record)
+    graph = mg.load_draft()
+    back = mg.read_record(graph, next(iter(mg.all_models(graph))))
+    assert [item["local_name"] for item in back["methodology"]] == \
+        ["Calibrate", "Integrate", "Discount"]
+    assert [item["order"] for item in back["methodology"]] == [1, 2, 3]
+
+
+def test_typed_input_detail_is_not_flattened_away_by_the_writer():
+    """Units and shapes are what make a comparison alignable. Dropping them
+    would turn a percentage into a number with no way to tell."""
+    record = make_record("Heston model")
+    record["inputs"] = [{"local_name": "SpotPrice", "label": "spot", "definition": "the spot",
+                         "unit": "currency", "data_type": "number", "shape": "scalar",
+                         "role": "market", "required_when": "always"}]
+    mg.write_record(record)
+    graph = mg.load_draft()
+    back = mg.read_record(graph, next(iter(mg.all_models(graph))))["inputs"][0]
+    assert back["unit"] == "currency" and back["shape"] == "scalar"
+    assert back["role"] == "market" and back["required_when"] == "always"
+
+
+def test_a_cross_reference_between_items_survives_as_its_own_edge():
+    record = make_record("Heston model")
+    record["methodology"] = [{"local_name": "Price", "label": "price", "definition": "price it",
+                              "order": 1, "input_refs": ["SpotPrice"],
+                              "output_refs": ["InstrumentValue"]}]
+    mg.write_record(record)
+    graph = mg.load_draft()
+    step = mg.child_uri("HestonModel", "methodology", "Price")
+    assert mg.child_uri("HestonModel", "inputs", "SpotPrice") in \
+        set(graph.objects(step, QF.usesInput))
+    assert mg.child_uri("HestonModel", "outputs", "InstrumentValue") in \
+        set(graph.objects(step, QF.producesOutput))

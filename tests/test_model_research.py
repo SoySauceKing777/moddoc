@@ -215,28 +215,132 @@ def test_each_phrasing_is_asked_exactly_once(monkeypatch):
     assert len(asked) == 3 and len(set(asked)) == 3
 
 
-def test_high_confidence_defaults_use_ten_rounds_and_six_item_quorum():
+def test_ten_rounds_is_a_ceiling_and_the_quorum_is_a_share_of_the_answers():
+    """The defaults still describe a high-confidence run: ten phrasings
+    available, six of them agreeing at full length. What changed is that both
+    numbers are now derived rather than fixed, so a run that loses rounds can
+    still reach a quorum over the rounds it has."""
     assert rs.ROUNDS == 10
     assert rs.QUORUM == 6
-    assert rs.XEXAM_ROUNDS == 2
+    assert rs.QUORUM_FRACTION == pytest.approx(0.6)
+    assert rs.FIELD_CONCURRENCY == 1
     assert len(rs.FIELD_QUESTIONS["calibration_parameters"]) == 10
+    # At full length the bar is unchanged.
+    assert rs.required_quorum(10, ceiling=10) == rs.QUORUM
+
+
+def test_the_quorum_is_taken_over_the_rounds_that_answered():
+    """The live failure. The log shows fields reaching `ans=4 q=6` and
+    `ans=6 q=6` after session-limit errors killed the rest: six answers that
+    agreed perfectly could not carry a field, because the bar was measured
+    against the rounds ORDERED rather than the rounds that came back."""
+    assert rs.required_quorum(4, ceiling=10) == 3
+    assert rs.required_quorum(6, ceiling=10) == 4
+    assert rs.required_quorum(10, ceiling=10) == 6
+    # Never below two: one answer is never a quorum of itself.
+    assert rs.required_quorum(1, ceiling=10) == rs.MIN_QUORUM
+    # An explicitly requested quorum is still honoured as an absolute.
+    assert rs.required_quorum(3, ceiling=10, explicit=6) == 6
+
+
+def test_clear_consensus_stops_after_six_of_ten_rounds(monkeypatch):
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(question)
+        return _overview([{"local_name": "Kappa", "label": "mean reversion speed"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    packet = run(rs.research_field(
+        "Heston model", "calibration_parameters", rounds=10, quorum=6,
+        cross_examine_value=False))
+    assert len(asked) == 6
+    assert packet["consensus"]["rounds_requested"] == 10
+    assert packet["consensus"]["rounds_completed"] == 6
+
+
+def test_one_strays_item_no_longer_forces_the_full_ten_rounds(monkeypatch):
+    """The saving that never fired. The old stop test asked whether EVERY key
+    in the tally had reached quorum, including the one-off a single round
+    always throws in - so every logged field ran `rounds_requested=10,
+    rounds_completed=10`, `sources` included at ten-of-ten unanimous. Eighty
+    sessions a model is what exhausted the session budget mid-run."""
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(question)
+        values = [{"local_name": "Kappa", "label": "mean reversion speed"}]
+        if len(asked) == 1:
+            values.append({"local_name": "Noise", "label": "unsettled candidate"})
+        return _overview(values)
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    packet = run(rs.research_field(
+        "Heston model", "calibration_parameters", rounds=10,
+        cross_examine_value=False))
+    names = [one["local_name"] for one in packet["claims"][0]["value"]]
+    assert names == ["Kappa"], "the stray must still be left out of the value"
+    assert len(asked) == rs.INITIAL_ROUNDS
+
+
+def test_rounds_widen_while_the_answer_is_still_moving(monkeypatch):
+    """The stop test has to be a convergence test, not a budget. A field whose
+    admitted set keeps growing keeps asking, up to the ceiling."""
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(question)
+        # Every round names a different pair, so the set never settles.
+        return _overview([
+            {"local_name": f"Parameter{len(asked)}", "label": "one"},
+            {"local_name": f"Parameter{len(asked) + 1}", "label": "two"},
+        ])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    run(rs.research_field("Heston model", "calibration_parameters", rounds=10,
+                          cross_examine_value=False))
+    assert len(asked) == 10
+
+
+def test_candidates_are_capped_before_cross_examination(monkeypatch):
+    seen = []
+    candidates = [{"local_name": f"Parameter{index}", "label": f"parameter {index}"}
+                  for index in range(14)]
+
+    async def collect(model, field, question, anchor=None):
+        return _overview(candidates)
+
+    async def examine(model, field, value, anchor=None):
+        seen.extend(value)
+        return {"status": "complete", "items": [
+            {"item": item, "status": "supported", "checks": []} for item in value
+        ], "cost_usd": 0.25, "calls_completed": 2}
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    monkeypatch.setattr(rs, "cross_examine", examine)
+    packet = run(rs.research_field(
+        "Heston model", "calibration_parameters", rounds=6, quorum=6))
+    assert len(seen) == rs.ms.MAX_ITEMS["calibration_parameters"]
+    assert packet["cost_usd"] == pytest.approx(0.61)
 
 
 def test_item_cross_examination_preserves_supported_items(monkeypatch):
+    calls = []
+
     async def collect(model, field, question, anchor=None):
+        if "__crossexam_" in field:
+            calls.append(field)
+            theta = "DISAGREE" if field.endswith("contradiction") else "UNCLEAR"
+            return _overview([
+                {"index": 0, "verdict": "AGREE", "reason": "supported"},
+                {"index": 1, "verdict": theta, "reason": "challenged"},
+            ], citations=("https://journal.example/a",))
         return _overview([
             {"local_name": "Kappa", "label": "mean reversion speed"},
             {"local_name": "Theta", "label": "long-run variance"},
         ], citations=("https://journal.example/a", "https://university.example/b"))
 
-    async def examine(model, field, item, *, challenge, anchor=None):
-        status = "disputed" if item["local_name"] == "Theta" else "supported"
-        verdict = "unsupported" if status == "disputed" else "supported"
-        return {"verdict": verdict, "reason": verdict,
-                "verified_url": "https://journal.example/a", "value": verdict}
-
     monkeypatch.setattr(rs, "run_overview", collect)
-    monkeypatch.setattr(rs, "cross_examine_item", examine)
     packet = run(rs.research_field(
         "Heston model", "calibration_parameters", rounds=10, quorum=6))
 
@@ -244,18 +348,20 @@ def test_item_cross_examination_preserves_supported_items(monkeypatch):
     assert names == ["Kappa"]
     assert packet["cross_examination_status"] == "partial"
     assert {one["status"] for one in packet["item_reviews"]} == {"supported", "disputed"}
+    # One batch per challenge, never one call per item. The contradiction pass
+    # runs first because it is the only one that can overturn a consensus.
+    assert len(calls) == rs.XEXAM_ROUNDS
+    assert calls[0].endswith("contradiction")
 
 
 def test_all_items_disputed_leave_an_invalid_evidence_gap(monkeypatch):
     async def collect(model, field, question, anchor=None):
+        if "__crossexam_" in field:
+            return _overview([{"index": 0, "verdict": "DISAGREE",
+                               "reason": "contradicted"}])
         return _overview([{"local_name": "Theta", "label": "long-run variance"}])
 
-    async def examine(model, field, item, *, challenge, anchor=None):
-        return {"verdict": "unsupported", "reason": "contradicted",
-                "verified_url": "https://journal.example/a", "value": "unsupported"}
-
     monkeypatch.setattr(rs, "run_overview", collect)
-    monkeypatch.setattr(rs, "cross_examine_item", examine)
     packet = run(rs.research_field(
         "Heston model", "calibration_parameters", rounds=10, quorum=6))
     assert packet["claims"] == []
@@ -483,6 +589,23 @@ def test_the_budget_ceiling_stops_spawning_and_declares_the_rest():
     for field in result["budget_exhausted"]:
         assert field in result["gaps"] or record.get(field), field
     assert ms.validate_record(record, stage="draft") == []
+
+
+def test_session_limit_opens_the_circuit_before_another_field_starts():
+    spawned = []
+
+    async def limited(label, field, **kwargs):
+        spawned.append(field)
+        return {"requested_field": field, "claims": [], "sources": [],
+                "cost_usd": 0.03, "field_status": "temporary_failure",
+                "error": "agent_failed:ResultError",
+                "detail": "You've hit your session limit"}
+
+    result = run(rs.research_model(
+        "derman kani", coordinator_runner=_coordinator, field_runner=limited))
+    assert len(spawned) == 1
+    assert result["agents_spawned"] == 1
+    assert len(result["session_limit_aborted"]) == len(ms.RESEARCH_FIELDS) - 1
 
 
 def test_every_field_contributes_its_source_and_none_erases_another():
@@ -715,3 +838,279 @@ def test_a_field_that_is_genuinely_empty_is_still_declared():
         "derman kani", coordinator_runner=_coordinator,
         field_runner=_field_runner(spawned, gap=("limitations",))))
     assert "limitations" in result["gaps"]
+
+
+# ---------------------------------------------------------------------------
+# Completing a field rather than abandoning it. Every test below defends one
+# of the three defects the research log caught: rounds spent where they could
+# change nothing, a quorum measured against evidence that never arrived, and a
+# verifier discarding a consensus it had merely failed to confirm.
+# ---------------------------------------------------------------------------
+
+def test_a_split_that_misses_quorum_is_salvaged_as_a_plurality(monkeypatch):
+    """Six rounds agreeing on two items out of three is evidence. Returning
+    nothing because the third split is not a more honest record - it is the
+    same record with the findings deleted."""
+    rounds = [
+        [{"local_name": "Kappa"}, {"local_name": "Theta"}, {"local_name": "Rho"}],
+        [{"local_name": "Kappa"}, {"local_name": "Theta"}, {"local_name": "Xi"}],
+    ]
+    result = rs.resolve_consensus(
+        "calibration_parameters", [{"value": one, "citations": ["https://x/"]}
+                                   for one in rounds],
+        quorum=6)
+    assert result["tier"] == "plurality"
+    assert result["confidence"] == "medium"
+    assert result["salvaged"] is True
+    assert [one["local_name"] for one in result["value"]] == ["Kappa", "Theta"]
+    # The strict verdict it fell through is kept, not overwritten.
+    assert result["strict_reason"] == "no_item_reached_quorum"
+
+
+def test_the_last_round_standing_is_kept_when_the_rest_died(monkeypatch):
+    """Nine rounds killed by a session limit and one good web-grounded answer
+    left is the case the log is full of. That answer is admitted at low
+    confidence, not written off as though the web had been searched."""
+    rounds = [
+        {"value": [{"local_name": "SpotPrice"}], "citations": ["https://doi.org/10.1/x"]},
+        {"value": None, "error": "agent_failed:ResultError",
+         "detail": "You've hit your session limit"},
+        {"value": None, "error": "agent_timeout"},
+    ]
+    result = rs.resolve_consensus("inputs", rounds, quorum=6)
+    assert result["tier"] == "best_round"
+    assert result["confidence"] == "low"
+    assert [one["local_name"] for one in result["value"]] == ["SpotPrice"]
+
+
+def test_salvage_never_overrules_rounds_that_genuinely_disagreed():
+    """The premise the module is built on, and the one rung of the ladder that
+    could destroy it. Salvage rescues evidence lost to FAILURE; it never breaks
+    a tie between rounds that answered and contradicted each other."""
+    rounds = [{"value": [{"local_name": name}], "citations": ["https://x/"]}
+              for name in ("Alpha", "Beta", "Gamma")]
+    result = rs.resolve_consensus("inputs", rounds, quorum=6)
+    assert result["value"] is None
+
+
+def test_salvage_can_be_refused_outright():
+    rounds = [{"value": [{"local_name": "SpotPrice"}], "citations": ["https://x/"]}]
+    assert rs.resolve_consensus("inputs", rounds, quorum=6,
+                                salvage=False)["value"] is None
+    assert rs.resolve_consensus("inputs", rounds, quorum=6,
+                                salvage=True)["value"] is not None
+
+
+def test_a_salvaged_equation_still_has_to_show_a_formula():
+    """The formula rule survives the trip down the ladder. An equation nobody
+    can read is not a weaker answer, it is not an answer."""
+    without = [{"value": [{"local_name": "Something", "label": "some equation"}],
+                "citations": ["https://x/"]}]
+    assert rs.resolve_consensus("equations", without, quorum=6)["value"] is None
+    with_latex = [{"value": [{"local_name": "Dynamics", "latex": "dS = S dW"}],
+                   "citations": ["https://x/"]}]
+    assert rs.resolve_consensus("equations", with_latex, quorum=6)["value"]
+
+
+def test_the_claim_text_says_when_a_value_was_salvaged(monkeypatch):
+    """A weaker basis has to be legible to the reviewer reading the claim, not
+    only to whoever opens the provenance."""
+    rounds = [{"question": "Q?", "answer": "The inputs are the spot price.",
+               "value": [{"local_name": "SpotPrice"}],
+               "citations": ["https://doi.org/10.1/x"]}]
+    consensus = rs.resolve_consensus("inputs", rounds, quorum=6)
+    packet = rs.build_packet("Heston model", "inputs", consensus, rounds)
+    claim_text = packet["sources"][0]["claim_text"]
+    assert "low confidence" in claim_text
+    assert "single best-cited round" in claim_text
+
+
+def test_an_unconfirmed_item_survives_cross_examination(monkeypatch):
+    """Cross-examination is a VETO, not a second admission gate. Three logged
+    `cross_examination_no_supported_items` gaps were fields where the rounds
+    had already agreed and the verifier's UNCLEAR discarded every item."""
+    async def collect(model, field, question, anchor=None):
+        if "__crossexam_" in field:
+            return _overview([{"index": 0, "verdict": "UNCLEAR",
+                               "reason": "the pages do not settle it"}],
+                             citations=("https://journal.example/a",))
+        return _overview([{"local_name": "Kappa", "label": "mean reversion speed"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    packet = run(rs.research_field("Heston model", "calibration_parameters",
+                                   rounds=4))
+    assert [one["local_name"] for one in packet["claims"][0]["value"]] == ["Kappa"]
+    assert packet["cross_examination_status"] == "partial"
+
+
+def test_a_contradicted_item_is_still_vetoed(monkeypatch):
+    """The veto has to keep biting, or the gate is gone rather than corrected."""
+    async def collect(model, field, question, anchor=None):
+        if "__crossexam_" in field:
+            return _overview([{"index": 0, "verdict": "AGREE", "reason": "ok"},
+                              {"index": 1, "verdict": "DISAGREE",
+                               "reason": "contradicted by the source"}],
+                             citations=("https://journal.example/a",))
+        return _overview([{"local_name": "Kappa", "label": "mean reversion speed"},
+                          {"local_name": "Wrong", "label": "not a parameter"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    packet = run(rs.research_field("Heston model", "calibration_parameters",
+                                   rounds=4))
+    assert [one["local_name"] for one in packet["claims"][0]["value"]] == ["Kappa"]
+
+
+def test_a_transient_round_failure_is_retried_rather_than_burned(monkeypatch):
+    """A timeout says nothing about the model being researched. Spending the
+    round on it is how a field arrived at four answers against a quorum of six
+    with no arithmetic way to reach it."""
+    attempts = []
+
+    async def flaky(model, field, question, anchor=None):
+        attempts.append(question)
+        if len(attempts) == 1:
+            return {"question": question, "value": None, "error": "agent_timeout"}
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", flaky)
+    packet = run(rs.research_field("Heston model", "inputs", rounds=2,
+                                   cross_examine_value=False))
+    assert packet["claims"]
+    assert attempts[0] == attempts[1], "the retry re-asks the same question"
+
+
+def test_a_session_limit_is_never_retried(monkeypatch):
+    """Retrying the one error that means "stop" is what exhausts a run."""
+    attempts = []
+
+    async def limited(model, field, question, anchor=None):
+        attempts.append(question)
+        return {"question": question, "value": None,
+                "error": "agent_failed:ResultError",
+                "detail": "You've hit your session limit - resets 2pm"}
+
+    monkeypatch.setattr(rs, "run_overview", limited)
+    abort = asyncio.Event()
+    run(rs.research_field("Heston model", "inputs", rounds=6,
+                          cross_examine_value=False, abort_event=abort))
+    assert abort.is_set()
+    assert len(attempts) == 1
+
+
+def test_the_session_ledger_stops_a_field_before_it_overruns(monkeypatch):
+    """Dollars are charged after a session runs, so the dollar ceiling could
+    never prevent the exhaustion in the log. Sessions are charged before."""
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(question)
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    ledger = {"spawned": 0, "ceiling": 2}
+    run(rs.research_field("Heston model", "inputs", rounds=10,
+                          cross_examine_value=False, session_ledger=ledger))
+    assert len(asked) == 2
+    assert ledger["spawned"] == 2
+
+
+def test_economy_mode_still_resolves_a_field(monkeypatch):
+    """The reserve must degrade a field, never skip it. A field resolved on
+    three rounds is worth incomparably more to the record than an eighth field
+    never attempted."""
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(question)
+        if "__crossexam_" in field:
+            raise AssertionError("economy mode must not pay for cross-examination")
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    packet = run(rs.research_field("Heston model", "inputs", rounds=10,
+                                   economy=True))
+    assert packet["claims"]
+    assert len(asked) <= rs.ECONOMY_ROUNDS
+
+
+def test_the_completion_pass_retries_a_field_the_attempt_failed_on(monkeypatch):
+    """The difference between "the web does not settle this" and "our first
+    attempt did not settle this". Only the first deserves to reach a reviewer
+    as a gap."""
+    calls = {"inputs": 0}
+
+    async def collect(model, field, question, anchor=None):
+        if field == "inputs":
+            calls["inputs"] += 1
+            # The first tranche fails outright; the completion pass succeeds.
+            if calls["inputs"] <= rs.INITIAL_ROUNDS:
+                return {"question": question, "value": None,
+                        "error": "overview_returned_no_json"}
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    result = run(rs.research_model(
+        "derman kani", coordinator_runner=_coordinator, fields=["inputs"],
+        cross_examine_value=False))
+    assert "inputs" in result["fields_researched"]
+    assert result["gaps"] == []
+
+
+def test_the_completion_pass_leaves_a_contradicted_field_alone(monkeypatch):
+    """A field the cross-examiner contradicted is a finding. Asking again would
+    only spend money to be told the same thing."""
+    asked = []
+
+    async def collect(model, field, question, anchor=None):
+        asked.append(field)
+        if "__crossexam_" in field:
+            return _overview([{"index": 0, "verdict": "DISAGREE",
+                               "reason": "contradicted"}],
+                             citations=("https://journal.example/a",))
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    result = run(rs.research_model(
+        "derman kani", coordinator_runner=_coordinator, fields=["inputs"]))
+    assert result["gaps"] == ["inputs"]
+    # One field attempt plus its cross-examination, and no second attempt.
+    assert sum(1 for one in asked if "__crossexam_" not in one) <= rs.INITIAL_ROUNDS
+
+
+def test_the_provenance_carries_the_confidence_a_value_was_admitted_at(monkeypatch):
+    """A reviewer sorting by confidence has to be able to find every value the
+    ladder caught on the way down."""
+    async def collect(model, field, question, anchor=None):
+        return _overview([{"local_name": "SpotPrice", "label": "spot"}])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    run(rs.research_model("derman kani", coordinator_runner=_coordinator,
+                          fields=["inputs"], cross_examine_value=False))
+    record = mr.get_model("Derman-Kani implied binomial tree", visibility="any")
+    provenance = record["field_provenance"]["inputs"]
+    assert provenance["confidence"] in ("high", "medium", "low")
+    assert provenance["consensus_tier"]
+    assert provenance["salvaged"] is False
+
+
+def test_a_full_run_stays_inside_its_session_ceiling(monkeypatch):
+    """The guarantee, made checkable. Thirteen canonical fields at ten rounds
+    plus two cross-examinations apiece is far past any ceiling, so the run has
+    to ration - and rationing that reserves a fixed slice rather than a slice
+    per remaining field spends the whole budget before the last fields start."""
+    sessions = []
+
+    async def collect(model, field, question, anchor=None):
+        sessions.append(field)
+        return _overview([
+            {"local_name": "SpotPrice", "label": "spot", "latex": "S_t"},
+            {"local_name": "Strike", "label": "strike", "latex": "K"},
+        ])
+
+    monkeypatch.setattr(rs, "run_overview", collect)
+    result = run(rs.research_model("derman kani", coordinator_runner=_coordinator,
+                                   session_ceiling=40))
+    assert len(sessions) <= 40
+    assert result["sessions_used"] <= result["session_ceiling"]
+    # And it still resolved every field it was asked for.
+    assert set(result["fields_researched"]) == set(ms.RESEARCH_FIELDS)

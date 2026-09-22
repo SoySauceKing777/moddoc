@@ -1,0 +1,108 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:BlackScholesMertonModel a qf:QuantitativeModel ;
+    rdfs:label "Black-Scholes-Merton model" ;
+    qf:approvedBy "Test Reviewer" ;
+    qf:hasApplicability qf:BlackScholesMertonModel_Ap_Applicability ;
+    qf:hasAssumption qf:BlackScholesMertonModel_As_NoArbitrage ;
+    qf:hasCalibrationParameter qf:BlackScholesMertonModel_Cp_Volatility ;
+    qf:hasCalibrationStep qf:BlackScholesMertonModel_Cal_CalibrationMethodology ;
+    qf:hasConvention qf:BlackScholesMertonModel_Cv_Conventions ;
+    qf:hasEquation qf:BlackScholesMertonModel_Eq_ModelDynamics ;
+    qf:hasInput qf:BlackScholesMertonModel_In_SpotPrice ;
+    qf:hasLimitation qf:BlackScholesMertonModel_Li_Simplistic ;
+    qf:hasMethodologyStep qf:BlackScholesMertonModel_Step_Methodology ;
+    qf:hasOutput qf:BlackScholesMertonModel_Out_InstrumentValue ;
+    qf:hasSource qf:BlackScholesMertonModel_Ev_Lit1 ;
+    qf:hasValidationSpecification qf:BlackScholesMertonModel_Vs_ValidationSpecification ;
+    qf:pricesInstrument qf:Instrument_EquityOption ;
+    qf:reviewStatus qf:Approved ;
+    dct:modified "2026-09-22T10:24:52.371059+00:00" ;
+    skos:definition "Closed-form European option pricing under geometric Brownian motion." .
+
+qf:BlackScholesMertonModel_Ap_Applicability a qf:Applicability ;
+    rdfs:label "Applicability" ;
+    qf:structuredValue "{\"local_name\": \"Applicability\", \"label\": \"Applicability\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_As_NoArbitrage a qf:Assumption ;
+    rdfs:label "NoArbitrage" ;
+    qf:structuredValue "{\"local_name\": \"NoArbitrage\", \"label\": \"NoArbitrage\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Cal_CalibrationMethodology a qf:CalibrationStep ;
+    rdfs:label "CalibrationMethodology" ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodology\", \"label\": \"CalibrationMethodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Cp_Volatility a qf:CalibrationParameter ;
+    rdfs:label "Volatility" ;
+    qf:concept qf:Concept_Volatility ;
+    qf:structuredValue "{\"local_name\": \"Volatility\", \"label\": \"Volatility\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Cv_Conventions a qf:Convention ;
+    rdfs:label "Conventions" ;
+    qf:structuredValue "{\"local_name\": \"Conventions\", \"label\": \"Conventions\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dS_t = a_t dt + b_t dW_t" ;
+    qf:structuredValue "{\"local_name\": \"ModelDynamics\", \"label\": \"model dynamics\", \"symbol\": \"\", \"definition\": \"the governing equation\", \"latex\": \"dS_t = a_t dt + b_t dW_t\"}" ;
+    skos:definition "the governing equation" .
+
+qf:BlackScholesMertonModel_Ev_Lit1 a qf:Evidence ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/BlackScholesMertonModel"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"lit-1\", \"title\": \"The Black-Scholes-Merton model paper\", \"creators\": \"An Author\", \"year\": 1990, \"url\": \"https://doi.org/10.1/BlackScholesMertonModel\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "An Author" ;
+    dct:issued "1990" ;
+    dct:title "The Black-Scholes-Merton model paper" .
+
+qf:BlackScholesMertonModel_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "SpotPrice" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"SpotPrice\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Li_Simplistic a qf:Limitation ;
+    rdfs:label "Simplistic" ;
+    qf:structuredValue "{\"local_name\": \"Simplistic\", \"label\": \"Simplistic\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Out_InstrumentValue a qf:ModelOutput ;
+    rdfs:label "InstrumentValue" ;
+    qf:concept qf:Concept_InstrumentValue ;
+    qf:structuredValue "{\"local_name\": \"InstrumentValue\", \"label\": \"InstrumentValue\", \"symbol\": \"\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Step_Methodology a qf:MethodologyStep ;
+    rdfs:label "Methodology" ;
+    qf:structuredValue "{\"local_name\": \"Methodology\", \"label\": \"Methodology\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:BlackScholesMertonModel_Vs_ValidationSpecification a qf:ValidationSpecification ;
+    rdfs:label "ValidationSpecification" ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecification\", \"label\": \"ValidationSpecification\", \"definition\": \"one sentence\"}" ;
+    skos:definition "one sentence" .
+
+qf:Concept_InstrumentValue a qf:Concept ;
+    rdfs:label "InstrumentValue" .
+
+qf:Concept_SpotPrice a qf:Concept ;
+    rdfs:label "SpotPrice" .
+
+qf:Concept_Volatility a qf:Concept ;
+    rdfs:label "Volatility" .
+
+qf:Instrument_EquityOption a qf:Instrument ;
+    rdfs:label "EquityOption" .
+
