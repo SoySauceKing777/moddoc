@@ -26,6 +26,29 @@ import model_graph as mg
 import model_research as rs
 import model_retrieval as mr
 import model_schema as ms
+import workbook_inference as wi
+
+
+@pytest.fixture(autouse=True)
+def _no_inference_spend(monkeypatch):
+    def denied(*args, **kwargs):
+        raise AssertionError("Offline tests must replace the inference provider explicitly")
+    monkeypatch.setattr(wi, "call_agent", denied)
+
+
+def offline_inference(inspection, store):
+    """Legacy workflow fixtures isolate orchestration from model judgement.
+
+    Dedicated agent tests supply their own decisions and exercise validation.
+    This test-only double is never a runtime provider or fallback.
+    """
+    candidates = inspection["adapter_candidates"]
+    return {"method": "test_double", "decision": {
+        "status": "identified" if len(candidates) == 1 else "unknown",
+        "adapter": candidates[0] if len(candidates) == 1 else None,
+        "candidate_adapters": candidates, "model_name": "Offline test model",
+        "explanation": "Fixture decision; no provider call",
+        "evidence": [], "missing_information": [], "input_mappings": [], "output_mappings": []}}
 
 
 @pytest.fixture(autouse=True)

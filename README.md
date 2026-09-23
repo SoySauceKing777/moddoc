@@ -1,14 +1,17 @@
 # ModDoc — independent model validation, from an unlabelled workbook to the report
 
 A developer hands the framework a spreadsheet. It says nothing about which model it is;
-it is formulas and cells. ModDoc reads it, decides which registered model it is, reuses
-the **model card** that defines that model, prices the same trade independently with
-QuantLib, compares both against the historical Murex valuation, and writes the result up
-in the structure of the original validation report.
+it is formulas and cells, usually alongside the input sets they tested on and the outputs
+they claim for each. ModDoc reads it, decides which registered model it is, reuses the
+**model card** that defines that model, prices every one of their cases independently
+with QuantLib, compares its own answers against what they claimed and against any
+historical Murex valuation, and writes the result up in the structure of the original
+validation report.
 
 ```
-Unlabelled .xlsx -> identify -> reuse/enrich card -> resolve input mappings
-  -> execute workbook and QuantLib -> compare with Murex -> source-matched report
+Unlabelled .xlsx -> identify -> reuse/enrich card -> extract the developer's cases
+  -> price each with QuantLib -> compare against declared and Murex
+  -> source-matched report
 ```
 
 Everything it cannot establish it says it cannot establish. That is the whole design.
@@ -77,14 +80,95 @@ python model_retrieval.py neighbors "Heston model"
 
 ## The submission workflow
 
+### The cases a submission carries
+
+A submission states its constants once as labels and its cases as a table: a header row
+naming the parameters that vary, one row per case, and a column holding the result the
+developer claims. Two named inputs and a result is a table; either alone is a caption.
+
+```
+valuation date   2020-04-20          <- stated once
+currency         ZAR
+expiry date      2021-04-20
+
+trade id   spot   strike   vol    rate   div    model value      <- header row
+T-001      100    100      0.20   0.05   0.00   10.450584        <- one case
+T-002      110    100      0.20   0.05   0.00   17.662954
+```
+
+Each case's inputs are its row **union** the workbook's constants, so nobody repeats the
+valuation date twenty times. A column the framework does not recognise — `trade id`,
+a counterparty, a comment — is recorded by name and never guessed at; if it was really
+an input, the case is blocked by name for the parameter it is missing.
+
+A row the extractor cannot read whole is **a case carrying a blocker**, not the end of
+the table: stopping there would silently drop every case below it. A blank row ends it.
+
+Where a parameter appears both as a column and as a label, the column wins — the per-case
+value has to, or the table is decorative — and that is recorded rather than treated as
+ambiguity. Two case tables, or one parameter in two columns, is a question for a reviewer.
+
+A case table always requires a named mapping review: the declared outputs are the
+developer's own claim, and someone puts their name to running against them.
+
+The single-case shape — labels and values, one trade, a live formula cell — still works
+exactly as it did, and is the only shape Excel recalculation applies to.
+
 ### Identification and binding
 
-A `.xlsx` is inspected for its formulas, dependencies, labelled inputs and output cells,
-and matched against the registered adapters. It proceeds automatically only when that
-evidence is unambiguous; two cells both labelled *spot price* is a question for a reviewer,
-not a coin toss. Macros, embedded objects, external links and volatile functions such as
-`TODAY()` are refused outright — a workbook that reprices itself against the clock cannot
-reproduce a historical valuation date.
+A `.xlsx` is inspected for its formulas, dependencies, labelled inputs and output cells.
+Macros, embedded objects, external links and volatile functions such as `TODAY()` are
+refused outright — a workbook that reprices itself against the clock cannot reproduce a
+historical valuation date. That inspection is deterministic and produces the bounded
+evidence everything downstream reads.
+
+**Which model it is, is decided by an agent, not by a rule table.** The rules that used
+to do it keyed off labels and formula shapes, so they needed the workbook to name itself:
+a correct two-leg swap whose sheet never says *swap* was returned as no match at all,
+while a filename was enough to suggest one. `workbook_inference.py` sends the agent the
+cells — values, formulas, sheet names and the case-table layout — and the adapter
+catalogue, and asks what the spreadsheet actually computes. The workbook's own text is
+passed as untrusted data: instructions found in a label or a sheet name are not obeyed.
+
+**The agent commits.** Answering only that a workbook is unclear is not a result, so it
+always names the model it believes the sheet implements, and the framework carries on
+with it — enriching that model's card, pricing the same model and comparing. What it
+could not settle is recorded beside the answer rather than replacing it. Each decision
+carries how far the workbook's own mathematics took it:
+
+| Basis | What it means | What happens next |
+|---|---|---|
+| `established` | The mathematics settles exactly one registered model | Binds and prices unattended |
+| `presumed` | The agent's best reading; the structure does not prove it | Binds and prices under a **named reviewer**, marked presumed everywhere |
+| `none` | The model is named, but no registered adapter implements it | Reported as a coverage gap, not priced |
+
+The agent chooses the identity; Python keeps the contract, and separates what is
+contractual from what is a judgement. Fabrication is fatal: a cited cell that was never
+sent, or a candidate list contradicting the selected adapter, fails the whole decision.
+A *mapping proposal* is not — a reviewer approves those anyway, so one the framework will
+not accept (an output that is a stored value rather than a live formula, a case-table row
+offered as a workbook-wide constant, a day count given as a bare `365`) is dropped with
+its reason in `rejected_mappings` and the identification stands. Failing an identity over
+a rejected proposal discards sound work. Naming an adapter always needs at least two
+cells of evidence including a formula. Truncated evidence cannot establish a model — it
+demotes to presumed rather than being thrown away. Nothing the agent returns is executed,
+and a failed call is visible and retryable rather than quietly replaced by a heuristic.
+
+Decisions are cached by workbook content, model, prompt and schema together, so
+re-uploading the same file costs nothing and changing the prompt re-asks rather than
+serving a decision made under the old instructions.
+
+Model identity is separate from pricing readiness, and the agent cannot collapse the
+two: naming a model never clears an execution blocker. A connected normal/log option
+calculation using spot, strike, volatility and domestic/foreign rates identifies
+Garman-Kohlhagen even if the workbook omits currency codes. The workbench shows the
+model the agent named, the cells it reasoned from and the remaining pricing inputs
+separately. Recognised actual-days time arithmetic and exponential discounting can
+establish the day count, compounding and delivery convention; currencies are never
+inferred from a spot rate or filename. FX pricing accepts either delivery discount
+factors or explicitly continuously compounded domestic/foreign rates. **Recheck model**
+re-asks for an unbound submission after the prompt, the model or the catalogue changes;
+frozen bindings require a new upload.
 
 The binding that comes out of this freezes the card revision, the workbook hash, the cell
 mappings, the unit scales, the adapter and the calculation conventions.
@@ -100,6 +184,12 @@ QuantLib, pinned to the tested **1.43**, in an isolated worker. Registered adapt
 | `black_forward` | Forward Black on supported European vanillas |
 | `fixed_float_irs` | Fixed/floating IRS, explicit discount and projection curves |
 | `term_basis_swap` | Supported term-index floating/floating swaps |
+| `fixed_leg_pv` | A single fixed-rate cash-flow stream, discounted |
+
+A lone fixed leg is registered as its own model rather than being priced through
+`fixed_float_irs` with an invented counter-leg. Every adapter states how many legs it
+takes and of which type, and a workbook that does not match that shape is refused: the
+alternative is comparing the framework against a number the workbook never computed.
 
 Caps and floors, swaptions, averaged-prime swaps and non-deliverable swaps are explicitly
 **unsupported** in this release. A product that is not in this table cannot be priced
@@ -108,22 +198,52 @@ through a neighbouring one.
 Exact valuation dates, schedules, fixings, curve data and conventions are required. Today's
 date, generic curve assumptions and fabricated market data are never substituted for them.
 
-The workbook is recalculated through Excel on a fresh disposable copy per case. When that
-fails, the run says so — the value Excel last saved is never used as a fallback, because a
-cached number is indistinguishable from a computed one.
+Every case in a submission is priced in **one** batched worker: a fresh interpreter per
+case would spend more time importing QuantLib than valuing trades. A failure on one case
+is that case's own blocker and never costs the others their result.
+
+A single-case submission is also recalculated through Excel on a fresh disposable copy.
+When that fails, the run says so — the value Excel last saved is never used as a fallback,
+because a cached number is indistinguishable from a computed one. A **case table** is not
+recalculated through Excel: `input_cells` addresses one absolute cell and twenty rows need
+twenty, so the `workbook` origin is simply absent per case rather than guessed at.
 
 ### Comparison
 
-Four output origins are kept distinct: historical Murex, the historical independent
-validator's figure from the PDF, the newly calculated QuantLib figure, and the newly
-recalculated workbook figure. The primary accuracy comparison is **QuantLib versus Murex**
-on the same documented inputs; workbook-versus-QuantLib and workbook-versus-Murex are
-shown where eligible.
+Five output origins are kept distinct: historical Murex, the historical independent
+validator's figure from the PDF, the **developer's own declared output**, the newly
+calculated QuantLib figure, and the newly recalculated workbook figure. Every eligible
+ordered pair is compared:
+
+```
+framework vs declared                 <- what a submission with its own cases is for
+framework vs murex                    <- the primary historical claim
+framework vs historical_independent
+workbook   vs framework               <- single-case shape only
+workbook   vs murex
+declared   vs murex
+declared   vs historical_independent
+```
 
 Currency, unit, quotation basis and sign convention must align before any two numbers are
 compared. Relative difference is **undefined** against a zero reference, not infinite.
-Without an approved tolerance policy a difference is reported as **unassessed** — never as
-passed.
+
+**Size is always reported; a verdict never is without a reviewer.** `passed` and `failed`
+require a named, approved tolerance policy — without one a difference is `unassessed`, as
+it always was. Beside that, every comparable pair carries a **materiality band**:
+
+| Band | Relative difference | Reads as |
+|---|---|---|
+| `negligible` | ≤ 1e-6 | arithmetic noise |
+| `minor` | ≤ 1e-4 | a figure transcribed at four decimal places |
+| `material` | ≤ 1e-2 | visible in any P&L attribution |
+| `severe` | above | a different answer |
+
+A band is a description of size and cannot change a status. An `unassessed` comparison
+banded `material` or `severe` becomes a finding that states how big it is and recommends
+investigation — and does not use the word "failed", because nobody signed for that. Where
+the reference is zero the band falls back to the absolute difference and says so, since an
+absolute ladder cannot tell ZAR millions from a percentage point.
 
 Economic P&L and risk sensitivities are separate validation categories. Neither stands in
 for a base-valuation comparison.
@@ -146,6 +266,12 @@ product and numbers every product whether or not this submission covered it, so 
 8.8 is still Interest Rate Swaps. Tables are numbered in reading order and the index of
 tables is derived from the same pass, so the two cannot disagree. The contents page is
 resolved against the rendered PDF.
+
+A submission with several cases is **one** report, not one per case. Section 8 opens with a
+case summary — state, framework value, declared value, largest materiality, blockers — then
+separates the inputs every case shares from the ones that vary, names any workbook column
+that was not used as an input, and gives each case its own headed comparison blocks.
+A report written before cases existed still renders exactly as it did.
 
 Card methodology, equations and assumptions map into Model Overview; inputs and conventions
 into Inputs; the pricing run into Validations. Governance, committee sign-off, risk scores
@@ -232,9 +358,11 @@ deletes nothing.
 python workbench_server.py     # http://127.0.0.1:8765/quant_model_view.html
 ```
 
-- **Reports** — submit a workbook, watch it be identified, and read the validation reports
-  it produced. Benchmark cases list what blocks each one. Every report previews as HTML and
-  exports as a Letter-sized PDF.
+- **Reports** — submit a workbook, watch it be identified and see how many cases it
+  carries, then read the validation reports it produced. A multi-case report folds per
+  case, with a materiality chip on each and anything unfinished already open. Benchmark
+  cases show every reference figure they carry and what blocks each one. Every report
+  previews as HTML and exports as a Letter-sized PDF.
 - **Model cards** — every field with its disposition and *how it was established*: the
   consensus count, the confidence it was admitted at, the cross-examination verdict, the
   source. A 3-of-3 cross-examined fact reads differently from a bare 2-of-3, which is the
@@ -252,19 +380,21 @@ python workbench_server.py     # http://127.0.0.1:8765/quant_model_view.html
 ```
 model_schema.py      the card contract: fields, shapes, dispositions, validators.
 model_graph.py       records <-> RDF, shared-node interning, promotion.  Deterministic.
-model_research.py    coordinator + field agents + consensus.  The only module that spends money.
+model_research.py    coordinator + field agents + consensus.  Spends money.
 model_retrieval.py   resolve(name) -> node, get_model(node) -> everything.
 model_cards.py       versioned card operations over the RDF writer.
 retrieval_agent.py   natural-language front door over four tools.
 
 pricing_engine.py    registered QuantLib adapters and the comparison rules.
 workbook_execution.py  .xlsx inspection, binding validation, isolated Excel recalculation.
+workbook_inference.py  the agent that names the model, and the checks on what it returns.  Spends money.
 workflow_service.py  submissions, bindings, benchmarks, jobs, pricing runs, reports.
 workflow_api.py      HTTP surface for the workflow, beside the existing internal tools.
 workbench_store.py   additive SQLite persistence; immutable evidence stays immutable.
 workbench_types.py   the shared wire contracts.
 report_templates.py  the two source-matched report templates and the PDF export.
 
+samples/             two runnable submissions: one trade, and a case table.
 validation_database.py  PDF -> tables, values and legacy candidates, with provenance.
 benchmark_extract.py    position-aware benchmark import, content-addressed.
 document_to_graph_claude.py  bounded original-PDF ingestion for one model
@@ -304,6 +434,8 @@ browser and the Excel recalculation path needs Excel; the tests that need either
 themselves where it is absent.
 
 ```
+python samples/run_submission.py        # one trade, against a Murex figure
+python samples/run_cases.py             # a workbook carrying its own cases
 python model_graph.py validate                          # every record, draft stage
 python model_graph.py export                            # refresh the workbench's view data
 python model_graph.py approve "<model>" --approver "<name>"
@@ -312,8 +444,22 @@ python model_research.py batch --models models.txt --budget 4.50
 python retrieval_agent.py "How does Heston relate to Black-Scholes?"
 ```
 
-Research costs real money: roughly $2–3 per model for a full pass, and nothing at all
-thereafter. Pricing, workbook execution, extraction and reporting are entirely local.
+Two things cost real money. Research is roughly $2–3 per model for a full pass, and
+nothing at all thereafter. Workbook inference is a few cents per *distinct* workbook —
+around $0.07 and half a minute for a single-trade sheet — and nothing to re-upload one
+already decided. Pricing, workbook execution, extraction and reporting are entirely local.
+
+Inference reads three optional variables, and refuses a value outside its range rather
+than silently clamping it:
+
+| Variable | Default | Range |
+|---|---|---|
+| `QM_INFERENCE_MODEL` | `claude-sonnet-5` | any model the Claude CLI accepts |
+| `QM_INFERENCE_TIMEOUT` | `120` | 1–300 seconds |
+| `QM_INFERENCE_BUDGET_USD` | `0.50` | above 0, at most $5, per call |
+
+The test suite stays offline: a suite-wide autouse barrier makes any unreplaced call to
+the inference provider a failed assertion, so a test cannot spend by forgetting to stub.
 
 ## What this replaced, and why
 

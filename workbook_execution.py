@@ -13,21 +13,254 @@ import zipfile
 from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
-from pricing_engine import ADAPTERS
+from pricing_engine import ADAPTERS, requirements
+from workbook_specification import missing, numeric, DAY_COUNTS
 
 ALLOWED_FUNCTIONS = frozenset('ABS ACOS AND ASIN ATAN AVERAGE CEILING COS COUNT COUNTA DATE DATEDIF DAY DAYS EXP FACT FLOOR IF IFERROR INDEX INT ISBLANK ISERROR ISNUMBER LEFT LEN LN LOG LOG10 LOOKUP MATCH MAX MID MIN MOD MONTH NORM.DIST NORM.S.DIST NORM.INV NORM.S.INV NOT OR PI POWER PRODUCT RIGHT ROUND ROUNDDOWN ROUNDUP ROW ROWS SIGN SIN SQRT SUM SUMIF SUMIFS SUMPRODUCT TAN TEXT TODAY TRUNC VALUE VLOOKUP XLOOKUP YEAR YEARFRAC'.split()) - {"TODAY"}
 ALIASES = {
-    "spot": ["spot", "spot price", "underlying price"], "strike": ["strike", "strike price"],
+    "spot": ["spot", "spot price", "underlying price", "spot rate", "fx spot"], "strike": ["strike", "strike price", "strike rate"],
     "volatility": ["volatility", "sigma"], "risk_free_rate": ["risk free rate", "risk_free_rate", "r"],
     "dividend_yield": ["dividend yield", "dividend_yield", "q"], "option_type": ["option type", "put/call"],
     "valuation_date": ["valuation date", "as of date", "valuation_date"], "expiry_date": ["expiry date", "maturity date"],
     "delivery_date": ["delivery date"], "day_count": ["day count"], "currency": ["currency"],
     "forward": ["forward", "forward price"], "discount_factor": ["discount factor"],
     "domestic_discount_factor": ["domestic discount factor"], "foreign_discount_factor": ["foreign discount factor"],
+    "domestic_rate": ["domestic rate", "domestic interest rate", "home interest rate"],
+    "foreign_rate": ["foreign rate", "foreign interest rate"],
+    "day_count_basis": ["day-count basis", "day count basis"],
+    "quote_basis": ["quote basis", "quotation basis"],
 }
+ALLOWED_FUNCTIONS = ALLOWED_FUNCTIONS | {"LOWER", "UPPER", "TRIM", "COUNTIF", "COUNTIFS", "COUNTBLANK", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL", "NETWORKDAYS", "NETWORKDAYS.INTL", "WEEKDAY"}
+ALIASES.update({
+    "settlement_date": ["settlement date"],
+    "include_settlement_date_flows": ["include settlement date flows"],
+    "unit": ["output unit", "unit"], "quotation_basis": ["quotation basis"],
+    "sign_convention": ["sign convention"],
+})
+# A developer's own claimed result. Kept OUT of ALIASES: those keys drive the
+# input label scan, and "value" offered as an input candidate would be wrong.
+OUTPUT_ALIASES = {"declared_value": ["value", "price", "model value", "model price",
+                                     "computed value", "calculated value", "declared value",
+                                     "npv", "present value", "fair value", "premium", "result"]}
+MAX_CASES = 500
+MAX_HEADER_SCAN_ROWS = 200
+MAX_EVIDENCE_CELLS = 1200
+MAX_EVIDENCE_CHARS = 140000
 
 
-def inspect_workbook(path):
+def normalise(text):
+    """The one spelling rule, shared by the label scan and the header scan."""
+    return str(text).strip().lower().replace("_", " ")
+
+
+ALIAS_INDEX = {normalise(a): p for p, aliases in ALIASES.items() for a in aliases}
+OUTPUT_INDEX = {normalise(a): "declared_value" for a in OUTPUT_ALIASES["declared_value"]}
+
+
+def _cell_value(cell):
+    value = cell.value
+    if value is None: return None
+    if hasattr(value, "isoformat"): return value.isoformat()[:10]
+    if isinstance(value, str) and not value.strip(): return None
+    return value
+
+
+def detect_case_tables(workbook):
+    """Header rows that name several model inputs and at least one output.
+
+    A developer submitting test cases writes them as a table: one row per case,
+    a column per parameter, and a column holding the result they claim. Finding
+    that is what lets the framework price each of their cases rather than one
+    scalar trade read off a label.
+    """
+    tables = []
+    for sheet in workbook:
+        for row in sheet.iter_rows(min_row=1, max_row=min(sheet.max_row, MAX_HEADER_SCAN_ROWS)):
+            columns, declared, unmapped = {}, [], []
+            for cell in row:
+                if not isinstance(cell.value, str) or not cell.value.strip(): continue
+                key = normalise(cell.value)
+                if key in ALIAS_INDEX: columns.setdefault(ALIAS_INDEX[key], []).append(cell.column_letter)
+                elif key in OUTPUT_INDEX: declared.append(cell.column_letter)
+                else: unmapped.append({"column": cell.column_letter, "header": cell.value.strip()})
+            # Two named inputs and a result is a table; either alone is a caption.
+            if len(columns) < 2 or not declared: continue
+            header_row = row[0].row
+            table = {"sheet": sheet.title, "header_row": header_row,
+                     "columns": {p: c[0] for p, c in sorted(columns.items())},
+                     "duplicate_columns": sorted(p for p, c in columns.items() if len(c) > 1),
+                     "declared_column": declared[0], "duplicate_declared": declared[1:],
+                     "unmapped_columns": unmapped, "rows": [], "blockers": []}
+            watched = list(table["columns"].values()) + [table["declared_column"]]
+            for data in sheet.iter_rows(min_row=header_row + 1, max_row=sheet.max_row):
+                number = data[0].row
+                present = {c: _cell_value(sheet[f"{c}{number}"]) for c in watched}
+                # A wholly empty row ends the table. A partly empty one is a case
+                # that cannot run, named as such - ending there would silently
+                # drop every case below it.
+                if all(v is None for v in present.values()): break
+                if len(table["rows"]) >= MAX_CASES:
+                    table["blockers"].append(f"Case table exceeds {MAX_CASES} rows; split the submission")
+                    break
+                values, blockers = {}, []
+                for parameter, column in table["columns"].items():
+                    if present[column] is None: blockers.append(f"{sheet.title} row {number}: no value for {parameter}")
+                    else: values[parameter] = present[column]
+                claimed = present[table["declared_column"]]
+                if claimed is None: blockers.append(f"{sheet.title} row {number}: no declared output")
+                elif isinstance(claimed, bool) or not isinstance(claimed, (int, float)):
+                    blockers.append(f"{sheet.title} row {number}: declared output is not a number")
+                    claimed = None
+                table["rows"].append({"row": number, "label": f"{sheet.title} row {number}",
+                                      "values": values, "declared": claimed, "blockers": blockers})
+            if table["rows"]: table["first_row"], table["last_row"] = table["rows"][0]["row"], table["rows"][-1]["row"]
+            else: table["blockers"].append(f"Case table at {sheet.title} row {header_row} has no data rows")
+            tables.append(table)
+    return tables
+
+
+def _reference_key(reference, sheet):
+    """Resolve a scalar formula reference without evaluating workbook code."""
+    if "!" in reference:
+        sheet, reference = reference.rsplit("!", 1)
+        sheet = sheet.strip("'").replace("''", "'")
+    reference = reference.replace("$", "").upper()
+    return (sheet, reference) if re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", reference) else None
+
+
+def plausible_input(parameter, value):
+    """Exclude headings, prose and missing markers without converting unknown conventions."""
+    if missing(value): return False
+    if parameter.endswith('_date'):
+        from datetime import date
+        try: date.fromisoformat(value); return True
+        except (TypeError, ValueError): return False
+    if parameter == 'day_count': return value in DAY_COUNTS or type(value) is int and value in (360, 365)
+    if parameter == 'currency': return isinstance(value, str) and bool(re.fullmatch(r'[A-Z]{3}', value))
+    if parameter == 'option_type': return isinstance(value, str) and value.lower() in ('call', 'put')
+    if parameter == 'include_settlement_date_flows': return type(value) is bool
+    if parameter in ('quote_basis', 'quotation_basis', 'sign_convention', 'unit'): return isinstance(value, str) and len(value) < 60
+    return numeric(value)
+
+
+def dependency_cells(reference, sheet, named_ranges=None):
+    """Resolve bounded ranges/names as well as scalar references for provenance tracing."""
+    from openpyxl.utils.cell import range_boundaries, get_column_letter
+    if reference in (named_ranges or {}):
+        result = []
+        for item in named_ranges[reference]: result += dependency_cells(item['range'], item['sheet'])
+        return result
+    if '!' in reference:
+        sheet, reference = reference.rsplit('!', 1)
+        sheet = sheet.strip("'").replace("''", "'")
+    reference = reference.replace('$', '').upper()
+    if not re.fullmatch(r'[A-Z]{1,3}[1-9]\d*(?::[A-Z]{1,3}[1-9]\d*)?', reference): return []
+    left, top, right, bottom = range_boundaries(reference)
+    if (right-left+1)*(bottom-top+1) > 10000: return []
+    return [(sheet, f'{get_column_letter(c)}{r}') for r in range(top,bottom+1) for c in range(left,right+1)]
+
+
+def trace_output(inspection, output):
+    formulas = {(f['sheet'], f['cell']): f for f in inspection['formulas']}
+    pending, visited = [(output['sheet'], output['cell'])], set()
+    while pending and len(visited) < 20000:
+        key = pending.pop()
+        if key in visited: continue
+        visited.add(key)
+        formula = formulas.get(key)
+        if formula:
+            for reference in formula['dependencies']:
+                pending.extend(dependency_cells(reference, key[0], inspection.get('named_ranges')))
+    return visited
+
+
+def infer_option_model(formulas, inputs, axis):
+    """Model identity uses distinguishing inputs; execution metadata is separate.
+
+    FX rate labels must actually feed a connected normal/log pricing expression.
+    The evidence is retained so the UI can explain the inference. This identifies
+    the intended model family, not the correctness of the implementation.
+    """
+    available = set(inputs) | axis
+    text = " ".join(f["formula"].upper() for f in formulas)
+    if not ("NORM" in text and "LN(" in text): return [], []
+    signatures = {
+        "black_scholes_merton": {"spot", "strike", "volatility", "risk_free_rate", "dividend_yield"},
+        "black_forward": {"forward", "strike", "volatility", "discount_factor"},
+        "garman_kohlhagen": {"spot", "strike", "volatility", "domestic_discount_factor", "foreign_discount_factor"},
+    }
+    candidates = [a for a, keys in signatures.items() if keys <= available]
+    evidence = []
+    rate_keys = {"spot", "strike", "volatility", "domestic_rate", "foreign_rate"}
+    if rate_keys <= set(inputs) and all(len(inputs[k]) == 1 for k in rate_keys):
+        required_cells = {(inputs[k][0]["sheet"], inputs[k][0]["cell"]) for k in rate_keys}
+        by_cell = {(f["sheet"], f["cell"]): f for f in formulas}
+        for formula in formulas:
+            if "NORM" not in formula["formula"].upper(): continue
+            pending, visited, expressions = [(formula["sheet"], formula["cell"])], set(), []
+            while pending and len(visited) < 4096:
+                key = pending.pop()
+                if key is None or key in visited: continue
+                visited.add(key)
+                if key in by_cell:
+                    node = by_cell[key]
+                    expressions.append(node["formula"].upper())
+                    pending.extend(_reference_key(r, node["sheet"]) for r in node["dependencies"])
+            connected = " ".join(expressions)
+            if required_cells <= visited and "LN(" in connected and "EXP(" in connected:
+                if "garman_kohlhagen" not in candidates: candidates.append("garman_kohlhagen")
+                evidence.append(f"{formula['sheet']}!{formula['cell']}: normal-CDF/log option expression depends on spot, strike, volatility and separate domestic/foreign rates")
+    if candidates and not evidence:
+        evidence.append("Normal-CDF/log option formulas and distinguishing labelled model inputs")
+    return candidates, evidence
+
+
+def infer_fx_conventions(formulas, inputs):
+    """Recognise explicit rate discounting and Actual/N time arithmetic.
+
+    Match expressions after substituting labelled cells, never filenames, cell
+    positions, or example values. Unrecognised conventions remain unresolved.
+    Derived entries deliberately have no writable cell mapping.
+    """
+    symbols = {(v[0]["sheet"], v[0]["cell"]): k.upper() for k, v in inputs.items() if len(v) == 1}
+    def expression(formula):
+        parts = []
+        for token in Tokenizer(formula["formula"]).items:
+            if token.type == "WSPACE": continue
+            if token.type == "OPERAND" and token.subtype == "RANGE":
+                key = _reference_key(token.value, formula["sheet"])
+                parts.append(symbols.get(key, token.value.replace("$", "").upper()))
+            else: parts.append(token.value.upper().replace("_XLFN.", ""))
+        return "".join(parts)
+    times = []
+    for formula in formulas:
+        if expression(formula) == "(EXPIRY_DATE-VALUATION_DATE)/DAY_COUNT_BASIS":
+            times.append(formula)
+            symbols[(formula["sheet"], formula["cell"])] = "TIME_TO_EXPIRY"
+    if not times: return {}, []
+    discounted = [f for f in formulas if all(s in expression(f) for s in (
+        "EXP(-DOMESTIC_RATE*TIME_TO_EXPIRY)", "EXP(-FOREIGN_RATE*TIME_TO_EXPIRY)", "NORM.S.DIST("))]
+    if not discounted: return {}, []
+    derived, evidence = {}, []
+    def add(key, value, reason):
+        if key not in inputs:
+            derived[key] = {"value": value, "derived": True, "reason": reason}
+            evidence.append(reason)
+    basis = inputs.get("day_count_basis", [])
+    if len(basis) == 1 and basis[0]["value"] in (360, 365):
+        add("day_count", {360: "Actual360", 365: "Actual365Fixed"}[basis[0]["value"]],
+            f"{times[0]['sheet']}!{times[0]['cell']}: actual date difference divided by {basis[0]['value']}")
+    expiry = inputs.get("expiry_date", [])
+    if len(expiry) == 1:
+        add("delivery_date", expiry[0]["value"],
+            f"{discounted[0]['sheet']}!{discounted[0]['cell']}: both currency legs discounted to expiry")
+    add("rate_compounding", "continuous", "Domestic and foreign rates enter exponential discount factors EXP(-rate*time)")
+    return derived, evidence
+
+
+def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
+    evidence_limit = MAX_EVIDENCE_CELLS if evidence_limit is None else evidence_limit
+    evidence_chars_limit = MAX_EVIDENCE_CHARS if evidence_chars_limit is None else evidence_chars_limit
     path = Path(path)
     if path.suffix.lower() != ".xlsx": raise ValueError("Only formula-based .xlsx workbooks are supported")
     if path.stat().st_size > 50*1024*1024: raise ValueError("Workbook exceeds 50 MB")
@@ -38,11 +271,41 @@ def inspect_workbook(path):
             raise ValueError("Macros, embedded objects, external links and connections are unsupported")
     wb = load_workbook(path, data_only=False, keep_links=False)
     formulas, blocked, inputs = [], [], {}
+    evidence_cells, evidence_chars, omitted_cells = [], 0, 0
+    evidence_truncated = False
     try:
+        named_ranges = {}
+        for name, definition in wb.defined_names.items():
+            if definition.type == 'RANGE':
+                named_ranges[name] = [{'sheet': s, 'range': r.replace('$','')} for s,r in definition.destinations]
         for sheet in wb:
             if sheet.max_row * sheet.max_column > 1_000_000: raise ValueError("Worksheet is too large to inspect safely")
+        # Detected first, because the label scan below reads the cell to the
+        # RIGHT of every label it recognises. Over a header row that makes
+        # `spot price | strike price` yield spot="strike price" - a second hit
+        # for spot, which is ambiguity, which is permanent needs_review on
+        # every correctly formed case table. The table's own region is its own.
+        case_tables = detect_case_tables(wb)
+        claimed = {(t["sheet"], r) for t in case_tables
+                   for r in range(t["header_row"], t.get("last_row", t["header_row"]) + 1)}
+        for sheet in wb:
             for row in sheet:
                 for cell in row:
+                    if cell.value is not None:
+                        value = _cell_value(cell)
+                        clipped = isinstance(value, str) and len(value) > 2000
+                        entry = {"sheet": sheet.title, "cell": cell.coordinate,
+                                 "value": value[:2000] if clipped else value,
+                                 "type": cell.data_type, "number_format": cell.number_format}
+                        size = len(json.dumps(entry, default=str))
+                        if len(evidence_cells) < evidence_limit and evidence_chars + size <= evidence_chars_limit:
+                            evidence_cells.append(entry)
+                            evidence_chars += size
+                            evidence_truncated |= clipped
+                        else:
+                            omitted_cells += 1
+                            evidence_truncated = True
+                    if (sheet.title, cell.row) in claimed and cell.data_type != "f": continue
                     value = cell.value
                     if cell.data_type == "f":
                         if not isinstance(value, str): raise ValueError("Array/data-table formulas require manual conversion")
@@ -56,28 +319,126 @@ def inspect_workbook(path):
                         key = value.strip().lower().replace("_", " ")
                         for parameter, aliases in ALIASES.items():
                             if key in [a.replace("_", " ") for a in aliases]:
-                                neighbour = sheet.cell(cell.row, cell.column+1)
-                                if neighbour.value is not None and neighbour.data_type != "f":
-                                    inputs.setdefault(parameter, []).append({"sheet": sheet.title, "cell": neighbour.coordinate,
-                                        "value": neighbour.value.isoformat()[:10] if hasattr(neighbour.value, "isoformat") else neighbour.value,
-                                        "scale": 1, "number_format": neighbour.number_format})
+                                next_col = cell.column + 1
+                                for merged in sheet.merged_cells.ranges:
+                                    if cell.coordinate in merged: next_col = merged.max_col + 1; break
+                                neighbour = sheet.cell(cell.row, next_col)
+                                # Direct linked summaries share their original source; equal hardcodes do not.
+                                seen = set()
+                                while neighbour.data_type == 'f' and (neighbour.parent.title, neighbour.coordinate) not in seen:
+                                    seen.add((neighbour.parent.title, neighbour.coordinate))
+                                    ref = _reference_key(neighbour.value[1:], neighbour.parent.title)
+                                    if not ref or ref[0] not in wb.sheetnames: break
+                                    neighbour = wb[ref[0]][ref[1]]
+                                value = _cell_value(neighbour)
+                                if neighbour.data_type != 'f' and plausible_input(parameter, value):
+                                    candidate = {"sheet": neighbour.parent.title, "cell": neighbour.coordinate,
+                                                 "value": value, "scale": 1, "number_format": neighbour.number_format}
+                                    bucket = inputs.setdefault(parameter, [])
+                                    if not any((v['sheet'],v['cell']) == (candidate['sheet'],candidate['cell']) for v in bucket): bucket.append(candidate)
+        for name, destinations in named_ranges.items():
+            parameter = ALIAS_INDEX.get(normalise(name))
+            if not parameter or len(destinations) != 1: continue
+            destination = destinations[0]
+            if ':' in destination['range'] or destination['sheet'] not in wb.sheetnames: continue
+            cell = wb[destination['sheet']][destination['range']]
+            value = _cell_value(cell)
+            if cell.data_type != 'f' and plausible_input(parameter, value):
+                bucket = inputs.setdefault(parameter, [])
+                candidate = {'sheet': cell.parent.title, 'cell': cell.coordinate, 'value': value, 'scale': 1, 'number_format': cell.number_format}
+                if not any((v['sheet'],v['cell']) == (candidate['sheet'],candidate['cell']) for v in bucket): bucket.append(candidate)
+        # Structural ambiguity is kept apart from `ambiguous_inputs`, whose
+        # meaning ("this parameter matched more than one cell") the workbench
+        # renders as fixed prose.
+        ambiguous_structure = []
+        if len(case_tables) > 1:
+            ambiguous_structure.append("More than one case table: " + "; ".join(
+                f"{t['sheet']} row {t['header_row']}" for t in case_tables))
+        table = case_tables[0] if len(case_tables) == 1 else None
+        if table:
+            ambiguous_structure += [f"{p}: named by more than one case-table column" for p in table["duplicate_columns"]]
+            if table["duplicate_declared"]:
+                ambiguous_structure.append("More than one declared-output column: " + ", ".join(
+                    [table["declared_column"]] + table["duplicate_declared"]))
+        # A parameter the case table carries varies per case, so the table wins
+        # over any workbook-level label for it - and is therefore not ambiguous.
+        axis = set(table["columns"]) if table else set()
+        overrides = sorted(k for k in inputs if k in axis)
         formula_text = " ".join(f["formula"].upper() for f in formulas)
-        candidates = []
-        if "NORM" in formula_text and "LN(" in formula_text:
-            for adapter in ("black_scholes_merton", "garman_kohlhagen", "black_forward"):
-                required = set(ADAPTERS[adapter]["required"])
-                if required.issubset(inputs): candidates.append(adapter)
+        candidates, inference_evidence = infer_option_model(formulas, inputs, axis)
+        derived = {}
+        if candidates == ["garman_kohlhagen"]:
+            derived, conventions_evidence = infer_fx_conventions(formulas, inputs)
+            inference_evidence += conventions_evidence
+        unresolved = []
+        if not candidates and "NORM" in formula_text and "LN(" in formula_text:
+            available = set(inputs) | axis
+            options = ("black_scholes_merton", "garman_kohlhagen", "black_forward")
+            if not candidates:
+                nearest = min(options, key=lambda a: len(set(ADAPTERS[a]["required"]) - available))
+                missing = sorted(set(ADAPTERS[nearest]["required"]) - available)
+                where = f"Case table at {table['sheet']} row {table['header_row']}" if table else "No case table found"
+                unresolved.append(f"{where}; {', '.join(missing)} "
+                                  f"{'is' if len(missing) == 1 else 'are'} neither a column nor a labelled value "
+                                  f"(closest adapter: {nearest})")
         # A generic discounted sum cannot unambiguously identify an IRS.
-        mapping = {k:v[0] for k,v in inputs.items() if len(v)==1}
-        ambiguous = [k for k,v in inputs.items() if len(v)>1]
+        mapping = {k:v[0] for k,v in inputs.items() if len(v)==1 and k not in axis}
+        mapping.update(derived)
+        ambiguous = [k for k,v in inputs.items() if len(v)>1 and k not in axis]
+        pricing_blockers = []
+        if len(candidates) == 1:
+            constants = {k: v["value"] for k, v in mapping.items()}
+            rows = table["rows"] if table else [{"values": {}, "blockers": []}]
+            for row in rows:
+                pricing_blockers += row["blockers"] + requirements(candidates[0], {**constants, **row["values"]})
+            pricing_blockers = list(dict.fromkeys(pricing_blockers + blocked))
+        else:
+            pricing_blockers = ["Model identity requires review"]
         return {"workbook_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "formulas": formulas,
+                "named_ranges": named_ranges,
+                "layout": [{"sheet": s.title, "merged_ranges": [str(r) for r in s.merged_cells.ranges],
+                            "tables": [{"name": t.name, "range": t.ref} for t in s.tables.values()]} for s in wb],
+                "workbook_evidence": {"cells": evidence_cells, "truncated": evidence_truncated,
+                                      "omitted_cells": omitted_cells},
+                "inference_method": "deterministic_hints",
                 "input_candidates": inputs, "suggested_inputs": mapping, "adapter_candidates": candidates,
                 "ambiguous_inputs": ambiguous, "blocked": blocked,
-                "state": "identified" if len(candidates)==1 and not ambiguous and not blocked else "needs_review"}
+                "case_tables": case_tables, "case_table": table, "overrides": overrides,
+                "unmapped_columns": table["unmapped_columns"] if table else [],
+                "ambiguous_structure": ambiguous_structure, "unresolved": unresolved,
+                "inference_evidence": inference_evidence, "pricing_blockers": pricing_blockers,
+                "pricing_readiness": "blocked" if pricing_blockers or ambiguous or ambiguous_structure else "ready",
+                "state": "identified" if (len(candidates)==1 and not ambiguous and not blocked
+                                          and not ambiguous_structure and not unresolved) else "needs_review"}
     finally: wb.close()
 
 
-def validate_binding(path, binding, inputs=None):
+def validate_case_inputs(binding, inputs):
+    """Pure dict work: is every input this case needs actually pinned down?
+
+    Separated from the structural checks because it runs once per case, while
+    the structural half re-walks every cell of a workbook that may be 50 MB.
+    """
+    issues = []
+    # A parameter carried by a case-table column varies per case by design, so
+    # it is pinned by the column rather than by a workbook-wide convention.
+    written = set(binding.get("input_cells", {})) | set((binding.get("case_axis") or {}).get("columns", {}))
+    for key, value in (inputs or {}).items():
+        if isinstance(value,(dict,list)) and binding.get('structured_cells'):
+            from workbook_specification import flatten_inputs, get_path
+            mapped={m['path'] for m in binding['structured_cells']}
+            for path,leaf in flatten_inputs({key:value}).items():
+                try: fixed=get_path(binding.get('conventions',{}),path)
+                except (KeyError,IndexError,TypeError): fixed=None
+                if path not in mapped and fixed != leaf:
+                    issues.append(f'{path}: neither mapped nor explicitly fixed in workbook conventions')
+            continue
+        if key not in written and binding.get("conventions", {}).get(key) != value:
+            issues.append(f"{key}: neither mapped nor explicitly fixed in workbook conventions")
+    return issues
+
+
+def validate_binding_structure(path, binding):
     inspection = inspect_workbook(path)
     issues = list(inspection["blocked"])
     if inspection["workbook_sha256"] != binding["workbook_sha256"]: issues.append("Workbook hash changed")
@@ -96,13 +457,28 @@ def validate_binding(path, binding, inputs=None):
                 if kind == "input_cells" and cell.data_type == "f": issues.append(f"{name}: cannot overwrite a formula")
                 if kind == "output_cells" and cell.data_type != "f": issues.append(f"{name}: output must be a formula cell")
                 if float(mapping.get("scale", 1)) == 0: issues.append(f"{name}: scale cannot be zero")
-        if "value" not in binding.get("output_cells", {}): issues.append("Map the base valuation output as value")
-        if inputs:
-            for key, value in inputs.items():
-                if key not in binding.get("input_cells", {}) and binding.get("conventions", {}).get(key) != value:
-                    issues.append(f"{key}: neither mapped nor explicitly fixed in workbook conventions")
+        if binding.get('structured_cells'):
+            from workbook_specification import extract_structured
+            _, _, errors = extract_structured(inspection['workbook_evidence'], binding['structured_cells'])
+            issues.extend(errors)
+        if "value" not in binding.get("output_cells", {}) and not (binding.get("case_axis") or {}).get("declared"):
+            issues.append("Map the base valuation output as value")
+        axis = binding.get("case_axis") or {}
+        for name, column in sorted(axis.get("columns", {}).items()):
+            letter = column.get("column") if isinstance(column, dict) else column
+            if axis.get("sheet") not in wb.sheetnames or not re.fullmatch(r"[A-Z]{1,3}", str(letter or "")):
+                issues.append(f"{name}: invalid case-table sheet/column")
+        if axis and not (isinstance(axis.get("first_row"), int) and isinstance(axis.get("last_row"), int)
+                         and 0 < axis["first_row"] <= axis["last_row"]):
+            issues.append("case_axis: first_row and last_row must be a positive ascending range")
     finally: wb.close()
     return issues
+
+
+def validate_binding(path, binding, inputs=None):
+    """The whole check, structure and inputs. Kept as it was for single-case
+    callers; `execute_job` splits the two so one walk covers every case."""
+    return validate_binding_structure(path, binding) + validate_case_inputs(binding, inputs)
 
 
 def _remove_when_released(directory, timeout=30):
@@ -151,6 +527,36 @@ def _excel_worker(payload):
                 from datetime import datetime
                 value = datetime.fromisoformat(value)
             book.Worksheets(mapping["sheet"]).Range(mapping["cell"]).Value = value
+        from workbook_specification import get_path, decode_value
+        from openpyxl.utils.cell import range_boundaries
+        from datetime import datetime
+        writes = {}
+        for mapping in payload['binding'].get('structured_cells', []):
+            path = mapping['path']
+            value = get_path(payload['inputs'], path)
+            left, top, right, bottom = range_boundaries(mapping['range'])
+            target_range = book.Worksheets(mapping['sheet']).Range(mapping['range'])
+            original = target_range.Value
+            original = [[original]] if left == right and top == bottom else [list(r) for r in original]
+            # Keep explicit pay/receive spellings and empty fixing objects unchanged on the base run.
+            comparable = [[v.isoformat()[:10] if hasattr(v,'isoformat') else v for v in r] for r in original]
+            if decode_value(path, comparable) == value: continue
+            if isinstance(value, dict):
+                matrix = [[json.dumps(value)]] if left == right and top == bottom else [[d, v] for d,v in value.items()]
+            elif isinstance(value, list): matrix = [[v] for v in value] if left == right else [value]
+            else:
+                if path.endswith('.payer') and isinstance(original[0][0], str) and original[0][0].lower() in ('pay','receive'):
+                    value = 'pay' if value else 'receive'
+                matrix = [[value]]
+            if len(matrix) != bottom-top+1 or any(len(r) != right-left+1 for r in matrix):
+                raise ValueError(f'{path}: mutation would change the bound range shape')
+            for r, row in enumerate(matrix):
+                for c, value in enumerate(row):
+                    if isinstance(value, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', value): value = datetime.fromisoformat(value)
+                    key = (mapping['sheet'], top+r, left+c)
+                    if key in writes and writes[key] != value: raise ValueError('Conflicting mutations to a shared source cell')
+                    writes[key] = value
+        for (sheet, row, col), value in writes.items(): book.Worksheets(sheet).Cells(row,col).Value = value
         excel.CalculateFullRebuild()
         result = {}
         for key, mapping in payload["binding"]["output_cells"].items():

@@ -205,6 +205,48 @@ qf:DiscountedCashFlowDCFModel a qf:QuantitativeModel ;
     qf:reviewStatus qf:NeedsReview ;
     skos:definition "A valuation framework that determines the value of an asset, project, or firm as the present value of its expected future cash flows, discounted at a rate reflecting their risk and the time value of money; it is a general present-value approach rather than a single closed-form pricing formula like option-pricing or structural credit models." .
 
+qf:FixedRateCashflowStream a qf:QuantitativeModel ;
+    rdfs:label "Fixed-rate cashflow stream" ;
+    qf:cardId "c7a910ea-8505-529e-90fb-09cd9e2afb3d" ;
+    qf:cardPayload "{\"applicability\": [], \"assumptions\": [], \"calibration_methodology\": [], \"calibration_parameters\": [], \"card_id\": \"c7a910ea-8505-529e-90fb-09cd9e2afb3d\", \"conventions\": [], \"definition\": \"Provisional knowledge card for the registered Fixed-rate cashflow stream pricing adapter; methodology requires evidence-backed enrichment.\", \"equations\": [], \"field_status\": {\"applicability\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"assumptions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_parameters\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"conventions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"definition\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"equations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"inputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"instruments\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"label\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"limitations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"outputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"sources\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"validation_specification\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}}, \"inputs\": [], \"instruments\": [], \"label\": \"Fixed-rate cashflow stream\", \"legacy_review_status\": \"Draft\", \"limitations\": [], \"methodology\": [], \"model_uri\": \"http://learning.local/quantmodel#FixedRateCashflowStream\", \"not_applicable\": [], \"not_determined\": [\"instruments\", \"applicability\", \"equations\", \"methodology\", \"inputs\", \"outputs\", \"conventions\", \"calibration_parameters\", \"calibration_methodology\", \"assumptions\", \"limitations\", \"validation_specification\", \"sources\"], \"outputs\": [], \"review_status\": \"NeedsReview\", \"revision\": 1, \"schema_version\": 2, \"sources\": [], \"validation_specification\": []}" ;
+    qf:cardRevision 1 ;
+    qf:fieldNotDetermined "applicability",
+        "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "instruments",
+        "limitations",
+        "methodology",
+        "outputs",
+        "sources",
+        "validation_specification" ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Provisional knowledge card for the registered Fixed-rate cashflow stream pricing adapter; methodology requires evidence-backed enrichment." .
+
+qf:GarmanKohlhagenFX a qf:QuantitativeModel ;
+    rdfs:label "Garman-Kohlhagen FX" ;
+    qf:cardId "8acc3267-becd-5228-9997-e2d788829b52" ;
+    qf:cardPayload "{\"applicability\": [], \"assumptions\": [], \"calibration_methodology\": [], \"calibration_parameters\": [], \"card_id\": \"8acc3267-becd-5228-9997-e2d788829b52\", \"conventions\": [], \"definition\": \"Provisional knowledge card for the registered Garman-Kohlhagen FX pricing adapter; methodology requires evidence-backed enrichment.\", \"equations\": [], \"field_status\": {\"applicability\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"assumptions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_parameters\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"conventions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"definition\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"equations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"inputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"instruments\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"label\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"limitations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"outputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"sources\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"validation_specification\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}}, \"inputs\": [], \"instruments\": [], \"label\": \"Garman-Kohlhagen FX\", \"legacy_review_status\": \"Draft\", \"limitations\": [], \"methodology\": [], \"model_uri\": \"http://learning.local/quantmodel#GarmanKohlhagenFX\", \"not_applicable\": [], \"not_determined\": [\"instruments\", \"applicability\", \"equations\", \"methodology\", \"inputs\", \"outputs\", \"conventions\", \"calibration_parameters\", \"calibration_methodology\", \"assumptions\", \"limitations\", \"validation_specification\", \"sources\"], \"outputs\": [], \"review_status\": \"NeedsReview\", \"revision\": 1, \"schema_version\": 2, \"sources\": [], \"validation_specification\": []}" ;
+    qf:cardRevision 1 ;
+    qf:fieldNotDetermined "applicability",
+        "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "instruments",
+        "limitations",
+        "methodology",
+        "outputs",
+        "sources",
+        "validation_specification" ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Provisional knowledge card for the registered Garman-Kohlhagen FX pricing adapter; methodology requires evidence-backed enrichment." .
+
 qf:HestonModel1993 a qf:QuantitativeModel ;
     rdfs:label "Heston Model (1993)" ;
     qf:draftedBy "model_research/claude-sonnet-5" ;

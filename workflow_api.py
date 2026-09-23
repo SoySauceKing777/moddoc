@@ -46,6 +46,16 @@ def handle(handler, method):
                 handler.send_header("Content-Length",str(len(content)))
                 handler.end_headers(); handler.wfile.write(content)
                 return True
+            elif resource == "submission" and len(parts)>2 and parts[2]=="cases":
+                # A store read, not a re-inspection: `upload` already persisted
+                # the whole inspection, and re-walking the workbook to answer a
+                # GET would re-walk 50 MB.
+                record = workflow.store.get("submission", identifier)
+                result = {k: record.get(k) for k in ("state","case_table","case_tables","unmapped_columns",
+                                                     "ambiguous_inputs","ambiguous_structure","unresolved",
+                                                     "overrides","suggested_inputs","adapter_candidates",
+                                                     "inference","inference_evidence","pricing_blockers","pricing_readiness",
+                                                     "identity_basis","inferred_model_name")}
             elif resource in ("submission","binding","job","report","benchmark","card_snapshot","pricing_run"):
                 result = workflow.store.get(resource,identifier) if identifier else workflow.store.list(resource)
             else: raise KeyError("Unknown resource")
@@ -55,10 +65,23 @@ def handle(handler, method):
             payload = json.loads(handler.rfile.read(length))
             if resource=="submission" and identifier is None:
                 result = workflow.upload(payload["name"],payload["content"])
+            elif resource=="submission" and identifier and parts[-1]=="reinspect":
+                result = workflow.reinspect(identifier)
+            elif resource=="submission" and identifier and parts[-1]=="analyse":
+                result = workflow.analyse(identifier,reviewed_by=payload.get('reviewed_by'))
             elif resource=="binding": result = workflow.bind(payload["submission_id"],payload)
             elif resource=="benchmark": result = workflow.save_benchmark(payload)
             elif resource=="job" and identifier and parts[-1]=="cancel": result=workflow.cancel(identifier)
-            elif resource=="job": result=workflow.start(payload["submission_id"],payload["benchmark_id"])
+            elif resource=="job":
+                # `cases: "workbook"` runs everything the submission itself
+                # carries, so a client with twenty cases does not enumerate
+                # twenty ids by hand.
+                identifiers = payload.get("benchmark_ids")
+                if payload.get("cases") == "workbook":
+                    bound = workflow.store.get("submission", payload["submission_id"])
+                    identifiers = workflow.store.get("binding", bound["binding_id"]).get("case_benchmark_ids")
+                    if not identifiers: raise ValueError("This submission carries no case table")
+                result=workflow.start(payload["submission_id"], identifiers or payload["benchmark_id"])
             elif resource=="cards" and identifier and parts[-1]=="approve":
                 result=model_cards.approve_card(identifier,payload["reviewer"],workflow.store)
             elif resource=="cards":

@@ -49,6 +49,7 @@
           letter-spacing: .02em; }
   .chip.approved { color: var(--ok); } .chip.needsreview { color: var(--warn); }
   .chip.draft { color: var(--draft); } .chip.gapchip { color: var(--gap); }
+  .chip.bandwarn { color: var(--warn); }
   .field { border-top: 1px solid var(--line); padding: 12px 0 4px; }
   .field:first-of-type { border-top: 0; }
   .fname { font-weight: 640; font-size: 13px; letter-spacing: .01em; }
@@ -143,6 +144,7 @@ const TABS = [
   ["tools",   "Internal tools"],
 ];
 let DATA = null, SCHEMA = null, ACTIVE = "reports", POLL = null;
+let WORKFLOW_POLL = null;
 let WORKFLOW = null, CARD_FOCUS = null;
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
@@ -205,6 +207,15 @@ async function loadWorkflow() {
     const [submissions, benchmarks, jobs, reports, engines] = await Promise.all(
       ["submission", "benchmark", "job", "report", "engines"].map(r => workflow(r)));
     WORKFLOW = { submissions, benchmarks, jobs, reports, engines, offline: false };
+    if (jobs.some(j => ["queued","running"].includes(j.state)) && !WORKFLOW_POLL) {
+      WORKFLOW_POLL = setInterval(async () => {
+        await loadWorkflow();
+        if (ACTIVE === "reports") renderReports();
+        if (!(WORKFLOW.jobs || []).some(j => ["queued","running"].includes(j.state))) {
+          clearInterval(WORKFLOW_POLL); WORKFLOW_POLL = null;
+        }
+      }, 2500);
+    }
   } catch (e) {
     WORKFLOW = { submissions: [], benchmarks: [], jobs: [], reports: [],
                  engines: {}, offline: true };
@@ -217,9 +228,28 @@ const STATE_CLASS = { completed: "ok", passed: "ok", ready: "ok",
   running: "run", queued: "wait", blocked: "gap", failed: "gap",
   partial: "warn", cancelled: "gap", timed_out: "gap", interrupted: "gap" };
 
+// An inferred identity and an established one must never read the same. The
+// chip is the first thing seen, so the distinction is made there and repeated
+// in the panel body rather than left to the status word alone.
+function basisChip(basis) {
+  if (basis === "presumed") return `<span class="chip gapchip">presumed</span>`;
+  if (basis === "established") return `<span class="chip approved">established</span>`;
+  return "";
+}
+
+
 function stateChip(state) {
   return `<span class="chip ${STATE_CLASS[state] === "ok" ? "approved"
     : STATE_CLASS[state] === "gap" ? "gapchip" : "draft"}">${esc(state || "-")}</span>`;
+}
+
+
+function sourceLabel(evidence) {
+  // Never assert a provenance the record does not carry.
+  const e = evidence || {};
+  if (e.source === "submission_case_table") return "workbook table";
+  if (e.document_path || e.document || e.page) return "source PDF";
+  return "<span class='gapline'>not stated</span>";
 }
 
 function blockerList(blockers) {
@@ -230,34 +260,93 @@ function blockerList(blockers) {
         `<li class="gapline">${esc(b)}</li>`).join("")}</ul>` : "";
 }
 
+// A materiality band describes SIZE; a state is a verdict. They get different
+// chips on purpose - reusing stateChip would paint "material" with the Draft
+// colour and make a real disparity read as paperwork.
+const BAND_CLASS = { negligible: "approved", minor: "approved",
+                     material: "bandwarn", severe: "gapchip" };
+
+function bandChip(materiality) {
+  if (!materiality) return "-";
+  return `<span class="chip ${BAND_CLASS[materiality.band] || ""}" title="${
+    esc(materiality.basis)} difference ${esc(materiality.measure)}${
+    materiality.upper_bound === null ? "" : ", band upper bound " + esc(materiality.upper_bound)
+  }">${esc(materiality.band)}</span>`;
+}
+
+function comparisonRow(c) {
+  return `<tr><td>${esc(c.actual_origin)} vs ${esc(c.reference_origin)}</td>
+    <td>${c.signed_difference === undefined ? "-" : esc(c.signed_difference)}</td>
+    <td>${c.relative_difference === null || c.relative_difference === undefined
+      ? "undefined" : esc(c.relative_difference)}</td>
+    <td>${bandChip(c.materiality)}</td>
+    <td>${stateChip(c.status)}${c.reason ? " " + esc(c.reason) : ""}</td></tr>`;
+}
+
+function comparisonTable(rows) {
+  return `<div class="scroll"><table><thead><tr><th>Comparison</th>
+    <th>Signed difference</th><th>Relative</th><th>Materiality</th>
+    <th>Assessment</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 function reportRows() {
   return (WORKFLOW.reports || []).map(r => {
     const run = r.run || {};
+    if (r.template === "model_validation") {
+      const v = run.validation || {}, d = r.documentation || {};
+      return `<div class="field"><div class="row"><div class="grow"><b>${esc(d.title)}</b>
+        ${stateChip(v.state)} <span class="chip">documentation: ${esc(d.completeness?.technical)}</span></div>
+        <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/preview" target="_blank" rel="noopener">Preview</a>
+        <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/pdf" target="_blank" rel="noopener">PDF</a></div>
+        <div class="gloss">${Object.entries(v.counts || {}).map(([s,n]) => `${n} ${esc(s)}`).join(" · ")}</div>
+        <div class="gloss">Numerical consistency tests do not grant model approval.</div>
+        <details><summary>Executed tests and findings</summary><div class="scroll"><table><thead><tr>
+        <th>Test</th><th>Outcome</th><th>Result / reason</th></tr></thead><tbody>${(v.tests || []).map(t =>
+          `<tr><td>${esc(t.id)}</td><td>${stateChip(t.status)}</td><td>${esc(t.reason || JSON.stringify(t.actual))}</td></tr>`).join("")}
+        </tbody></table></div></details></div>`;
+    }
     const label = (r.card_snapshot || {}).label || "Unidentified model";
-    const comparisons = (run.comparisons || []).map(c =>
-      `<tr><td>${esc(c.actual_origin)} vs ${esc(c.reference_origin)}</td>
-        <td>${c.signed_difference === undefined ? "-" : esc(c.signed_difference)}</td>
-        <td>${c.relative_difference === null || c.relative_difference === undefined
-          ? "undefined" : esc(c.relative_difference)}</td>
-        <td>${stateChip(c.status)}${c.reason ? " " + esc(c.reason) : ""}</td></tr>`).join("");
+    const cases = run.cases || [];
+    const summary = run.case_summary;
+    let body;
+    if (cases.length > 1) {
+      // Twenty cases times seven pairings is a hundred and forty rows. Folded
+      // per case, and anything that did not complete is open already.
+      body = cases.map(one => `<details ${one.state === "completed" ? "" : "open"}>
+        <summary>${esc(one.label)} ${stateChip(one.state)} ${
+          bandChip(worstBand(one))}</summary>
+        ${one.comparisons.length ? comparisonTable(one.comparisons.map(comparisonRow).join(""))
+          : `<div class="gapline">not compared</div>`}
+        ${blockerList(one.blockers)}</details>`).join("");
+    } else {
+      body = (run.comparisons || []).length
+        ? comparisonTable((run.comparisons || []).map(comparisonRow).join(""))
+        : `<div class="gapline">no base valuation comparison was performed</div>`;
+    }
     return `<div class="field">
       <div class="row"><div class="grow"><b>${esc(label)}</b>
         <span class="chip">${esc(r.template === "cash_flow_discount"
           ? "Cash Flow Discount template" : "Black Scholes template")}</span>
         ${stateChip(run.state)}
         <span class="chip">card rev ${esc((r.card_snapshot || {}).revision ?? "-")}</span>
+        ${summary ? `<span class="chip">${summary.completed}/${summary.total} cases completed</span>` : ""}
       </div>
       <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/preview"
          target="_blank" rel="noopener">preview</a>
       <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/pdf"
          target="_blank" rel="noopener">PDF</a>
       <button class="act ghost" data-card-link="${esc(label)}">open card</button></div>
-      ${comparisons ? `<div class="scroll"><table><thead><tr><th>Comparison</th>
-        <th>Signed difference</th><th>Relative</th><th>Assessment</th></tr></thead>
-        <tbody>${comparisons}</tbody></table></div>`
-        : `<div class="gapline">no base valuation comparison was performed</div>`}
+      ${body}
       ${blockerList(run.blockers)}</div>`;
   }).join("");
+}
+
+function worstBand(one) {
+  // The largest disparity in the case, which is what a reviewer scans for.
+  const order = ["negligible", "minor", "material", "severe"];
+  const bands = (one.comparisons || []).map(c => c.materiality)
+    .filter(Boolean).sort((a, b) => order.indexOf(b.band) - order.indexOf(a.band));
+  return bands[0];
 }
 
 function renderReports() {
@@ -275,9 +364,14 @@ function renderReports() {
   $("tab-reports").innerHTML = `<div class="panel">
     <b>Submit a model for validation</b>
     <div class="gloss">A formula-based <code>.xlsx</code>. It does not have to say
-      which model it is: the workbench reads its formulas and cells and matches
-      them against the registered pricing adapters. When the evidence is
-      ambiguous it asks rather than guesses.</div>
+      which model it is: an inference agent examines its formulas, inputs and
+      cash flows and commits to the model it implements, marked
+      <span class="chip approved">established</span> where the mathematics settles it
+      and <span class="chip gapchip">presumed</span> where it is the agent's reading.
+      Each submission produces model documentation, applicable validation tests and a PDF.
+      Missing inputs block only the affected tests. Pricing an unconfirmed model requires a named reviewer.
+      Analysis sends the workbook's extracted cells to the configured Claude agent
+      and uses your Claude allowance. Repeated files reuse the saved decision.</div>
     <input id="xlsx-input" type="file" accept=".xlsx" class="hidden">
     <div id="xlsx-dropzone" class="dropzone" tabindex="0">
       Drop a workbook here or click to choose one
@@ -287,25 +381,61 @@ function renderReports() {
     ${(WORKFLOW.submissions || []).length ? (WORKFLOW.submissions || []).map(s =>
       `<div class="field"><div class="row"><div class="grow">
         <b>${esc(s.original_name)}</b> ${stateChip(s.state)}
+        ${basisChip(s.identity_basis)}
         ${(s.adapter_candidates || []).map(a =>
           `<span class="chip">${esc((WORKFLOW.engines[a] || {}).label || a)}</span>`).join("")}
       </div></div>
-      ${(s.ambiguous_inputs || []).length ? `<div class="gapline">needs review:
+      ${s.inference ? `<div class="gloss">Agent analysis${s.inference.cached ? " (saved decision)" : ""}:
+        ${esc(s.inference.decision?.model_name || s.inference.error || "Not available")}</div>
+        ${s.inference.decision ? `<div class="gloss">${esc(s.inference.decision.status)} &mdash;
+          ${esc(s.inference.decision.explanation)}</div>` : ""}` : ""}
+      ${s.identity_basis === "presumed" ? `<div class="gapline">This model was inferred, not
+        established by the workbook. It will price and report under a named reviewer, and
+        every figure is conditional on the identity being right.</div>` : ""}
+      ${s.identity_basis === "none" && s.inferred_model_name ? `<div class="gapline">No registered
+        adapter implements ${esc(s.inferred_model_name)}, so it cannot be priced here.</div>` : ""}
+      ${(s.inference_evidence || []).length ? `<details><summary>Why this model was inferred</summary>
+        ${s.inference_evidence.map(e => `<div class="gloss">${esc(e)}</div>`).join("")}</details>` : ""}
+      ${s.stages ? `<div class="gloss">${Object.entries(s.stages).map(([k,v]) => `${esc(k)}: ${esc(v)}`).join(" · ")}</div>` : ""}
+      ${(s.pricing_blockers || []).length ? `<div class="gloss">Still needed before pricing:</div>
+        ${blockerList([...new Set(s.pricing_blockers)])}` : ""}
+      ${!s.binding_id ? `<button data-reinspect="${esc(s.id)}">Recheck with agent</button>` : ""}
+      <button data-analyse="${esc(s.id)}">Generate documentation and validation PDF</button>
+      ${s.identity_basis === "presumed" ? `<label class="gloss">Mapping reviewer <input data-reviewer="${esc(s.id)}" placeholder="Name required to enable numerical tests"></label>` : ""}
+      ${s.case_table ? `<div class="gloss">${s.case_table.rows.length} case(s) at
+        ${esc(s.case_table.sheet)} row ${esc(s.case_table.header_row)} &mdash; the workbook
+        carries its own inputs and declared outputs</div>` : ""}
+      ${(s.unmapped_columns || []).length ? `<div class="gloss">columns not used as
+        model inputs: ${s.unmapped_columns.map(u => esc(u.header)).join(", ")}</div>` : ""}
+      ${(s.overrides || []).length ? `<div class="gloss">per-case columns override the
+        workbook label for: ${esc(s.overrides.join(", "))}</div>` : ""}
+      ${!s.stages && (s.ambiguous_inputs || []).length ? `<div class="gapline">needs review:
         ${esc(s.ambiguous_inputs.join(", "))} matched more than one cell</div>` : ""}
-      ${blockerList(s.blocked)}</div>`).join("")
+      ${blockerList((s.unresolved || []).filter(x => !(s.pricing_blockers || []).includes(x)))}
+      ${!s.stages ? blockerList(s.ambiguous_structure) + blockerList(s.blocked) : ""}</div>`).join("")
       : `<div class="gloss">No workbooks submitted yet.</div>`}
   </div>
+  <div class="panel"><b>Analysis runs</b>${(WORKFLOW.jobs || []).map(j => `<div class="field">
+    ${stateChip(j.state)} <span class="gloss">${esc(j.events?.at(-1)?.message || j.mode || "Valuation run")}</span>
+    ${j.error ? `<div class="gapline">${esc(j.error)}</div>` : ""}
+    ${["queued","running"].includes(j.state) ? `<button data-cancel-analysis="${esc(j.id)}">Cancel</button>` : ""}
+    </div>`).join("") || `<div class="gloss">No runs yet.</div>`}</div>
   <div class="panel"><b>Benchmark cases</b>
     <div class="gloss">Historical Murex valuations extracted from the source
       reports. A case is only executable once its valuation date, curves,
       fixings and quotation are established &mdash; until then it states what is
       missing instead of being run against an assumption.</div>
     ${(WORKFLOW.benchmarks || []).length ? `<div class="scroll"><table><thead><tr>
-      <th>Model</th><th>Trade</th><th>Adapter</th><th>Murex</th><th>State</th>
+      <th>Model</th><th>Case</th><th>Source</th><th>Adapter</th><th>References</th><th>State</th>
       </tr></thead><tbody>${(WORKFLOW.benchmarks || []).map(b => `<tr>
-        <td>${esc(b.model_key)}</td><td>${esc(b.trade_id || "-")}</td>
+        <td>${esc(b.model_key)}</td>
+        <td>${esc(b.case_label || b.trade_id || "-")}</td>
+        <td>${sourceLabel(b.evidence)}</td>
         <td>${esc(b.adapter || "unsupported product")}</td>
-        <td>${esc((b.murex || {}).value ?? "-")}</td>
+        <td>${Object.entries({...(b.references || {}),
+                              ...(b.murex ? {murex: b.murex} : {}),
+                              ...(b.historical_independent ? {historical_independent: b.historical_independent} : {})})
+              .map(([o, m]) => `${esc(o)}=${esc(m.value)}`).join("<br>") || "-"}</td>
         <td>${stateChip(b.status)}</td></tr>`).join("")}</tbody></table></div>
       <details><summary>${(WORKFLOW.benchmarks || []).filter(b =>
         b.status !== "ready").length} case(s) blocked &mdash; why</summary>
@@ -328,13 +458,39 @@ function renderReports() {
       <th>Required inputs</th></tr></thead><tbody>${engines.map(([key, a]) =>
       `<tr><td><b>${esc(a.label)}</b><div class="gloss">${esc(key)}</div></td>
         <td>${esc(a.family)}</td>
-        <td class="gloss">${esc((a.required || []).join(", "))}</td></tr>`).join("")}
+        <td class="gloss">${esc((a.required || []).join(", "))}
+          ${a.alternative_inputs ? `<br>Alternatively, replace ${esc(a.alternative_inputs.replaces.join(", "))}
+            with ${esc(a.alternative_inputs.with.join(", "))}. ${esc(a.alternative_inputs.condition)}` : ""}</td></tr>`).join("")}
     </tbody></table></div>
   </div>`;
   wireReportButtons();
 }
 
 function wireReportButtons() {
+  document.querySelectorAll("[data-analyse]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const reviewed_by = document.querySelector(`[data-reviewer="${b.dataset.analyse}"]`)?.value.trim() || null;
+      await workflow(`submission/${encodeURIComponent(b.dataset.analyse)}/analyse`, {
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewed_by})});
+      await loadWorkflow(); renderReports(); notice("Documentation, validation and PDF generation started.");
+    } catch(e) { notice(e.message,"err"); b.disabled=false; }
+  });
+  document.querySelectorAll("[data-cancel-analysis]").forEach(b => b.onclick = async () => {
+    try { await workflow(`job/${encodeURIComponent(b.dataset.cancelAnalysis)}/cancel`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); await loadWorkflow(); renderReports(); }
+    catch(e) { notice(e.message,"err"); }
+  });
+  document.querySelectorAll("[data-reinspect]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    notice("The inference agent is examining the workbook. This can take up to two minutes.");
+    try {
+      await workflow(`submission/${encodeURIComponent(b.dataset.reinspect)}/reinspect`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      await loadWorkflow(); render();
+      notice("Agent analysis refreshed.", "ok");
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
   document.querySelectorAll("[data-card-link]").forEach(b => b.onclick = () => {
     CARD_FOCUS = b.dataset.cardLink;
     ACTIVE = "cards";
@@ -358,7 +514,7 @@ async function uploadWorkbook(file) {
   if (!file.name.toLowerCase().endsWith(".xlsx")) {
     notice("Only formula-based .xlsx workbooks are supported.", "err"); return;
   }
-  notice("Reading the workbook…");
+  notice("The inference agent is examining the workbook. This can take up to two minutes.");
   try {
     const buffer = await file.arrayBuffer();
     let binary = "";
@@ -369,9 +525,11 @@ async function uploadWorkbook(file) {
     const result = await workflow("submission", { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: file.name, content: btoa(binary) }) });
+    await workflow(`submission/${encodeURIComponent(result.id)}/analyse`, {
+      method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
     notice(result.state === "identified"
       ? `Identified as ${(result.adapter_candidates || []).join(", ")}.`
-      : "Submitted. A reviewer has to confirm the mapping before it can run.",
+      : (result.inference?.error || result.inference?.decision?.explanation || "Submitted. Model identity requires review."),
       result.state === "identified" ? "ok" : "");
     await loadWorkflow();
     render();

@@ -278,3 +278,179 @@ def test_the_contents_resolves_the_page_each_section_is_really_on(exported):
             f"contents does not put {heading!r} on page {actual}"
         checked += 1
     assert checked >= len(HEADINGS) - 1, "almost no heading was resolvable"
+
+
+# ---------------------------------------------------------------------------
+# Cases. A submission that carries its own inputs and declared outputs is
+# several validations in one report, and the report has to keep them apart.
+# ---------------------------------------------------------------------------
+
+def band(name="minor", basis="relative", measure=5.7e-5, upper=1e-4):
+    return {"band": name, "basis": basis, "measure": measure,
+            "upper_bound": upper, "scale": "moddoc.materiality.v1"}
+
+
+def case(label, *, state="completed", inputs=None, comparisons=(), blockers=(), position=1,
+         measures=None):
+    return {"case_id": label, "position": position, "label": label, "state": state,
+            "inputs": inputs or {"spot": 100.0, "strike": 100.0, "currency": "ZAR"},
+            "comparisons": list(comparisons), "blockers": list(blockers),
+            "measures": measures or {}}
+
+
+def declared_comparison(**overrides):
+    return {**comparison(reference_origin="declared"), "materiality": band(), **overrides}
+
+
+def test_an_old_run_with_no_cases_key_renders_exactly_as_it_did():
+    """Reports are frozen evidence. One written before cases existed has to
+    keep rendering, and has to keep rendering the same."""
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "inputs": {"spot": 100.0}, "blockers": [],
+                                       "comparisons": [comparison()]}))
+    assert "Input data review" in html
+    assert "Case summary" not in html
+    captions = re.findall(r'class="caption">Table \d+: ([^<]*)<', html)
+    assert captions == ["Executive Summary", "Model Implementation", "Model Version Control",
+                        "Input data review", "Valuation Results", "Findings"]
+    assert "Valuation Results - " not in html
+    assert "Case " not in html
+
+
+def test_three_cases_render_as_three_distinguishable_blocks():
+    cases = [case(f"Cases row {n}", position=n - 8,
+                  comparisons=[declared_comparison()]) for n in (9, 10, 11)]
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "cases": cases, "blockers": [],
+                                       "comparisons": [c for k in cases for c in k["comparisons"]]}))
+    for n in (9, 10, 11):
+        assert f"Valuation Results - Cases row {n}" in html
+        assert f"Case {n - 8} - Cases row {n}" in html
+
+
+def test_the_case_summary_is_the_first_thing_a_reviewer_reads():
+    cases = [case("Cases row 9", measures={"framework": {"value": 10.45},
+                                           "declared": {"value": 10.450584}},
+                  comparisons=[declared_comparison()]),
+             case("Cases row 10", state="blocked", blockers=["no value for spot"], position=2)]
+    html = render_report(snapshot(run={"state": "partial", "adapter": "black_scholes_merton",
+                                       "cases": cases, "blockers": [],
+                                       "comparisons": [c for k in cases for c in k["comparisons"]]}))
+    assert "Case summary" in html
+    assert html.index("Case summary") < html.index("Valuation Results")
+    assert "no value for spot" in html
+
+
+def test_constants_and_varying_inputs_are_separated():
+    """Twenty rows repeating the same valuation date is not an input table."""
+    cases = [case("row 9", inputs={"spot": 100.0, "currency": "ZAR"},
+                  comparisons=[declared_comparison()]),
+             case("row 10", inputs={"spot": 110.0, "currency": "ZAR"}, position=2,
+                  comparisons=[declared_comparison()])]
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "cases": cases, "blockers": [],
+                                       "comparisons": [c for k in cases for c in k["comparisons"]]}))
+    assert "Input data review - per case" in html
+    shared = html[html.index('class="caption">Table 5: Input data review<'):]
+    assert "ZAR" in html
+    assert "110.0" in html
+
+
+def test_the_band_and_the_threshold_it_came_from_are_both_printed():
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "inputs": {}, "blockers": [],
+                                       "comparisons": [{**comparison(), "materiality": band()}]}))
+    assert "Materiality" in html
+    assert "minor" in html
+    assert "band upper bound 0.0001" in html
+    assert "moddoc.materiality.v1" in html
+
+
+def test_a_material_difference_nobody_assessed_is_a_finding_that_does_not_say_failed():
+    """The practical payoff: the size is stated loudly, the verdict is not."""
+    severe = {**comparison(status="unassessed", reference_origin="declared"),
+              "materiality": band("severe", measure=0.0314, upper=None)}
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "inputs": {}, "blockers": [],
+                                       "comparisons": [severe]}))
+    assert "severe difference (relative 0.0314)" in html
+    assert "no approved tolerance policy exists to assess this" in html
+    assert "framework versus declared: failed" not in html
+
+
+def test_an_absolute_band_says_it_is_absolute_and_why():
+    zero = {**comparison(relative_difference=None),
+            "materiality": band("minor", basis="absolute", measure=1e-7, upper=1e-6)}
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "inputs": {}, "blockers": [],
+                                       "comparisons": [zero]}))
+    assert "absolute difference 1e-07" in html
+    assert "reference is zero; relative difference undefined" in html
+
+
+def test_findings_carry_a_case_prefix_only_when_there_is_more_than_one():
+    one = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                      "inputs": {}, "blockers": [],
+                                      "comparisons": [comparison(status="failed")]}))
+    assert "framework versus murex: failed" in one
+
+    cases = [case("row 9", comparisons=[declared_comparison(status="failed")]),
+             case("row 10", position=2, comparisons=[declared_comparison()])]
+    many = render_report(snapshot(run={"state": "partial", "adapter": "black_scholes_merton",
+                                       "cases": cases, "blockers": [],
+                                       "comparisons": [c for k in cases for c in k["comparisons"]]}))
+    assert "row 9: framework versus declared: failed" in many
+
+
+def test_table_numbering_stays_sequential_across_many_cases():
+    cases = [case(f"row {n}", position=n, comparisons=[declared_comparison()]) for n in range(1, 5)]
+    html = render_report(snapshot(run={"state": "completed", "adapter": "black_scholes_merton",
+                                       "cases": cases, "blockers": [],
+                                       "comparisons": [c for k in cases for c in k["comparisons"]]}))
+    numbers = [int(n) for n in re.findall(r'class="caption">Table (\d+):', html)]
+    assert numbers == list(range(1, len(numbers) + 1))
+    index_entries = re.findall(r"<p>Table (\d+): ([^<]*)</p>", html)
+    assert [n for n, _ in index_entries] == [str(n) for n in numbers]
+
+
+# ---------------------------------------------------------------------------
+# A presumed identity. The report's job is to never let it read as established.
+# ---------------------------------------------------------------------------
+
+def test_a_presumed_identity_is_marked_as_presumed_throughout():
+    html = render_report(snapshot(submission={
+        "original_name": "cashflow.xlsx", "workbook_sha256": "b" * 64,
+        "identity_basis": "presumed", "inferred_model_name": "Fixed-rate cashflow stream",
+        "unresolved": ["The floating leg is never valued."]}))
+    assert "PRESUMED" in html
+    assert "Fixed-rate cashflow stream" in html
+    # The reader is told what the figures are conditional on, and on what basis.
+    assert "NOT established by the workbook alone" in html
+    assert "The floating leg is never valued." in html
+    # Section 3 must not present the adapter as though it were settled.
+    assert html.count("PRESUMED") >= 2
+
+
+def test_an_established_identity_carries_no_presumption_warning():
+    html = render_report(snapshot(submission={
+        "original_name": "submission.xlsx", "workbook_sha256": "a" * 64,
+        "identity_basis": "established"}))
+    assert "PRESUMED" not in html
+    assert "NOT established by the workbook alone" not in html
+    assert "Established from the workbook" in html
+
+
+def test_a_presumed_report_names_the_reviewer_who_signed_for_it():
+    html = render_report({**snapshot(submission={
+        "original_name": "cashflow.xlsx", "workbook_sha256": "b" * 64,
+        "identity_basis": "presumed", "inferred_model_name": "Fixed-rate cashflow stream"}),
+        "binding": {"reviewed_by": "A Reviewer", "adapter": "fixed_leg_pv"}})
+    assert "A Reviewer" in html
+
+
+def test_an_unrecorded_identity_basis_is_never_reported_as_established():
+    """Legacy records predate the field; silence must not become a claim."""
+    html = render_report(snapshot())
+    assert "Not recorded" in html
+    assert "Established from the workbook" not in html
+    assert "PRESUMED" not in html

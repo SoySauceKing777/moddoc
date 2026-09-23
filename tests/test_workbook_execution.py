@@ -14,6 +14,7 @@ import zipfile
 import pytest
 from openpyxl import Workbook
 
+from pricing_engine import ADAPTERS
 from workbook_execution import (ALLOWED_FUNCTIONS, execute_workbook,
                                 inspect_workbook, validate_binding)
 
@@ -206,3 +207,154 @@ def test_a_blocked_function_stops_execution_with_the_diagnosis_intact(tmp_path):
     with pytest.raises(ValueError) as caught:
         execute_workbook(path, binding_for(path), {"spot": 100.0}, timeout=5)
     assert "RAND" in str(caught.value)
+
+
+# ---------------------------------------------------------------------------
+# Case tables. A developer submits the inputs they tested on and the outputs
+# they claim for them, and the framework has to read both out without guessing.
+# ---------------------------------------------------------------------------
+
+CONSTANTS = [("valuation date", "2020-04-20"), ("currency", "ZAR"),
+             ("expiry date", "2021-04-20"), ("day count", "Actual365Fixed"),
+             ("option type", "call")]
+CASE_HEADER = ["spot price", "strike price", "volatility",
+               "risk free rate", "dividend yield", "model value"]
+CASE_ROWS = [(100, 100, 0.2, 0.05, 0.0, 10.450584),
+             (110, 100, 0.2, 0.05, 0.0, 17.662954)]
+
+
+def build_case_table(tmp_path, *, constants=CONSTANTS, header=CASE_HEADER,
+                     rows=CASE_ROWS, sheet_name="Cases", header_row=8,
+                     extra=(), second_sheet=None, name="cases.xlsx"):
+    """Constants as labels down column A, a case table below them."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = sheet_name
+    for row, (label, value) in enumerate(constants, 1):
+        sheet.cell(row, 1, label)
+        sheet.cell(row, 2, value)
+    for column, title in enumerate(header, 1):
+        sheet.cell(header_row, column, title)
+    for offset, values in enumerate(rows, header_row + 1):
+        for column, value in enumerate(values, 1):
+            if value is not None:
+                sheet.cell(offset, column, value)
+    sheet["Z1"] = "=(LN(1)+0.5)/0.2"
+    sheet["Z2"] = "=NORM.S.DIST(Z1,TRUE)"
+    for cell, value in extra:
+        sheet[cell] = value
+    if second_sheet:
+        other = book.create_sheet(second_sheet)
+        for column, title in enumerate(header, 1):
+            other.cell(1, column, title)
+        for column, value in enumerate(rows[0], 1):
+            other.cell(2, column, value)
+    path = tmp_path / name
+    book.save(path)
+    return path
+
+
+def test_a_case_table_is_found_with_its_columns_and_its_output(tmp_path):
+    table = inspect_workbook(build_case_table(tmp_path))["case_table"]
+    assert table["sheet"] == "Cases" and table["header_row"] == 8
+    assert table["columns"] == {"spot": "A", "strike": "B", "volatility": "C",
+                                "risk_free_rate": "D", "dividend_yield": "E"}
+    assert table["declared_column"] == "F"
+    assert [row["declared"] for row in table["rows"]] == [10.450584, 17.662954]
+
+
+def test_the_table_ends_at_a_blank_row_and_ignores_what_is_below_it(tmp_path):
+    path = build_case_table(tmp_path, extra=(("A12", "notes"), ("B12", "ignore me")))
+    table = inspect_workbook(path)["case_table"]
+    assert [row["row"] for row in table["rows"]] == [9, 10]
+
+
+def test_a_partly_filled_row_is_a_blocked_case_not_the_end_of_the_table(tmp_path):
+    """Stopping there would silently drop every case below it."""
+    rows = [CASE_ROWS[0], (None, 100, 0.2, 0.05, 0.0, 5.0), CASE_ROWS[1]]
+    table = inspect_workbook(build_case_table(tmp_path, rows=rows))["case_table"]
+    assert len(table["rows"]) == 3
+    assert table["rows"][1]["blockers"] == ["Cases row 10: no value for spot"]
+    assert table["rows"][2]["blockers"] == []
+
+
+def test_a_declared_output_that_is_not_a_number_is_named_not_coerced(tmp_path):
+    rows = [(100, 100, 0.2, 0.05, 0.0, "see tab 2")]
+    table = inspect_workbook(build_case_table(tmp_path, rows=rows))["case_table"]
+    assert table["rows"][0]["declared"] is None
+    assert "declared output is not a number" in table["rows"][0]["blockers"][0]
+
+
+def test_an_unrecognised_header_column_is_recorded_by_name(tmp_path):
+    """Trade ids and counterparties are normal. Refusing every table that has
+    one makes the feature unusable; guessing what one means is worse."""
+    header = ["trade id"] + CASE_HEADER
+    rows = [("T-1",) + CASE_ROWS[0], ("T-2",) + CASE_ROWS[1]]
+    result = inspect_workbook(build_case_table(tmp_path, header=header, rows=rows))
+    assert result["unmapped_columns"] == [{"column": "A", "header": "trade id"}]
+    assert result["state"] == "identified"
+
+
+def test_a_case_table_header_row_is_not_read_as_a_labelled_input(tmp_path):
+    """The label scan reads the cell to the RIGHT of a label it recognises.
+    Over a header row that makes spot's value the string "strike price" - a
+    second hit, hence ambiguity, hence permanent needs_review."""
+    result = inspect_workbook(build_case_table(tmp_path))
+    assert result["ambiguous_inputs"] == []
+    assert "strike price" not in [c["value"] for c in result["input_candidates"].get("spot", [])]
+
+
+def test_identification_uses_the_columns_and_the_labels_together(tmp_path):
+    """Neither set alone covers the adapter: the table carries what varies and
+    the labels carry what does not."""
+    result = inspect_workbook(build_case_table(tmp_path))
+    assert result["adapter_candidates"] == ["black_scholes_merton"]
+    assert result["state"] == "identified"
+
+
+def test_a_parameter_in_both_a_column_and_a_label_resolves_to_the_column(tmp_path):
+    """The per-case value has to win or the table is decorative - and it must
+    not register as ambiguity either."""
+    constants = CONSTANTS + [("spot price", 999.0)]
+    result = inspect_workbook(build_case_table(tmp_path, constants=constants))
+    assert result["overrides"] == ["spot"]
+    assert result["ambiguous_inputs"] == []
+    assert "spot" not in result["suggested_inputs"]
+    assert result["state"] == "identified"
+
+
+def test_two_case_tables_leave_the_submission_in_review_naming_both(tmp_path):
+    result = inspect_workbook(build_case_table(tmp_path, second_sheet="Scenarios"))
+    assert result["state"] == "needs_review"
+    assert result["case_table"] is None
+    assert "Cases row 8" in result["ambiguous_structure"][0]
+    assert "Scenarios row 1" in result["ambiguous_structure"][0]
+
+
+def test_the_same_parameter_in_two_columns_is_structural_ambiguity(tmp_path):
+    header = CASE_HEADER + ["spot"]
+    rows = [CASE_ROWS[0] + (101.0,)]
+    result = inspect_workbook(build_case_table(tmp_path, header=header, rows=rows))
+    assert result["state"] == "needs_review"
+    assert any("more than one case-table column" in s for s in result["ambiguous_structure"])
+
+
+def test_a_workbook_with_neither_shape_says_what_it_could_not_resolve(tmp_path):
+    header = ["spot price", "strike price", "model value"]
+    rows = [(100, 100, 10.45)]
+    result = inspect_workbook(build_case_table(tmp_path, constants=[], header=header, rows=rows))
+    assert result["state"] == "needs_review"
+    assert result["unresolved"]
+    assert "volatility" in result["unresolved"][0]
+    assert "black_scholes_merton" in result["unresolved"][0]
+
+
+def test_a_labels_only_workbook_is_unchanged_by_any_of_this(tmp_path):
+    """The whole single-case path has to behave exactly as it did."""
+    result = inspect_workbook(build(tmp_path))
+    assert result["state"] == "identified"
+    assert result["case_table"] is None
+    assert result["case_tables"] == []
+    assert result["overrides"] == []
+    assert sorted(result["suggested_inputs"]) == sorted(
+        p for p in ADAPTERS["black_scholes_merton"]["required"])

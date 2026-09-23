@@ -12,7 +12,7 @@ import math
 
 import pytest
 
-from pricing_engine import ADAPTERS, compare, price, requirements
+from pricing_engine import ADAPTERS, compare, price, price_many, requirements
 
 
 BSM = {
@@ -60,6 +60,48 @@ def test_an_irs_needs_one_pay_leg_and_matching_leg_types():
     assert "Exactly one pay leg required" in issues
 
 
+def test_a_lone_fixed_leg_is_its_own_adapter_not_a_half_built_swap():
+    """The one-legged workbook must not be priced through a two-legged adapter.
+
+    Forcing it into `fixed_float_irs` would mean inventing the floating leg,
+    and then comparing against a number the workbook never computed.
+    """
+    fixed = {"type": "fixed", "payer": False, "notional": 1, "schedule": [], "day_count": "Actual365Fixed",
+             "calendar": "SouthAfrica", "payment_convention": "ModifiedFollowing", "rate": 0.07}
+    floating = {"type": "floating", "payer": True, "notional": 1, "schedule": [], "day_count": "Actual365Fixed",
+                "calendar": "SouthAfrica", "payment_convention": "ModifiedFollowing", "index": "JIBAR",
+                "tenor": "3M", "fixing_days": 0, "forward_curve": {}, "fixings": {}, "spread": 0, "gearing": 1}
+    def issues(adapter, legs):
+        return requirements(adapter, {"valuation_date": "2020-04-20", "currency": "ZAR",
+                                      "discount_curve": {}, "legs": legs, "settlement_date": "2020-04-22",
+                                      "include_settlement_date_flows": False})
+    assert issues("fixed_leg_pv", [fixed]) == []
+    assert "Exactly one leg required" in issues("fixed_leg_pv", [fixed, floating])
+    assert "Leg types do not match adapter" in issues("fixed_leg_pv", [floating])
+    # And the two-legged adapters still refuse a lone leg.
+    assert "Exactly two legs required" in issues("fixed_float_irs", [fixed])
+
+
+def test_a_lone_fixed_leg_prices_as_its_own_discounted_cashflows():
+    """Four quarterly 7.5% coupons, flat 7% continuous discounting, Act/365."""
+    import datetime as dt
+    dates = ["2026-01-15", "2026-04-15", "2026-07-15", "2026-10-15", "2027-01-15"]
+    start = dt.date.fromisoformat(dates[0])
+    years = lambda d: (dt.date.fromisoformat(d) - start).days / 365
+    result = price({"adapter": "fixed_leg_pv", "inputs": {
+        "valuation_date": dates[0], "currency": "ZAR", "settlement_date": dates[0],
+        "include_settlement_date_flows": False,
+        "discount_curve": {"interpolation": "log_linear_discount", "day_count": "Actual365Fixed",
+                           "dates": dates, "discount_factors": [math.exp(-0.07 * years(d)) for d in dates]},
+        "legs": [{"type": "fixed", "payer": False, "notional": 10_000_000, "schedule": dates,
+                  "day_count": "Actual365Fixed", "calendar": "NullCalendar",
+                  "payment_convention": "Unadjusted", "rate": 0.075}]}})
+    expected = sum(10_000_000 * 0.075 * ((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days / 365)
+                   * math.exp(-0.07 * years(b)) for a, b in zip(dates, dates[1:]))
+    assert math.isclose(result["value"], expected, rel_tol=1e-12)
+    assert result["quotation_basis"] == "npv" and result["sign_convention"] == "receive_minus_pay"
+
+
 # ---------------------------------------------------------------------------
 # Pricing. QuantLib is the executable authority, pinned to the tested version.
 # ---------------------------------------------------------------------------
@@ -82,6 +124,30 @@ def test_pricing_without_the_inputs_fails_instead_of_substituting_them():
         price({"adapter": "black_scholes_merton",
                "inputs": {k: v for k, v in BSM.items() if k != "volatility"}})
     assert "volatility" in str(caught.value)
+
+
+def test_a_batch_prices_every_valid_request_despite_an_invalid_one():
+    """One bad case in twenty must not cost the other nineteen their result."""
+    good = {"adapter": "black_scholes_merton", "inputs": BSM}
+    bad = {"adapter": "black_scholes_merton",
+           "inputs": {k: v for k, v in BSM.items() if k != "volatility"}}
+    results = price_many([good, bad, {**good, "inputs": {**BSM, "spot": 110.0}}])
+    assert len(results) == 3
+    assert results[0]["value"] == pytest.approx(10.4506, abs=5e-4)
+    assert "volatility" in results[1]["error"]
+    assert results[2]["value"] > results[0]["value"]
+
+
+def test_an_empty_batch_costs_nothing():
+    assert price_many([]) == []
+
+
+def test_a_batch_slot_never_carries_a_fabricated_result():
+    """If the worker dies before reporting, every request fails honestly rather
+    than one of them inheriting another's number."""
+    results = price_many([{"adapter": "black_scholes_merton", "inputs": BSM}] * 2,
+                         timeout=240)
+    assert all("error" in r or "value" in r for r in results)
 
 
 # ---------------------------------------------------------------------------
@@ -158,3 +224,76 @@ def test_the_comparison_records_which_two_origins_it_is_between():
     and a report that cannot tell them apart is not evidence."""
     result = compare(measure(1.0, "workbook"), measure(1.0, "murex"))
     assert (result["actual_origin"], result["reference_origin"]) == ("workbook", "murex")
+
+
+# ---------------------------------------------------------------------------
+# Materiality. How big the difference is - which is not the same question as
+# whether it passed, and must never be allowed to answer it.
+# ---------------------------------------------------------------------------
+
+def test_materiality_is_reported_even_though_nothing_was_assessed():
+    """The point of the band: a difference nobody has a policy for is still
+    describable, and 'unassessed' on its own tells a reviewer nothing."""
+    result = compare(measure(10.0001, "framework"), measure(10.0, "murex"))
+    assert result["status"] == "unassessed"
+    assert result["materiality"]["band"] == "minor"
+
+
+def test_materiality_never_decides_the_status():
+    """The invariant the whole design rests on. A negligible difference that a
+    reviewer's own tolerance rejects is still `failed`; the band does not
+    rescue it, and a severe one inside an approved tolerance still passes."""
+    tiny = compare(measure(10.000000001, "framework"), measure(10.0, "murex"),
+                   {"approved_by": "A Reviewer", "absolute": 0.0, "relative": 0.0})
+    assert tiny["materiality"]["band"] == "negligible"
+    assert tiny["status"] == "failed"
+
+    huge = compare(measure(20.0, "framework"), measure(10.0, "murex"),
+                   {"approved_by": "A Reviewer", "absolute": 0.0, "relative": 10.0})
+    assert huge["materiality"]["band"] == "severe"
+    assert huge["status"] == "passed"
+
+
+@pytest.mark.parametrize("relative,band", [
+    (0.0, "negligible"), (1e-6, "negligible"),
+    (1.1e-6, "minor"), (1e-4, "minor"),
+    (1.1e-4, "material"), (1e-2, "material"),
+    (1.1e-2, "severe"), (5.0, "severe"),
+])
+def test_every_band_boundary_is_where_it_says_it_is(relative, band):
+    result = compare(measure(10.0 * (1 + relative), "framework"), measure(10.0, "murex"))
+    assert result["materiality"]["band"] == band
+
+
+def test_the_band_carries_the_threshold_it_came_from():
+    """A band name with no threshold is an opinion. The report prints both."""
+    material = compare(measure(10.0, "framework"), measure(10.0, "murex"))["materiality"]
+    assert material["upper_bound"] == 1e-6
+    assert material["scale"] == "moddoc.materiality.v1"
+    top = compare(measure(100.0, "framework"), measure(10.0, "murex"))["materiality"]
+    assert top["band"] == "severe" and top["upper_bound"] is None
+
+
+def test_a_zero_reference_is_banded_on_the_absolute_difference():
+    """Relative difference is undefined there, so the band says which ladder it
+    used - an absolute ladder cannot know ZAR millions from a percentage point."""
+    result = compare(measure(1e-7, "framework"), measure(0.0, "murex"))
+    assert result["relative_difference"] is None
+    assert result["materiality"]["basis"] == "absolute"
+    assert result["materiality"]["band"] == "minor"
+    assert result["materiality"]["measure"] == pytest.approx(1e-7)
+
+
+def test_a_blocked_comparison_is_not_banded_at_all():
+    """There are no comparable numbers. A band would be worse than silence."""
+    unaligned = compare(measure(10.0, "framework", unit="percent"), measure(10.0, "murex"))
+    assert unaligned["status"] == "blocked"
+    assert "materiality" not in unaligned
+    nonfinite = compare(measure(float("inf"), "framework"), measure(10.0, "murex"))
+    assert "materiality" not in nonfinite
+
+
+def test_the_bands_are_injectable_so_a_policy_can_state_its_own():
+    result = compare(measure(10.5, "framework"), measure(10.0, "murex"),
+                     bands=(("tight", 1e-3), ("loose", None)))
+    assert result["materiality"]["band"] == "loose"

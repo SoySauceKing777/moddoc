@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_DATABASE = Path(__file__).parent / "output" / "murex_validation.sqlite"
-KINDS = frozenset({"card_snapshot", "submission", "binding", "job", "pricing_run", "report", "benchmark", "proposal"})
-IMMUTABLE = frozenset({"card_snapshot", "binding", "pricing_run", "report", "benchmark"})
+KINDS = frozenset({"card_snapshot", "submission", "binding", "job", "pricing_run", "report", "benchmark", "proposal", "inference"})
+IMMUTABLE = frozenset({"card_snapshot", "binding", "pricing_run", "report", "benchmark", "inference"})
 
 
 def canonical(data):

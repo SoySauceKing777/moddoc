@@ -16,7 +16,7 @@ from openpyxl import Workbook
 
 import model_cards as mc
 import model_graph as mg
-from conftest import make_card
+from conftest import make_card, offline_inference
 from workflow_service import Workflow
 
 
@@ -30,7 +30,7 @@ BSM_LABELS = [
 
 @pytest.fixture
 def workflow(tmp_path):
-    return Workflow(tmp_path / "workflow.sqlite", tmp_path / "artifacts")
+    return Workflow(tmp_path / "workflow.sqlite", tmp_path / "artifacts", inference=offline_inference)
 
 
 def workbook_bytes(tmp_path, *, labels=BSM_LABELS, formula="=NORM.S.DIST(LN(B5/B6),TRUE)"):
@@ -93,6 +93,64 @@ def test_an_ambiguous_submission_cannot_be_bound_anonymously(workflow, tmp_path)
     assert "review" in str(caught.value)
 
 
+def presumed_inference(adapter="black_scholes_merton", **overrides):
+    """A double standing in for an agent that commits without being certain."""
+    def infer(inspection, store):
+        return {"method": "test_double", "decision": {
+            "status": "presumed", "adapter": adapter, "candidate_adapters": [adapter],
+            "model_name": "Presumed test model", "explanation": "Structure does not settle it.",
+            "evidence": [], "missing_information": ["The second leg is never valued"],
+            "input_mappings": [], "output_mappings": [], **overrides}}
+    return infer
+
+
+def test_a_presumed_identity_proceeds_but_never_binds_unattended(tmp_path):
+    """The agent commits, the pipeline carries on, and a person signs for it."""
+    flow = Workflow(tmp_path / "w.sqlite", tmp_path / "a", inference=presumed_inference())
+    submission = flow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    assert submission["identity_basis"] == "presumed"
+    assert submission["inferred_model_name"] == "Presumed test model"
+    assert submission["adapter_candidates"] == ["black_scholes_merton"]
+    # It IS enriched: the card the report is written from exists already.
+    assert submission["card_snapshot_id"]
+    # The identity question is recorded as a question, not as a pricing blocker.
+    assert "The second leg is never valued" in submission["unresolved"]
+    assert "The second leg is never valued" not in submission["pricing_blockers"]
+    # But it cannot bind anonymously the way an established identity can.
+    assert submission["state"] == "needs_review"
+    with pytest.raises(ValueError) as caught:
+        flow.bind(submission["id"], {"input_cells": {}, "output_cells": {}})
+    assert "review" in str(caught.value)
+
+
+def test_a_presumed_identity_carries_its_basis_into_the_binding(tmp_path):
+    flow = Workflow(tmp_path / "w.sqlite", tmp_path / "a", inference=presumed_inference())
+    submission = flow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    card = mc.ensure_adapter_card("black_scholes_merton")
+    binding = flow.bind(submission["id"], {
+        "reviewed_by": "A Reviewer", "card_id": card["card_id"],
+        "input_cells": {"spot": {"sheet": "Pricing", "cell": "B5"}},
+        "output_cells": {"value": {"sheet": "Pricing", "cell": "D1"}},
+        "output_measure": measure(origin="workbook")})
+    # The adapter is filled in from the single presumption, under that name.
+    assert binding["adapter"] == "black_scholes_merton"
+    assert binding["reviewed_by"] == "A Reviewer"
+    # And the weaker basis travels with it, so the report cannot lose it.
+    assert binding["identity_basis"] == "presumed"
+    assert binding["inferred_model_name"] == "Presumed test model"
+
+
+def test_an_unsupported_model_is_named_but_gets_no_card(tmp_path):
+    flow = Workflow(tmp_path / "w.sqlite", tmp_path / "a",
+                    inference=presumed_inference(status="unsupported", adapter=None,
+                                                 candidate_adapters=[], model_name="Bermudan swaption"))
+    submission = flow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    assert submission["identity_basis"] == "none"
+    assert submission["inferred_model_name"] == "Bermudan swaption"
+    assert not submission.get("card_snapshot_id")
+    assert "Bermudan swaption" in submission["pricing_blockers"][0]
+
+
 def test_binding_to_an_unregistered_adapter_is_refused(workflow, tmp_path):
     submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
     with pytest.raises(ValueError):
@@ -118,9 +176,23 @@ def test_a_binding_freezes_the_card_revision_it_was_made_against(workflow, tmp_p
     binding = workflow.bind(submission["id"], {
         "adapter": "black_scholes_merton", "reviewed_by": "A Reviewer",
         "input_cells": {"spot": {"sheet": "Pricing", "cell": "B5"}},
-        "output_cells": {"value": {"sheet": "Pricing", "cell": "D1"}}})
+        "output_cells": {"value": {"sheet": "Pricing", "cell": "D1"}},
+        "output_measure": measure(origin="workbook")})
     assert binding["card_snapshot_id"] and binding["card_revision"]
     assert workflow.store.get("submission", submission["id"])["state"] == "bound"
+
+
+def test_a_mapped_output_with_no_quotation_is_refused_at_bind_time(workflow, tmp_path):
+    """An unquoted output is not a comparable output: every comparison against
+    it blocks on "Unaligned currency" and the run produces nothing while
+    looking like it ran. Better to refuse the binding than the run."""
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    with pytest.raises(ValueError) as caught:
+        workflow.bind(submission["id"], {
+            "adapter": "black_scholes_merton", "reviewed_by": "A Reviewer",
+            "input_cells": {"spot": {"sheet": "Pricing", "cell": "B5"}},
+            "output_cells": {"value": {"sheet": "Pricing", "cell": "D1"}}})
+    assert "output_measure: resolve currency" in str(caught.value)
 
 
 def test_repeated_submissions_of_the_same_shape_reuse_one_card(workflow, tmp_path):
@@ -231,6 +303,96 @@ def run_job(workflow, submission, benchmark):
     return workflow.store.get("job", job["id"])
 
 
+# The `if not blockers:` branch of execute_job - the QuantLib price, the Excel
+# recalculation, every compare() call and the completed/partial split - had no
+# coverage at all, because every test above reaches it with a blocked benchmark
+# and stops. These three close it.
+
+BSM_PRICE = 10.450583572185577   # S=K=100, vol 20%, r 5%, q 0, one year
+
+
+def test_a_completed_run_prices_every_case_and_reports_it(workflow, tmp_path, monkeypatch):
+    """Real QuantLib; Excel stubbed, because the COM layer is covered separately
+    and this is the only way to reach the completed path without it."""
+    import workflow_service as ws
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = bound_submission(workflow, tmp_path)
+    benchmark = workflow.save_benchmark(ready_benchmark(murex=measure(BSM_PRICE)))
+    job = run_job(workflow, submission, benchmark)
+
+    assert job["state"] == "completed"
+    run = workflow.store.get("pricing_run", job["run_id"])
+    assert run["blockers"] == []
+    assert run["framework"]["value"] == pytest.approx(BSM_PRICE)
+    assert run["framework"]["engine_version"] == "1.43"
+    assert run["workbook"]["value"] == pytest.approx(BSM_PRICE)
+    assert {(c["actual_origin"], c["reference_origin"]) for c in run["comparisons"]} == \
+        {("framework", "murex"), ("workbook", "framework"), ("workbook", "murex")}
+    assert all(c["status"] != "blocked" for c in run["comparisons"])
+
+    from report_templates import render_report
+    html = render_report(workflow.store.get("report", job["report_id"]))
+    assert "framework versus murex" in html
+    assert "Base valuation comparison not performed" not in html
+
+
+def test_a_completed_run_without_excel_is_partial_not_completed(workflow, tmp_path, monkeypatch):
+    """A failed recalculation never falls back to the value Excel last saved,
+    and never downgrades the QuantLib comparison that did succeed."""
+    import workflow_service as ws
+
+    def explode(*args, **kwargs):
+        raise ValueError("Excel formula error in value: #NAME?")
+    monkeypatch.setattr(ws, "execute_workbook", explode)
+    submission = bound_submission(workflow, tmp_path)
+    benchmark = workflow.save_benchmark(ready_benchmark(murex=measure(BSM_PRICE)))
+    job = run_job(workflow, submission, benchmark)
+
+    assert job["state"] == "partial"
+    run = workflow.store.get("pricing_run", job["run_id"])
+    assert run.get("workbook") is None
+    assert any("no cached fallback" in b and "#NAME?" in b for b in run["blockers"])
+    # The framework comparison survived the workbook failure.
+    assert [(c["actual_origin"], c["reference_origin"]) for c in run["comparisons"]] == \
+        [("framework", "murex")]
+
+
+@pytest.mark.excel
+def test_a_live_excel_recalculation_matches_the_framework(workflow, tmp_path):
+    """The real COM path, against a workbook that actually computes a price.
+    Skipped where Excel is not installed rather than failed."""
+    pytest.importorskip("win32com.client")
+    from openpyxl import Workbook
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Pricing"
+    for row, (label, value) in enumerate(BSM_LABELS, 1):
+        sheet.cell(row, 1, label)
+        sheet.cell(row, 2, value)
+    sheet["D1"] = "=(LN(B5/B6)+(B8-B9+B7^2/2))/B7"
+    sheet["D2"] = "=D1-B7"
+    sheet["D3"] = ("=B5*EXP(-B9)*_xlfn.NORM.S.DIST(D1,TRUE)"
+                   "-B6*EXP(-B8)*_xlfn.NORM.S.DIST(D2,TRUE)")
+    path = tmp_path / "priced.xlsx"
+    book.save(path)
+
+    submission = workflow.upload("priced.xlsx", base64.b64encode(path.read_bytes()).decode())
+    workflow.bind(submission["id"], {
+        "adapter": "black_scholes_merton", "reviewed_by": "A Reviewer",
+        "input_cells": {"spot": {"sheet": "Pricing", "cell": "B5"}},
+        "output_cells": {"value": {"sheet": "Pricing", "cell": "D3"}},
+        "conventions": {k: v for k, v in ready_benchmark()["inputs"].items() if k != "spot"},
+        "output_measure": measure(origin="workbook")})
+    submission = workflow.store.get("submission", submission["id"])
+    benchmark = workflow.save_benchmark(ready_benchmark(murex=measure(BSM_PRICE)))
+    job = run_job(workflow, submission, benchmark)
+
+    assert job["state"] == "completed", workflow.store.get("pricing_run", job["run_id"])["blockers"]
+    run = workflow.store.get("pricing_run", job["run_id"])
+    assert run["workbook"]["value"] == pytest.approx(run["framework"]["value"], rel=1e-12)
+
+
 def test_a_blocked_benchmark_cannot_produce_a_passing_run(workflow, tmp_path):
     """The single outcome this workflow exists to make impossible."""
     submission = bound_submission(workflow, tmp_path)
@@ -295,3 +457,313 @@ def test_a_run_record_cannot_be_edited_after_the_report_cites_it(workflow, tmp_p
     run = workflow.store.get("pricing_run", job["run_id"])
     with pytest.raises(ValueError):
         workflow.store.put("pricing_run", {**run, "state": "completed"}, run["id"])
+
+
+# ---------------------------------------------------------------------------
+# References. Murex is one possible reference, not the only one.
+# ---------------------------------------------------------------------------
+
+def declared(value=10.0, **overrides):
+    return measure(value, "declared", **overrides)
+
+
+def test_a_case_measured_only_against_a_declared_output_is_ready(workflow):
+    """A developer supplies their own claimed result. There is no Murex figure
+    anywhere, and that must not be what stops the case running."""
+    payload = ready_benchmark(references={"declared": declared()})
+    payload.pop("murex")
+    saved = workflow.save_benchmark(payload)
+    assert saved["status"] == "ready", saved["blockers"]
+
+
+def test_a_benchmark_with_no_reference_at_all_is_blocked(workflow):
+    payload = ready_benchmark()
+    payload.pop("murex")
+    saved = workflow.save_benchmark(payload)
+    assert saved["status"] == "blocked"
+    assert "At least one reference measure is required" in saved["blockers"]
+
+
+def test_a_declared_output_needs_its_quotation_resolved_like_any_other(workflow):
+    payload = ready_benchmark(references={"declared": declared(unit="unresolved")})
+    payload.pop("murex")
+    saved = workflow.save_benchmark(payload)
+    assert saved["status"] == "blocked"
+    assert "Resolve declared unit" in saved["blockers"]
+
+
+def test_the_legacy_murex_wording_is_unchanged_to_the_byte(workflow):
+    """Existing reports and tests quote these strings verbatim."""
+    unresolved = workflow.save_benchmark(ready_benchmark(
+        murex=measure(sign_convention="unresolved")))
+    assert "Resolve Murex sign_convention" in unresolved["blockers"]
+    non_numeric = workflow.save_benchmark(ready_benchmark(murex=measure(value="12.5%")))
+    assert "A numeric Murex base valuation is required" in non_numeric["blockers"]
+
+
+def test_a_benchmark_without_murex_no_longer_crashes_the_run(workflow, tmp_path, monkeypatch):
+    """`benchmark["murex"]` was bracket-accessed, so a ready benchmark with no
+    Murex figure raised KeyError, was swallowed by the blanket handler and
+    surfaced as a job that had "failed" with the bare message 'murex'."""
+    import workflow_service as ws
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = bound_submission(workflow, tmp_path)
+    payload = ready_benchmark(references={"declared": declared(BSM_PRICE)})
+    payload.pop("murex")
+    benchmark = workflow.save_benchmark(payload)
+    job = run_job(workflow, submission, benchmark)
+    assert job["state"] != "failed", job.get("error")
+    assert job["state"] == "completed"
+
+
+def test_both_reference_shapes_are_read_through_one_path():
+    from workflow_service import reference_measures
+    assert reference_measures({"murex": {"origin": "murex"}}) == {"murex": {"origin": "murex"}}
+    # An explicitly null independent figure is an absent reference, not an empty one.
+    assert reference_measures({"murex": {"origin": "murex"},
+                               "historical_independent": None}) == {"murex": {"origin": "murex"}}
+    both = reference_measures({"murex": {"origin": "murex"},
+                               "references": {"declared": {"origin": "declared"}}})
+    assert set(both) == {"murex", "declared"}
+
+
+# ---------------------------------------------------------------------------
+# Cases the submission carries itself: a developer's own inputs and the
+# outputs they claim for them.
+# ---------------------------------------------------------------------------
+
+CASE_CONSTANTS = [("valuation date", "2020-04-20"), ("currency", "ZAR"),
+                  ("expiry date", "2021-04-20"), ("day count", "Actual365Fixed"),
+                  ("option type", "call")]
+CASE_HEADER = ["spot price", "strike price", "volatility",
+               "risk free rate", "dividend yield", "model value"]
+# Black-Scholes at S=90/100/110, K=100, vol 20%, r 5%, q 0, one year.
+CASE_ROWS = [(100.0, 100.0, 0.2, 0.05, 0.0, 10.450584),
+             (110.0, 100.0, 0.2, 0.05, 0.0, 17.662954),
+             (90.0, 100.0, 0.2, 0.05, 0.0, 5.091222)]
+
+
+def case_workbook_bytes(tmp_path, *, rows=CASE_ROWS, name="cases.xlsx"):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Cases"
+    for row, (label, value) in enumerate(CASE_CONSTANTS, 1):
+        sheet.cell(row, 1, label)
+        sheet.cell(row, 2, value)
+    for column, title in enumerate(CASE_HEADER, 1):
+        sheet.cell(8, column, title)
+    for offset, values in enumerate(rows, 9):
+        for column, value in enumerate(values, 1):
+            if value is not None:
+                sheet.cell(offset, column, value)
+    sheet["Z1"] = "=(LN(1)+0.5)/0.2"
+    sheet["Z2"] = "=NORM.S.DIST(Z1,TRUE)"
+    path = tmp_path / name
+    book.save(path)
+    return base64.b64encode(path.read_bytes()).decode()
+
+
+def bind_cases(workflow, submission, **overrides):
+    table = submission["case_table"]
+    payload = {"adapter": "black_scholes_merton", "reviewed_by": "A Reviewer",
+               "case_axis": {"sheet": table["sheet"], "header_row": table["header_row"],
+                             "first_row": table["first_row"], "last_row": table["last_row"],
+                             "columns": table["columns"], "declared": table["declared_column"]},
+               "declared_measure": {"currency": "ZAR", "unit": "currency",
+                                    "quotation_basis": "per_unit", "sign_convention": "long"},
+               "conventions": {k: v["value"] for k, v in submission["suggested_inputs"].items()},
+               "input_cells": {}, "output_cells": {}}
+    return workflow.bind(submission["id"], {**payload, **overrides})
+
+
+def test_a_case_table_becomes_one_ready_benchmark_per_row(workflow, tmp_path):
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    assert submission["state"] == "identified"
+    binding = bind_cases(workflow, submission)
+    cases = [workflow.store.get("benchmark", i) for i in binding["case_benchmark_ids"]]
+    assert len(cases) == 3
+    assert all(c["status"] == "ready" for c in cases), [c["blockers"] for c in cases]
+    assert [c["references"]["declared"]["value"] for c in cases] == \
+        [row[-1] for row in CASE_ROWS]
+
+
+def test_a_case_inherits_the_workbook_constants_it_does_not_carry(workflow, tmp_path):
+    """The developer states the valuation date once, not on all twenty rows."""
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    binding = bind_cases(workflow, submission)
+    first = workflow.store.get("benchmark", binding["case_benchmark_ids"][0])
+    assert first["inputs"]["valuation_date"] == "2020-04-20"
+    assert first["inputs"]["spot"] == 100.0
+
+
+def test_a_row_the_extractor_could_not_read_stays_blocked_with_both_reasons(workflow, tmp_path):
+    rows = CASE_ROWS + [(None, 100.0, 0.2, 0.05, 0.0, 5.0)]
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path, rows=rows))
+    binding = bind_cases(workflow, submission)
+    last = workflow.store.get("benchmark", binding["case_benchmark_ids"][-1])
+    assert last["status"] == "blocked"
+    assert "Cases row 12: no value for spot" in last["blockers"]
+    assert "Missing input: spot" in last["blockers"]
+
+
+def test_re_uploading_the_same_workbook_re_derives_the_same_case_ids(workflow, tmp_path):
+    """Content-addressed, so a second upload updates nothing and duplicates
+    nothing - the evidence is keyed on the workbook hash, not its artifact path."""
+    content = case_workbook_bytes(tmp_path)
+    first = bind_cases(workflow, workflow.upload("cases.xlsx", content))
+    second = bind_cases(workflow, workflow.upload("cases.xlsx", content))
+    assert first["case_benchmark_ids"] == second["case_benchmark_ids"]
+    assert len(workflow.store.list("benchmark")) == 3
+
+
+def test_a_case_table_cannot_be_bound_without_a_named_reviewer(workflow, tmp_path):
+    """The declared outputs are the developer's claim. Someone signs for
+    running against them, as they do for a figure taken off a PDF."""
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    with pytest.raises(ValueError) as caught:
+        bind_cases(workflow, submission, reviewed_by="")
+    assert "named mapping review" in str(caught.value)
+
+
+def test_a_declared_output_with_no_quotation_is_refused_at_bind_time(workflow, tmp_path):
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    with pytest.raises(ValueError) as caught:
+        bind_cases(workflow, submission, declared_measure={"currency": "ZAR"})
+    assert "declared_measure: resolve" in str(caught.value)
+
+
+# ---------------------------------------------------------------------------
+# Running N cases. One job, one run, one report - never N reports.
+# ---------------------------------------------------------------------------
+
+def run_cases(workflow, submission, binding):
+    from workflow_service import execute_job
+    job = workflow.store.put("job", {
+        "state": "queued", "submission_id": submission["id"],
+        "binding_id": submission["binding_id"], "benchmark_id": binding["case_benchmark_ids"][0],
+        "benchmark_ids": binding["case_benchmark_ids"], "events": [], "deadline_seconds": 600})
+    execute_job(workflow.store, job["id"])
+    return workflow.store.get("job", job["id"])
+
+
+def bound_cases(workflow, tmp_path, *, rows=CASE_ROWS):
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path, rows=rows))
+    binding = bind_cases(workflow, submission)
+    return workflow.store.get("submission", submission["id"]), binding
+
+
+def test_a_developer_supplied_case_set_is_priced_and_benchmarked(workflow, tmp_path):
+    """The requirement end to end: read their inputs, run our own model on
+    them, and compare against the outputs they claim."""
+    submission, binding = bound_cases(workflow, tmp_path)
+    job = run_cases(workflow, submission, binding)
+    assert job["state"] == "completed"
+    run = workflow.store.get("pricing_run", job["run_id"])
+    assert run["case_summary"] == {"total": 3, "completed": 3, "partial": 0, "blocked": 0}
+    for case in run["cases"]:
+        pairs = {(c["actual_origin"], c["reference_origin"]) for c in case["comparisons"]}
+        assert ("framework", "declared") in pairs
+        assert case["measures"]["framework"]["value"] == pytest.approx(
+            case["measures"]["declared"]["value"], rel=1e-5)
+
+
+def test_every_comparison_carries_a_materiality_band(workflow, tmp_path):
+    submission, binding = bound_cases(workflow, tmp_path)
+    run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
+    bands = {c["materiality"]["band"] for c in run["comparisons"]}
+    assert bands and bands <= {"negligible", "minor", "material", "severe"}
+
+
+def test_three_cases_make_one_run_and_one_report(workflow, tmp_path):
+    submission, binding = bound_cases(workflow, tmp_path)
+    run_cases(workflow, submission, binding)
+    assert len(workflow.store.list("pricing_run")) == 1
+    assert len(workflow.store.list("report")) == 1
+
+
+def test_a_case_that_cannot_be_priced_leaves_the_others_intact(workflow, tmp_path):
+    rows = CASE_ROWS + [(None, 100.0, 0.2, 0.05, 0.0, 5.0)]
+    submission, binding = bound_cases(workflow, tmp_path, rows=rows)
+    run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
+    assert run["state"] == "partial"
+    assert run["case_summary"] == {"total": 4, "completed": 3, "partial": 0, "blocked": 1}
+    blocked = [c for c in run["cases"] if c["state"] == "blocked"]
+    assert len(blocked) == 1 and "no value for spot" in blocked[0]["blockers"][0]
+    assert all(c["comparisons"] for c in run["cases"] if c["state"] == "completed")
+
+
+def test_a_wrong_declared_output_is_reported_as_a_material_disparity(workflow, tmp_path):
+    """The developer claims a number their model does not produce. Nothing
+    fails - no tolerance was approved - but the size is stated plainly."""
+    rows = [CASE_ROWS[0], (110.0, 100.0, 0.2, 0.05, 0.0, 25.0)]
+    submission, binding = bound_cases(workflow, tmp_path, rows=rows)
+    run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
+    wrong = next(c for c in run["cases"] if c["label"].endswith("row 10"))
+    declared = next(c for c in wrong["comparisons"] if c["reference_origin"] == "declared")
+    assert declared["status"] == "unassessed"
+    assert declared["materiality"]["band"] == "severe"
+
+
+def test_a_case_set_run_does_not_pretend_to_have_one_flat_input_set(workflow, tmp_path):
+    """A flat `inputs` showing case 1 of 3 without saying so would be rendered
+    by the report as THE input table."""
+    submission, binding = bound_cases(workflow, tmp_path)
+    run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
+    assert "inputs" not in run
+    assert "framework" not in run
+    assert len(run["cases"]) == 3
+
+
+def test_a_single_case_run_keeps_the_flat_shape_every_reader_expects(workflow, tmp_path, monkeypatch):
+    import workflow_service as ws
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = bound_submission(workflow, tmp_path)
+    benchmark = workflow.save_benchmark(ready_benchmark(murex=measure(BSM_PRICE)))
+    run = workflow.store.get("pricing_run", run_job(workflow, submission, benchmark)["run_id"])
+    assert run["inputs"]["spot"] == 100.0
+    assert run["framework"]["value"] == pytest.approx(BSM_PRICE)
+    assert run["workbook"]["value"] == pytest.approx(BSM_PRICE)
+    assert len(run["cases"]) == 1
+
+
+def test_a_historical_independent_figure_is_finally_compared(workflow, tmp_path, monkeypatch):
+    """It has been written onto every benchmark since day one and never once
+    passed to compare()."""
+    import workflow_service as ws
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = bound_submission(workflow, tmp_path)
+    benchmark = workflow.save_benchmark(ready_benchmark(
+        murex=measure(BSM_PRICE),
+        historical_independent=measure(BSM_PRICE, "historical_independent")))
+    run = workflow.store.get("pricing_run", run_job(workflow, submission, benchmark)["run_id"])
+    assert ("framework", "historical_independent") in \
+        {(c["actual_origin"], c["reference_origin"]) for c in run["comparisons"]}
+
+
+def test_start_still_accepts_one_benchmark_id(workflow, tmp_path):
+    submission = bound_submission(workflow, tmp_path)
+    benchmark = workflow.save_benchmark(ready_benchmark())
+    job = workflow.start(submission["id"], benchmark["id"])
+    workflow.cancel(job["id"])
+    assert job["benchmark_ids"] == [benchmark["id"]]
+    assert job["benchmark_id"] == benchmark["id"]
+
+
+def test_the_job_budget_scales_with_the_number_of_cases(workflow, tmp_path):
+    submission, binding = bound_cases(workflow, tmp_path)
+    job = workflow.start(submission["id"], binding["case_benchmark_ids"])
+    workflow.cancel(job["id"])
+    assert job["deadline_seconds"] == 300 + 30 * 3
+
+
+def test_a_case_does_not_repeat_the_same_blocker(workflow, tmp_path):
+    """The benchmark states it and the run re-checks it. A reviewer reading
+    "Missing input: volatility" twice learns nothing the second time."""
+    rows = CASE_ROWS + [(None, 100.0, 0.2, 0.05, 0.0, 5.0)]
+    submission, binding = bound_cases(workflow, tmp_path, rows=rows)
+    run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
+    blocked = next(c for c in run["cases"] if c["state"] == "blocked")
+    assert len(blocked["blockers"]) == len(set(blocked["blockers"]))

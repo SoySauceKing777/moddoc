@@ -4,6 +4,7 @@ import html
 import json
 import re
 from pathlib import Path
+from pricing_engine import MATERIALITY_BANDS
 from pypdf import PdfReader
 
 HEADINGS = ["Executive Summary", "1 Background and Introduction to the Model", "2 Portfolio Overview", "3 Model Implementation and Usage", "4 Model Version Control", "5 Governance", "6 Model Overview", "7 Inputs to the Model", "8 Types of validations performed", "9 Model Weakness", "10 Findings", "11 Recommendations", "12 On-going Monitoring", "Appendix A"]
@@ -38,6 +39,9 @@ def placeholder(text="Not supplied / not performed for this submission."): retur
 
 
 def render_report(snapshot, *, toc_pages=None, logo_uri=None):
+    if snapshot.get('template') == 'model_validation':
+        from analysis_report import render
+        return render(snapshot,toc_pages)
     card, run, submission = snapshot.get("card_snapshot", {}), snapshot.get("run", {}), snapshot.get("submission", {})
     is_irs = snapshot["template"] == "cash_flow_discount"
     headings = list(HEADINGS)
@@ -77,12 +81,36 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
             if details: content += table(["Attribute", "Specification"], [[k,json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v] for k,v in details.items()])
         return content
     sections = {}
-    summary_rows = [["Identified model", card.get("label", "Unidentified")], ["Card revision", card.get("revision", "Not supplied")],
+    # An identity the workbook's mathematics settled and one an agent presumed
+    # are not the same evidence, and a validation report that renders them
+    # identically is the single most misleading thing it could do.
+    # A record that never stated a basis does not get "established" by default:
+    # a report asserting an evidential standing it was not given is the failure
+    # this whole layer exists to prevent.
+    basis = submission.get("identity_basis") or "unrecorded"
+    basis_label = {"established": "Established from the workbook",
+                   "presumed": "PRESUMED - inferred, not established",
+                   "none": "Not established"}.get(basis, "Not recorded")
+    summary_rows = [["Identified model", card.get("label", "Unidentified")],
+                    ["Identity basis", basis_label],
+                    ["Card revision", card.get("revision", "Not supplied")],
                     ["Validation status", run.get("state", "Not performed")], ["Review status", snapshot.get("review_status", "Draft")]]
+    if basis == "presumed":
+        summary_rows.insert(2, ["Inferred model", submission.get("inferred_model_name") or "Not supplied"])
+        summary_rows.append(["Mapping reviewed by", (snapshot.get("binding") or {}).get("reviewed_by")
+                             or run.get("reviewed_by") or "Not supplied"])
     sections[0] = table(["Parameter", "Summary"], summary_rows, "Executive Summary")
+    if basis == "presumed":
+        unresolved = submission.get("unresolved") or []
+        sections[0] += placeholder(
+            "The model identity in this report was inferred by the inference agent and is "
+            "NOT established by the workbook alone. Every figure below is conditional on it "
+            "being correct." + (" Outstanding against the identity: "
+            + " ".join(str(u) for u in unresolved) if unresolved else ""))
     sections[1] = knowledge("definition") + knowledge("applicability")
     sections[2] = knowledge("instruments") + placeholder("Submission scope only; portfolio usage and materiality have not been supplied.")
-    sections[3] = table(["Implementation", "Details"], [["Pricing adapter", run.get("adapter", "Not selected")], ["Pricing engine", "QuantLib " + run.get("framework", {}).get("engine_version", "not run")], ["Workbook", submission.get("original_name", "Not supplied")], ["Workbook SHA-256", submission.get("workbook_sha256", "Not supplied")]], "Model Implementation")
+    sections[3] = table(["Implementation", "Details"], [["Pricing adapter", run.get("adapter", "Not selected")],
+        ["Adapter selection", basis_label], ["Pricing engine", "QuantLib " + run.get("framework", {}).get("engine_version", "not run")], ["Workbook", submission.get("original_name", "Not supplied")], ["Workbook SHA-256", submission.get("workbook_sha256", "Not supplied")]], "Model Implementation")
     sections[4] = table(["Version", "Change", "Date"], [[card.get("revision", ""), "Model-card revision pinned to this submission", snapshot.get("created_at", "Not supplied")]], "Model Version Control")
     sections[5] = placeholder("Committee approval, ownership, governance dates and named reviewers have not been supplied. This report is a draft.")
     sections[6] = '<h2>6.1 Introduction and explanation of Model</h2>' + knowledge("methodology") + knowledge("equations") + knowledge("outputs") + knowledge("calibration_parameters") + knowledge("calibration_methodology") + '<h2>6.2 Conceptual soundness check</h2>' + knowledge("assumptions")
@@ -90,23 +118,115 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
     if is_irs:
         sections[7] = ''.join(f'<h2>7.{i} {escape(p)}</h2>' + (inputs_content if i==8 else placeholder("Outside the current IRS submission scope.")) for i,p in enumerate(PRODUCTS,1))
     else: sections[7] = inputs_content
-    comparisons = run.get("comparisons", [])
-    compare_html = ''
-    for comparison in comparisons:
-        # Preserve the source's compact comparison block, one pairing per block.
-        compare_html += table(["Measure", "Result"], [["Comparison", f"{comparison.get('actual_origin')} versus {comparison.get('reference_origin')}"],
-            ["Signed difference", comparison.get("signed_difference", "Not comparable")], ["Absolute difference", comparison.get("absolute_difference", "Not comparable")],
+    # One shim, and every report written before cases existed still renders:
+    # a run with no `cases` IS one case, described by its flat fields.
+    cases = run.get("cases") or [{"case_id": "case-1", "label": None, "state": run.get("state"),
+        "inputs": run.get("inputs", {}), "comparisons": run.get("comparisons", []), "blockers": [],
+        "measures": {k: run[k] for k in ("framework", "workbook", "murex", "historical_independent", "declared") if run.get(k)}}]
+    single = len(cases) == 1
+
+    def materiality_rows(comparison):
+        band = comparison.get("materiality")
+        if not band: return []
+        edge = ("above " if band["upper_bound"] is None else "") + escape(
+            band["upper_bound"] if band["upper_bound"] is not None else band.get("measure"))
+        unit = (comparison.get("unit") or "").strip()
+        basis = (f"{band['basis']} difference {band['measure']:.6g}"
+                 + (f" {unit}" if band["basis"] == "absolute" and unit else "")
+                 + (" (reference is zero; relative difference undefined)" if band["basis"] == "absolute" else "")
+                 + f", band upper bound {edge} ({band['scale']})")
+        return [["Materiality", band["band"]], ["Materiality basis", basis]]
+
+    def comparison_block(comparison, label):
+        rows = ([["Case", label]] if label else []) + [
+            ["Comparison", f"{comparison.get('actual_origin')} versus {comparison.get('reference_origin')}"],
+            ["Signed difference", comparison.get("signed_difference", "Not comparable")],
+            ["Absolute difference", comparison.get("absolute_difference", "Not comparable")],
             ["Relative difference", comparison.get("relative_difference") if comparison.get("relative_difference") is not None else "Undefined / not comparable"],
-            ["Assessment", comparison.get("status")], ["Reason", comparison.get("reason", "")]], "Valuation Results")
-    if not compare_html: compare_html = placeholder("Base valuation comparison not performed. " + '; '.join(run.get("blockers", [])))
-    input_review = knowledge("validation_specification") + table(["Input", "Value used"], [[k, json.dumps(v,ensure_ascii=False)] for k,v in run.get("inputs", {}).items()], "Input data review")
+        ] + materiality_rows(comparison) + [
+            ["Assessment", comparison.get("status")], ["Reason", comparison.get("reason", "")]]
+        caption = "Valuation Results" if single else f"Valuation Results - {label}"
+        return table(["Measure", "Result"], rows, caption)
+
+    compare_html = ''
+    for case in cases:
+        # Grouped by case, because a report holding twenty blocks all captioned
+        # "Valuation Results" and headed "framework versus murex" cannot tell a
+        # reader which trade any of them is about.
+        if not single: compare_html += f'<h4>Case {escape(case.get("position", ""))} - {escape(case["label"])}</h4>'
+        for comparison in case["comparisons"]:
+            compare_html += comparison_block(comparison, case["label"])
+        # Only when there are several: with one case the run-level wording
+        # below is the report's own, and two placeholders would say it twice.
+        if not case["comparisons"] and not single:
+            compare_html += placeholder("Not compared. " + '; '.join(case.get("blockers", [])))
+    if not compare_html:
+        compare_html = placeholder("Base valuation comparison not performed. " + '; '.join(run.get("blockers", [])))
+
+    def value_of(case, origin):
+        # Summary columns, not evidence: full double precision wraps the column
+        # and reads as noise. Appendix A keeps every digit.
+        value = case.get("measures", {}).get(origin, {}).get("value")
+        return "-" if value is None else f"{value:,.6f}" if isinstance(value, (int, float)) else value
+
+    def worst(case):
+        order = [name for name, _ in MATERIALITY_BANDS]
+        bands = [c["materiality"]["band"] for c in case["comparisons"] if c.get("materiality")]
+        return max(bands, key=order.index) if bands else "-"
+
+    input_review = knowledge("validation_specification")
+    if single:
+        input_review += table(["Input", "Value used"],
+            [[k, json.dumps(v, ensure_ascii=False)] for k, v in cases[0]["inputs"].items()], "Input data review")
+    else:
+        input_review += table(["Case", "State", "Framework", "Declared", "Largest materiality", "Blockers"],
+            [[c["label"], c["state"], value_of(c, "framework"), value_of(c, "declared"),
+              worst(c), "; ".join(c.get("blockers", [])) or "-"] for c in cases], "Case summary")
+        shared = {k: v for k, v in cases[0]["inputs"].items()
+                  if all(other["inputs"].get(k) == v for other in cases)}
+        varying = sorted({k for c in cases for k in c["inputs"] if k not in shared})
+        input_review += table(["Input", "Value used"],
+            [[k, json.dumps(v, ensure_ascii=False)] for k, v in shared.items()], "Input data review")
+        if varying and len(varying) <= 8:
+            input_review += table(["Case"] + [t.replace("_", " ") for t in varying],
+                [[c["label"]] + [json.dumps(c["inputs"].get(k), ensure_ascii=False) for k in varying] for c in cases],
+                "Input data review - per case")
+        elif varying:
+            # Letter-sized pages with a fixed table layout cannot hold a column
+            # per parameter past about eight; one small table per case is wide,
+            # but wide beats unreadable.
+            for case in cases:
+                input_review += f'<h4>{escape(case["label"])}</h4>' + table(["Input", "Value used"],
+                    [[k, json.dumps(case["inputs"].get(k), ensure_ascii=False)] for k in varying], f"Inputs - {case['label']}")
+        unmapped = submission.get("unmapped_columns") or []
+        if unmapped:
+            input_review += table(["Column", "Heading"], [[u["column"], u["header"]] for u in unmapped],
+                                  "Workbook columns not used as model inputs")
     if is_irs:
         sections[8] = ''.join(f'<h2>8.{i} {escape(p)}</h2>' + (('<h3>8.8.1 Input data review/analysis</h3>'+ input_review + '<h3>8.8.2 Valuation Model</h3>' + compare_html + '<h3>8.8.3 Risk sensitivities</h3>' + placeholder()) if i==8 else placeholder("Not performed: outside the current IRS submission scope.")) for i,p in enumerate(PRODUCTS,1))
     else:
         sections[8] = '<h2>8.1 Input data review/analysis</h2>' + input_review + '<h2>8.2 Model Validation</h2><h3>8.2.1 Valuation Model</h3>' + compare_html + '<h3>8.2.2 Economic Pnl</h3>' + placeholder() + '<h3>8.2.3 Risk sensitivities/Stressed Output</h3>' + placeholder()
     sections[9] = knowledge("limitations")
     findings = [[i+1, b, "Resolve before validation approval", "Yes"] for i,b in enumerate(run.get("blockers", []))]
-    findings += [[len(findings)+i+1, f"{c['actual_origin']} versus {c['reference_origin']}: failed", "Investigate input alignment and implementation", "Yes"] for i,c in enumerate(comparisons) if c["status"]=="failed"]
+    for case in cases:
+        prefix = "" if single else f"{case['label']}: "
+        if not single:
+            findings += [[len(findings)+1, prefix + b, "Resolve before validation approval", "Yes"]
+                         for b in case.get("blockers", [])]
+        for comparison in case["comparisons"]:
+            pair = f"{comparison['actual_origin']} versus {comparison['reference_origin']}"
+            if comparison["status"] == "failed":
+                findings.append([len(findings)+1, f"{prefix}{pair}: failed",
+                                 "Investigate input alignment and implementation", "Yes"])
+            # A difference nobody has a policy for is still a difference. Saying
+            # how big it is costs nothing; calling it a failure would be a
+            # verdict the framework has no standing to deliver.
+            elif comparison["status"] == "unassessed" and (comparison.get("materiality") or {}).get("band") in ("material", "severe"):
+                band = comparison["materiality"]
+                size = (f"relative {band['measure']:.4g}" if band["basis"] == "relative"
+                        else f"absolute {band['measure']:.4g}")
+                findings.append([len(findings)+1, f"{prefix}{pair}: {band['band']} difference ({size})",
+                                 "Investigate; no approved tolerance policy exists to assess this.", "Yes"])
     sections[10] = table(["Sr No", "Findings", "Recommendations", "Actionable"], findings or [["-", "No reviewed findings supplied", "Review this draft", "Not assessed"]], "Findings")
     sections[11] = placeholder("Recommendations require reviewer assessment of the evidence above.")
     sections[12] = placeholder("Monitoring owner, frequency, thresholds and escalation process have not been supplied.")
@@ -154,6 +274,9 @@ def export_pdf(snapshot, target, logo_uri=None):
             page.pdf(**options)
             reader = PdfReader(target)
             headings = list(HEADINGS)
+            if snapshot['template'] == 'model_validation':
+                from analysis_report import HEADINGS as analysis_headings
+                headings=list(analysis_headings)
             if snapshot["template"] == "cash_flow_discount": headings[1] = "1 Introduction"
             # Whitespace is normalised on both sides: PDF text extraction puts
             # tabs between the words of a justified heading, so "1 Background

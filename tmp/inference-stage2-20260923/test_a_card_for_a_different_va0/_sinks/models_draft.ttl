@@ -1,0 +1,143 @@
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:BlackScholesMerton a qf:QuantitativeModel ;
+    rdfs:label "Black-Scholes-Merton" ;
+    qf:cardId "b5e7183f-b8f9-5cb8-84f0-9b0525210c7b" ;
+    qf:cardPayload "{\"applicability\": [], \"assumptions\": [], \"calibration_methodology\": [], \"calibration_parameters\": [], \"card_id\": \"b5e7183f-b8f9-5cb8-84f0-9b0525210c7b\", \"conventions\": [], \"definition\": \"Provisional knowledge card for the registered Black-Scholes-Merton pricing adapter; methodology requires evidence-backed enrichment.\", \"equations\": [], \"field_status\": {\"applicability\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"assumptions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_parameters\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"conventions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"definition\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"equations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"inputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"instruments\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"label\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"limitations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"outputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"sources\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"validation_specification\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}}, \"inputs\": [], \"instruments\": [], \"label\": \"Black-Scholes-Merton\", \"legacy_review_status\": \"Draft\", \"limitations\": [], \"methodology\": [], \"model_uri\": \"http://learning.local/quantmodel#BlackScholesMerton\", \"not_applicable\": [], \"not_determined\": [\"instruments\", \"applicability\", \"equations\", \"methodology\", \"inputs\", \"outputs\", \"conventions\", \"calibration_parameters\", \"calibration_methodology\", \"assumptions\", \"limitations\", \"validation_specification\", \"sources\"], \"outputs\": [], \"review_status\": \"NeedsReview\", \"revision\": 1, \"schema_version\": 2, \"sources\": [], \"validation_specification\": []}" ;
+    qf:cardRevision 1 ;
+    qf:fieldNotDetermined "applicability",
+        "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "instruments",
+        "limitations",
+        "methodology",
+        "outputs",
+        "sources",
+        "validation_specification" ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Provisional knowledge card for the registered Black-Scholes-Merton pricing adapter; methodology requires evidence-backed enrichment." .
+
+qf:HestonModel a qf:QuantitativeModel ;
+    rdfs:label "Heston model" ;
+    qf:cardId "78c9d2d4-2f2c-578f-99bc-b63c80f2938c" ;
+    qf:cardPayload "{\"applicability\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"Applicability\", \"local_name\": \"Applicability\"}], \"assumptions\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"NoArbitrage\", \"local_name\": \"NoArbitrage\", \"symbol\": \"\"}], \"calibration_methodology\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"CalibrationMethodology\", \"local_name\": \"CalibrationMethodology\", \"order\": 1}], \"calibration_parameters\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"Volatility\", \"local_name\": \"Volatility\", \"symbol\": \"\"}], \"card_id\": \"78c9d2d4-2f2c-578f-99bc-b63c80f2938c\", \"conventions\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"Conventions\", \"local_name\": \"Conventions\"}], \"definition\": \"Heston model is a quantitative model used for pricing.\", \"equations\": [{\"definition\": \"the governing equation\", \"evidence_refs\": [\"lit-1\"], \"label\": \"model dynamics\", \"latex\": \"dS_t = a_t dt + b_t dW_t\", \"local_name\": \"ModelDynamics\", \"symbol\": \"\"}], \"field_status\": {\"applicability\": {\"reason\": \"\", \"status\": \"complete\"}, \"assumptions\": {\"reason\": \"\", \"status\": \"complete\"}, \"calibration_methodology\": {\"reason\": \"\", \"status\": \"complete\"}, \"calibration_parameters\": {\"reason\": \"\", \"status\": \"complete\"}, \"conventions\": {\"reason\": \"\", \"status\": \"complete\"}, \"definition\": {\"reason\": \"\", \"status\": \"complete\"}, \"equations\": {\"reason\": \"\", \"status\": \"complete\"}, \"inputs\": {\"reason\": \"\", \"status\": \"complete\"}, \"instruments\": {\"reason\": \"\", \"status\": \"complete\"}, \"label\": {\"reason\": \"\", \"status\": \"complete\"}, \"limitations\": {\"reason\": \"\", \"status\": \"complete\"}, \"methodology\": {\"reason\": \"\", \"status\": \"complete\"}, \"outputs\": {\"reason\": \"\", \"status\": \"complete\"}, \"sources\": {\"reason\": \"\", \"status\": \"complete\"}, \"validation_specification\": {\"reason\": \"\", \"status\": \"complete\"}}, \"inputs\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"SpotPrice\", \"local_name\": \"SpotPrice\", \"symbol\": \"\"}], \"instruments\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"EquityOption\", \"local_name\": \"EquityOption\", \"symbol\": \"\"}], \"label\": \"Heston model\", \"legacy_review_status\": \"Draft\", \"limitations\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"Simplistic\", \"local_name\": \"Simplistic\", \"symbol\": \"\"}], \"methodology\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"Methodology\", \"local_name\": \"Methodology\", \"order\": 1}], \"model_uri\": \"http://learning.local/quantmodel#HestonModel\", \"not_applicable\": [], \"not_determined\": [], \"outputs\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"InstrumentValue\", \"local_name\": \"InstrumentValue\", \"symbol\": \"\"}], \"review_status\": \"NeedsReview\", \"revision\": 1, \"schema_version\": 2, \"sources\": [{\"citation_domains\": [], \"cited_urls\": [], \"claim_text\": \"\", \"creators\": \"An Author\", \"id\": \"lit-1\", \"retrieval_date\": \"2026-09-14\", \"source_role\": \"original\", \"source_type\": \"Literature\", \"title\": \"The Heston model paper\", \"url\": \"https://doi.org/10.1/HestonModel\", \"year\": 1990}], \"validation_specification\": [{\"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"label\": \"ValidationSpecification\", \"local_name\": \"ValidationSpecification\"}]}" ;
+    qf:cardRevision 1 ;
+    qf:hasApplicability qf:HestonModel_Ap_Applicability ;
+    qf:hasAssumption qf:HestonModel_As_NoArbitrage ;
+    qf:hasCalibrationParameter qf:HestonModel_Cp_Volatility ;
+    qf:hasCalibrationStep qf:HestonModel_Cal_CalibrationMethodology ;
+    qf:hasConvention qf:HestonModel_Cv_Conventions ;
+    qf:hasEquation qf:HestonModel_Eq_ModelDynamics ;
+    qf:hasInput qf:HestonModel_In_SpotPrice ;
+    qf:hasLimitation qf:HestonModel_Li_Simplistic ;
+    qf:hasMethodologyStep qf:HestonModel_Step_Methodology ;
+    qf:hasOutput qf:HestonModel_Out_InstrumentValue ;
+    qf:hasSource qf:HestonModel_Ev_Lit1 ;
+    qf:hasValidationSpecification qf:HestonModel_Vs_ValidationSpecification ;
+    qf:pricesInstrument qf:Instrument_EquityOption ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Heston model is a quantitative model used for pricing." .
+
+qf:Concept_InstrumentValue a qf:Concept ;
+    rdfs:label "InstrumentValue" .
+
+qf:Concept_SpotPrice a qf:Concept ;
+    rdfs:label "SpotPrice" .
+
+qf:Concept_Volatility a qf:Concept ;
+    rdfs:label "Volatility" .
+
+qf:HestonModel_Ap_Applicability a qf:Applicability ;
+    rdfs:label "Applicability" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"Applicability\", \"label\": \"Applicability\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_As_NoArbitrage a qf:Assumption ;
+    rdfs:label "NoArbitrage" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"NoArbitrage\", \"label\": \"NoArbitrage\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cal_CalibrationMethodology a qf:CalibrationStep ;
+    rdfs:label "CalibrationMethodology" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:stepOrder 1 ;
+    qf:structuredValue "{\"local_name\": \"CalibrationMethodology\", \"label\": \"CalibrationMethodology\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"order\": 1}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cp_Volatility a qf:CalibrationParameter ;
+    rdfs:label "Volatility" ;
+    qf:concept qf:Concept_Volatility ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"Volatility\", \"label\": \"Volatility\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Cv_Conventions a qf:Convention ;
+    rdfs:label "Conventions" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"Conventions\", \"label\": \"Conventions\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dS_t = a_t dt + b_t dW_t" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"ModelDynamics\", \"label\": \"model dynamics\", \"symbol\": \"\", \"definition\": \"the governing equation\", \"latex\": \"dS_t = a_t dt + b_t dW_t\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "the governing equation" .
+
+qf:HestonModel_In_SpotPrice a qf:ModelInput ;
+    rdfs:label "SpotPrice" ;
+    qf:concept qf:Concept_SpotPrice ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"SpotPrice\", \"label\": \"SpotPrice\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Li_Simplistic a qf:Limitation ;
+    rdfs:label "Simplistic" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"Simplistic\", \"label\": \"Simplistic\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Out_InstrumentValue a qf:ModelOutput ;
+    rdfs:label "InstrumentValue" ;
+    qf:concept qf:Concept_InstrumentValue ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"InstrumentValue\", \"label\": \"InstrumentValue\", \"symbol\": \"\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Step_Methodology a qf:MethodologyStep ;
+    rdfs:label "Methodology" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:stepOrder 1 ;
+    qf:structuredValue "{\"local_name\": \"Methodology\", \"label\": \"Methodology\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"], \"order\": 1}" ;
+    skos:definition "one sentence" .
+
+qf:HestonModel_Vs_ValidationSpecification a qf:ValidationSpecification ;
+    rdfs:label "ValidationSpecification" ;
+    qf:sourceEvidence qf:HestonModel_Ev_Lit1 ;
+    qf:structuredValue "{\"local_name\": \"ValidationSpecification\", \"label\": \"ValidationSpecification\", \"definition\": \"one sentence\", \"evidence_refs\": [\"lit-1\"]}" ;
+    skos:definition "one sentence" .
+
+qf:Instrument_EquityOption a qf:Instrument ;
+    rdfs:label "EquityOption" .
+
+qf:HestonModel_Ev_Lit1 a qf:Evidence ;
+    qf:retrievalDate "2026-09-14"^^xsd:date ;
+    qf:sourceRole "original" ;
+    qf:sourceType qf:Literature ;
+    qf:sourceURL "https://doi.org/10.1/HestonModel"^^xsd:anyURI ;
+    qf:structuredValue "{\"id\": \"lit-1\", \"title\": \"The Heston model paper\", \"creators\": \"An Author\", \"year\": 1990, \"url\": \"https://doi.org/10.1/HestonModel\", \"source_type\": \"Literature\", \"source_role\": \"original\", \"claim_text\": \"\", \"retrieval_date\": \"2026-09-14\", \"cited_urls\": [], \"citation_domains\": []}" ;
+    dct:creator "An Author" ;
+    dct:issued "1990" ;
+    dct:title "The Heston model paper" .
+

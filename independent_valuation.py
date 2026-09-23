@@ -1,0 +1,110 @@
+"""Independent arithmetic for validation. QuantLib is used only for date conventions.
+
+No QuantLib pricing engine, curve, coupon or instrument is used for valuation here.
+Irregular index periods are reported as a coverage limitation, never approximated.
+"""
+from __future__ import annotations
+import bisect
+import math
+from datetime import date
+
+
+def year_fraction(start, end, convention):
+    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    if convention == 'Actual365Fixed': return (b-a).days/365
+    if convention == 'Actual360': return (b-a).days/360
+    if convention == 'Thirty360BondBasis':
+        d1 = min(a.day,30); d2 = min(b.day,30) if d1 == 30 else b.day
+        return (360*(b.year-a.year)+30*(b.month-a.month)+d2-d1)/360
+    raise ValueError('Unsupported independent day count')
+
+
+def discount(curve, asof, target):
+    t = year_fraction(asof,target,curve['day_count'])
+    if t < 0: raise ValueError('Curve requested before reference date')
+    if curve.get('type') == 'flat_continuous': return math.exp(-curve['rate']*t)
+    dates, factors = curve['dates'],curve['discount_factors']
+    if target < dates[0] or target > dates[-1]: raise ValueError('Curve does not cover requested date '+target)
+    i = bisect.bisect_left(dates,target)
+    if dates[i] == target: return factors[i]
+    a,b = [year_fraction(asof,d,curve['day_count']) for d in dates[i-1:i+1]]
+    w = (t-a)/(b-a)
+    return math.exp(math.log(factors[i-1])*(1-w)+math.log(factors[i])*w)
+
+
+def date_tools(leg):
+    import QuantLib as ql
+    calendars = {'NullCalendar':ql.NullCalendar,'SouthAfrica':ql.SouthAfrica,'TARGET':ql.TARGET,
+                 'UnitedKingdom':ql.UnitedKingdom,'UnitedStatesSettlement':lambda:ql.UnitedStates(ql.UnitedStates.Settlement)}
+    def qdate(d):
+        x=date.fromisoformat(d); return ql.Date(x.day,x.month,x.year)
+    return ql, calendars[leg['calendar']](), qdate
+
+
+def swap_value(inputs):
+    asof, settle = inputs['valuation_date'],inputs['settlement_date']
+    legs, total, annuities = [],0.0,[]
+    for leg in inputs['legs']:
+        ql,cal,qdate = date_tools(leg)
+        conv = getattr(ql,leg['payment_convention'])
+        flows,annuity = [],0.0
+        dates=leg['schedule']
+        notionals = leg['notional'] if isinstance(leg['notional'],list) else [leg['notional']]*(len(dates)-1)
+        if len(notionals)==1: notionals*=len(dates)-1
+        for i,(start,end) in enumerate(zip(dates,dates[1:])):
+            payment=cal.adjust(qdate(end),conv).ISO()
+            included=payment>settle or payment==settle and inputs['include_settlement_date_flows']
+            if not included:
+                flows.append({'payment_date':payment,'included':False,'signed_pv':0.0}); continue
+            alpha=year_fraction(start,end,leg['day_count'])
+            fixing_date=None
+            if leg['type']=='fixed': rate=leg['rate']
+            else:
+                fixing=cal.advance(qdate(start),-leg['fixing_days'],ql.Days,ql.Preceding)
+                fixing_date=fixing.ISO()
+                if fixing_date<=asof:
+                    if fixing_date not in leg['fixings']: raise ValueError(f'Missing historical fixing {leg["index"]} on {fixing_date}')
+                    index_rate=leg['fixings'][fixing_date]
+                else:
+                    value_date=cal.advance(fixing,leg['fixing_days'],ql.Days).ISO()
+                    maturity=cal.advance(qdate(value_date),ql.Period(leg['tenor']),getattr(ql,leg.get('index_convention',leg['payment_convention'])),leg.get('end_of_month',False)).ISO()
+                    if value_date!=start or maturity!=end:
+                        raise ValueError('Independent forward check requires regular index periods matching accrual dates')
+                    projection=leg['forward_curve']
+                    index_rate=(discount(projection,asof,value_date)/discount(projection,asof,maturity)-1)/alpha
+                rate=leg['gearing']*index_rate+leg['spread']
+            factor=discount(inputs['discount_curve'],asof,payment)
+            amount=notionals[i]*rate*alpha
+            pv=(-1 if leg['payer'] else 1)*amount*factor
+            annuity+=notionals[i]*alpha*factor
+            flows.append({'accrual_start':start,'accrual_end':end,'payment_date':payment,
+                          'fixing_date':fixing_date,'included':True,'year_fraction':alpha,
+                          'rate':rate,'amount':amount,'discount_factor':factor,'signed_pv':pv})
+        pv=sum(f['signed_pv'] for f in flows)
+        legs.append({'type':leg['type'],'payer':leg['payer'],'cashflows':flows,'signed_pv':pv})
+        total+=pv; annuities.append(annuity)
+    return {'value':total,'legs':legs,'annuities':annuities,'method':'Independent DCF arithmetic; shared QuantLib date calendars only'}
+
+
+def option_value(adapter,p):
+    t=year_fraction(p['valuation_date'],p['expiry_date'],p['day_count'])
+    td=year_fraction(p['valuation_date'],p.get('delivery_date',p['expiry_date']),p['day_count'])
+    if adapter=='black_scholes_merton':
+        d=math.exp(-p['risk_free_rate']*t); forward=p['spot']*math.exp((p['risk_free_rate']-p['dividend_yield'])*t)
+    elif adapter=='garman_kohlhagen':
+        d=p.get('domestic_discount_factor') if 'domestic_discount_factor' in p else math.exp(-p['domestic_rate']*td)
+        foreign=p.get('foreign_discount_factor') if 'foreign_discount_factor' in p else math.exp(-p['foreign_rate']*td)
+        forward=p['spot']*foreign/d
+    else: d=p['discount_factor']; forward=p['forward']
+    sign=1 if p['option_type']=='call' else -1
+    v=p['volatility']*math.sqrt(t)
+    if v==0: result=d*max(sign*(forward-p['strike']),0)
+    else:
+        d1=(math.log(forward/p['strike'])+v*v/2)/v; d2=d1-v
+        cdf=lambda x: (1+math.erf(x/math.sqrt(2)))/2
+        result=d*sign*(forward*cdf(sign*d1)-p['strike']*cdf(sign*d2))
+    return {'value':result,'method':'Independent closed-form arithmetic using math.erf'}
+
+
+def independent_value(adapter, inputs):
+    return swap_value(inputs) if 'legs' in inputs else option_value(adapter,inputs)
