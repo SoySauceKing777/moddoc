@@ -271,9 +271,11 @@ def test_cancelling_a_finished_job_leaves_its_result_alone(workflow):
 
 
 def test_a_job_needs_a_bound_submission(workflow, tmp_path):
+    """An unbound submission is the caller's fixable mistake (422), not a
+    missing record: the refusal names the missing step."""
     submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
     benchmark = workflow.save_benchmark(ready_benchmark())
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="not bound"):
         workflow.start(submission["id"], benchmark["id"])
 
 
@@ -767,3 +769,208 @@ def test_a_case_does_not_repeat_the_same_blocker(workflow, tmp_path):
     run = workflow.store.get("pricing_run", run_cases(workflow, submission, binding)["run_id"])
     blocked = next(c for c in run["cases"] if c["state"] == "blocked")
     assert len(blocked["blockers"]) == len(set(blocked["blockers"]))
+
+
+# ---------------------------------------------------------------------------
+# The analysis workflow: documentation and executed tests without a benchmark.
+# ---------------------------------------------------------------------------
+
+def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp_path, monkeypatch):
+    """Whatever the validation verdict, the job's product is a report and a PDF,
+    and the submission records how far each stage actually got."""
+    from pathlib import Path
+
+    import report_templates
+    import workflow_service as ws
+    from workbench_store import now
+    from workflow_service import execute_analysis_job
+
+    exported = {}
+
+    def stub_pdf(snapshot, target, logo_uri=None):
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).write_bytes(b"%PDF-1.7 stub")
+        exported["template"] = snapshot["template"]
+        return target
+
+    monkeypatch.setattr(report_templates, "export_pdf", stub_pdf)
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    job = workflow.store.put("job", {
+        "state": "queued", "mode": "analysis", "submission_id": submission["id"],
+        "reviewed_by": None, "artifact_dir": str(tmp_path / "analysis"),
+        "created_at": now(), "events": [], "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+
+    finished = workflow.store.get("job", job["id"])
+    assert finished["state"] == "completed", finished.get("error")
+    stages = [e["message"].split(" ")[0] for e in finished["events"]]
+    assert stages == ["Checking", "Executing", "Writing", "Rendering"]
+    assert Path(finished["pdf_path"]).read_bytes().startswith(b"%PDF")
+    assert exported["template"] == "model_validation"
+
+    report = workflow.store.get("report", finished["report_id"])
+    assert report["template"] == "model_validation"
+    assert report["review_status"] == "Draft"
+    assert report["documentation"]["completeness"]["technical"] in ("partial", "complete")
+
+    run = workflow.store.get("pricing_run", finished["run_id"])
+    assert run["mode"] == "analysis"
+    assert run["validation"]["counts"]
+
+    refreshed = workflow.store.get("submission", submission["id"])
+    assert refreshed["latest_report_id"] == finished["report_id"]
+    assert refreshed["stages"]["pdf"] == "generated"
+    assert refreshed["stages"]["validation"] == finished["validation_state"]
+
+
+def test_an_orphaned_worker_cannot_resurrect_an_interrupted_job(workflow, tmp_path):
+    """After a restart marks a job interrupted, a still-running detached worker's
+    next write must be refused - previously it overwrote `interrupted` with
+    `running` and then `completed`."""
+    from workflow_service import execute_analysis_job
+    job = workflow.store.put("job", {"state": "interrupted", "mode": "analysis",
+                                     "submission_id": "vanished", "events": [],
+                                     "artifact_dir": str(tmp_path), "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+    record = workflow.store.get("job", job["id"])
+    assert record["state"] == "interrupted"
+    assert record["events"] == []
+    assert "run_id" not in record
+
+
+def test_cancelling_a_finished_job_keeps_its_verdict(workflow):
+    job = workflow.store.put("job", {"state": "completed", "events": [], "run_id": "r-1"})
+    record = workflow.cancel(job["id"])
+    assert record["state"] == "completed"
+
+
+def test_a_refused_upload_leaves_no_artifact_behind(workflow, tmp_path):
+    import base64 as b64
+    before = set(workflow.artifacts.glob("*.xlsx"))
+    with pytest.raises(ValueError):
+        workflow.upload("bad.xlsx", b64.b64encode(b"\xd0\xcf\x11\xe0 not a zip").decode())
+    assert set(workflow.artifacts.glob("*.xlsx")) == before
+
+
+def test_a_deferred_upload_settles_from_inferring_off_the_callers_thread(workflow, tmp_path):
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path), defer_inference=True)
+    assert submission["state"] == "inferring"
+    assert "Model inference has not completed" in submission["pricing_blockers"]
+    settled = workflow.wait_for_inference(submission["id"], timeout=30)
+    assert settled["state"] == "identified"
+    assert settled["card_snapshot_id"]
+    assert settled["adapter_candidates"] == ["black_scholes_merton"]
+
+
+def test_analyse_refuses_while_inference_is_still_running(workflow, tmp_path):
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path), defer_inference=True)
+    record = workflow.store.get("submission", submission["id"])
+    if record["state"] == "inferring":
+        with pytest.raises(ValueError, match="still running"):
+            workflow.analyse(submission["id"])
+    workflow.wait_for_inference(submission["id"], timeout=30)
+
+
+def test_a_second_concurrent_analysis_of_one_submission_is_refused(workflow, tmp_path, monkeypatch):
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    launched = []
+    monkeypatch.setattr(workflow, "_launch_job", lambda job: launched.append(job) or job)
+    first = workflow.analyse(submission["id"])
+    with pytest.raises(ValueError, match=first["id"]):
+        workflow.analyse(submission["id"])
+    workflow.store.put("job", {**workflow.store.get("job", first["id"]), "state": "failed"}, first["id"])
+    assert workflow.analyse(submission["id"])["id"] != first["id"]
+
+
+def test_a_broken_pdf_exporter_never_fails_a_finished_analysis(workflow, tmp_path, monkeypatch):
+    """The report and run records ARE the deliverable; a missing browser is an
+    environment gap recorded on the job, not a failed analysis."""
+    from pathlib import Path
+
+    import report_templates
+    import workflow_service as ws
+    from workbench_store import now
+    from workflow_service import execute_analysis_job
+
+    def broken(snapshot, target, logo_uri=None):
+        raise RuntimeError("Edge browser is not installed")
+    monkeypatch.setattr(report_templates, "export_pdf", broken)
+    monkeypatch.setattr(ws, "execute_workbook",
+                        lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    job = workflow.store.put("job", {
+        "state": "queued", "mode": "analysis", "submission_id": submission["id"],
+        "reviewed_by": None, "artifact_dir": str(tmp_path / "analysis"),
+        "created_at": now(), "events": [], "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+
+    finished = workflow.store.get("job", job["id"])
+    assert finished["state"] == "completed", finished.get("error")
+    assert finished["pdf_path"] is None
+    assert "Edge browser is not installed" in finished["pdf_error"]
+    assert workflow.store.get("report", finished["report_id"])["template"] == "model_validation"
+    refreshed = workflow.store.get("submission", submission["id"])
+    assert refreshed["stages"]["pdf"].startswith("failed:")
+    assert refreshed["latest_report_id"] == finished["report_id"]
+
+
+def test_an_unpriced_family_still_delivers_report_and_pdf(workflow, tmp_path, monkeypatch):
+    """The extensibility acceptance: a registered documentation-only family
+    flows upload-shaped state through analysis to a report and PDF - blocked
+    numericals naming the family, researched documentation with citations."""
+    import report_templates
+    from workbench_store import now
+    from workbook_execution import inspect_workbook
+    from workflow_service import execute_analysis_job
+    from conftest import (UNPRICED_ADAPTER, UNPRICED_FAMILY, make_card,
+                          make_swap_submission, make_unpriced_inputs)
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "CDS"
+    sheet["A1"] = "reference entity"
+    sheet["B1"] = "SYNTHETIC-CORP"
+    sheet["A2"] = "hazard rate"
+    sheet["B2"] = 0.02
+    sheet["D1"] = "=EXP(-B2*1)"
+    path = tmp_path / "cds.xlsx"
+    book.save(path)
+    sha = inspect_workbook(path)["workbook_sha256"]
+
+    snapshot_card = workflow.store.snapshot(make_card("Hazard-rate CDS"))
+    submission = make_swap_submission(inputs=make_unpriced_inputs(),
+                                      specification={"adapter": UNPRICED_ADAPTER,
+                                                     "workbook_sha256": sha},
+                                      inferred_model_name="Hazard-rate CDS",
+                                      workbook_sha256=sha)
+    record = workflow.store.put("submission", {**submission, "card_snapshot_id": snapshot_card["id"],
+                                               "path": str(path), "original_name": "cds.xlsx",
+                                               "created_at": now()})
+
+    exported = {}
+    def stub_pdf(report, target, logo_uri=None):
+        from pathlib import Path as P
+        P(target).parent.mkdir(parents=True, exist_ok=True)
+        P(target).write_bytes(b"%PDF-1.7 stub")
+        exported["template"] = report["template"]
+        return target
+    monkeypatch.setattr(report_templates, "export_pdf", stub_pdf)
+    job = workflow.store.put("job", {"state": "queued", "mode": "analysis",
+                                     "submission_id": record["id"], "reviewed_by": None,
+                                     "artifact_dir": str(tmp_path / "analysis"),
+                                     "created_at": now(), "events": [], "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+
+    finished = workflow.store.get("job", job["id"])
+    assert finished["state"] == "completed", finished.get("error")
+    assert finished["validation_state"] == "partial"
+    report = workflow.store.get("report", finished["report_id"])
+    documentation = report["documentation"]
+    assert documentation["content_basis"] == "researched"
+    assert documentation["scope"] == "Hazard-rate CDS"
+    run = workflow.store.get("pricing_run", finished["run_id"])
+    coverage = next(t for t in run["validation"]["tests"] if t["id"] == "scenario_coverage")
+    assert coverage["status"] == "blocked" and UNPRICED_FAMILY in coverage["reason"]
+    assert exported["template"] == "model_validation"

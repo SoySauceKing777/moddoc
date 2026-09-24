@@ -522,3 +522,80 @@ def test_a_cross_reference_between_items_survives_as_its_own_edge():
         set(graph.objects(step, QF.usesInput))
     assert mg.child_uri("HestonModel", "outputs", "InstrumentValue") in \
         set(graph.objects(step, QF.producesOutput))
+
+
+# ---------------------------------------------------------------------------
+# Deleting a model - the one edit the graph cannot undo on its own.
+# ---------------------------------------------------------------------------
+
+def test_deleting_a_draft_removes_it_and_leaves_the_others_whole(populated_graph):
+    result = mg.delete_model("Heston model", deleted_by="A Reviewer",
+                             reason="duplicate of a better record")
+    assert result["ok"] and result["partitions"] == ["draft"]
+    drafts = mg.load_draft()
+    assert (QF["HestonModel"], RDF.type, QF.QuantitativeModel) not in drafts
+    # No child node of the deleted model survives it.
+    assert not [s for s in drafts.subjects() if str(s).rsplit("#", 1)[-1].startswith("HestonModel_")]
+    # The swap and the approved Black-Scholes record are untouched.
+    swap = mg.read_record(drafts, QF["VanillaInterestRateSwap"])
+    assert swap["equations"] and swap["sources"]
+    assert (QF["BlackScholesMertonModel"], RDF.type, QF.QuantitativeModel) in mg.load_approved()
+
+
+def test_a_shared_node_goes_only_when_nothing_else_uses_it(populated_graph):
+    """Heston's vol-of-vol concept is its own; the equity-option instrument is
+    also Black-Scholes's, so it has to outlive Heston."""
+    drafts = mg.load_draft()
+    concepts_before = set(mg.existing_shared(drafts, "Concept"))
+    assert "VolatilityOfVolatility" in concepts_before
+    mg.delete_model("Heston model", deleted_by="A Reviewer")
+    drafts = mg.load_draft()
+    assert "VolatilityOfVolatility" not in mg.existing_shared(drafts, "Concept")
+    assert "EquityOption" in mg.existing_shared(mg.load_approved(), "Instrument")
+
+
+def test_deleting_a_model_removes_it_from_both_partitions(populated_graph):
+    """Promoted and then re-researched, one model lives in both graphs under
+    one URI. Deleting only one copy would leave the other answering to the
+    same name."""
+    mg.write_record(make_record("Black-Scholes-Merton model"))
+    assert (QF["BlackScholesMertonModel"], RDF.type, QF.QuantitativeModel) in mg.load_draft()
+    result = mg.delete_model("Black-Scholes-Merton model", deleted_by="A Reviewer")
+    assert sorted(result["partitions"]) == ["approved", "draft"]
+    for graph in (mg.load_draft(), mg.load_approved()):
+        assert (QF["BlackScholesMertonModel"], RDF.type, QF.QuantitativeModel) not in graph
+    assert mg.all_models(mg.load_approved()) == []
+
+
+def test_a_deleted_model_is_archived_and_can_be_read_back(populated_graph):
+    before = mg.read_record(mg.load_draft(), QF["HestonModel"])
+    result = mg.delete_model("Heston model", deleted_by="A Reviewer", reason="test")
+    archive = mg.SOURCES_DIR / mg.DELETED_DIR_NAME
+    (path,) = archive.glob("HestonModel-*.ttl")
+    assert str(path) == result["archive"]
+    text = path.read_text(encoding="utf-8")
+    assert "# Deleted by:    A Reviewer" in text and "# Reason:        test" in text
+    restored = mg._parse(path)
+    back = mg.read_record(restored, QF["HestonModel"])
+    assert back["label"] == before["label"]
+    assert [one["local_name"] for one in back["calibration_parameters"]] == \
+        [one["local_name"] for one in before["calibration_parameters"]]
+    assert len(back["sources"]) == len(before["sources"])
+
+
+def test_a_deletion_is_logged_with_who_and_why(populated_graph):
+    mg.delete_model("Heston model", deleted_by="A Reviewer", reason="bad research")
+    entry = mg.read_research_log()[-1]
+    assert entry["action"] == "delete" and entry["model"] == "Heston model"
+    assert entry["deleted_by"] == "A Reviewer" and entry["reason"] == "bad research"
+    assert entry["partitions"] == ["draft"] and entry["triples_removed"] > 0
+
+
+def test_deletion_requires_a_reviewer_and_an_existing_model(populated_graph):
+    assert not mg.delete_model("Heston model", deleted_by="  ")["ok"]
+    assert not mg.delete_model("", deleted_by="A Reviewer")["ok"]
+    result = mg.delete_model("heston", deleted_by="A Reviewer")
+    assert not result["ok"] and "no model named" in result["error"]
+    # A refused deletion touches nothing and archives nothing.
+    assert (QF["HestonModel"], RDF.type, QF.QuantitativeModel) in mg.load_draft()
+    assert not (mg.SOURCES_DIR / mg.DELETED_DIR_NAME).exists()

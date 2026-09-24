@@ -242,3 +242,57 @@ def test_every_built_command_is_accepted_by_the_cli_it_targets(action, kwargs):
         raise AssertionError(
             f"{action}: the CLI rejected its own workbench command: "
             f"{' '.join(command[1:])}") from exit_code
+
+
+# ---------------------------------------------------------------------------
+# Deletion.
+# ---------------------------------------------------------------------------
+
+def test_deletion_needs_a_model_and_is_always_attributed(monkeypatch):
+    """One click from the browser sends no name; the account running this
+    local-only server is who clicked, and the deletion is recorded as theirs."""
+    with pytest.raises(ValueError, match="model is required"):
+        server.build_command("delete", approver="A Reviewer")
+    monkeypatch.setattr(server.getpass, "getuser", lambda: "tafara")
+    command = server.build_command("delete", query="Heston model")
+    assert command[command.index("--deleted-by") + 1] == "tafara"
+    command = server.build_command("delete", query="Heston model", approver="A Reviewer")
+    assert command[command.index("--deleted-by") + 1] == "A Reviewer"
+
+
+def test_a_server_older_than_its_code_says_so(monkeypatch):
+    """The page is read from disk on every load; the server keeps the code it
+    started with. A button the old allow-list refuses has to say why."""
+    server.stale_modules()
+    assert server.stale_modules() == []
+    path = str(server.ROOT / "workbench_server.py")
+    monkeypatch.setitem(server._LOADED_CODE, path, server._LOADED_CODE[path] - 60)
+    assert server.stale_modules() == ["workbench_server.py"]
+
+
+def test_deletion_maps_onto_the_archived_cli_delete():
+    command = server.build_command("delete", query="Heston model",
+                                   approver="A Reviewer", value="duplicate")
+    assert command == [sys.executable, "model_graph.py", "delete", "Heston model",
+                       "--deleted-by", "A Reviewer", "--reason", "duplicate"]
+
+
+def test_a_deletion_reason_is_one_bounded_line():
+    for bad in ("two\nlines", "x" * 501):
+        with pytest.raises(ValueError, match="one line"):
+            server.build_command("delete", query="Heston model",
+                                 approver="A Reviewer", value=bad)
+
+
+def test_a_deletion_refreshes_what_the_browser_renders(monkeypatch):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return _completed(command, report={"ok": True})
+
+    monkeypatch.setattr(server.subprocess, "run", run)
+    status, payload = server.run_action("delete", query="Heston model",
+                                        approver="A Reviewer", value="")
+    assert status == 200 and payload["exported"]
+    assert calls[-1][-1] == "export"

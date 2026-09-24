@@ -1,0 +1,398 @@
+# Deleted model: SABR Model
+# Deleted by:    TafaraKanyemba
+# Deleted at:    2026-09-24T20:35:58.969202+00:00
+# Partitions:    draft
+#
+# Every triple the model owned, as it stood. To restore it, parse this
+# file into the partition it came from.
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:SABRModel a qf:QuantitativeModel ;
+    rdfs:label "SABR Model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldProvenance qf:SABRModel_Prov_Assumptions,
+        qf:SABRModel_Prov_CalibrationParameters,
+        qf:SABRModel_Prov_Equations,
+        qf:SABRModel_Prov_Inputs,
+        qf:SABRModel_Prov_Instruments,
+        qf:SABRModel_Prov_Limitations,
+        qf:SABRModel_Prov_Outputs ;
+    qf:hasAssumption qf:SABRModel_As_ConstantCorrelation ;
+    qf:hasCalibrationParameter qf:SABRModel_Cp_CevExponent,
+        qf:SABRModel_Cp_Correlation,
+        qf:SABRModel_Cp_InitialVolatility,
+        qf:SABRModel_Cp_VolatilityOfVolatility ;
+    qf:hasEquation qf:SABRModel_Eq_BrownianCorrelation,
+        qf:SABRModel_Eq_ForwardPriceDynamics,
+        qf:SABRModel_Eq_ForwardPriceInitialCondition,
+        qf:SABRModel_Eq_ModelDynamics,
+        qf:SABRModel_Eq_VolatilityDynamics,
+        qf:SABRModel_Eq_VolatilityInitialCondition ;
+    qf:hasInput qf:SABRModel_In_ForwardPrice,
+        qf:SABRModel_In_StrikePrice,
+        qf:SABRModel_In_TimeToExpiry ;
+    qf:hasLimitation qf:SABRModel_Li_AsymptoticApproximationError,
+        qf:SABRModel_Li_NegativeRateIncompatibility ;
+    qf:hasOutput qf:SABRModel_Out_ImpliedVolatility,
+        qf:SABRModel_Out_OptionPrice ;
+    qf:hasSource qf:SABRModel_Ev_Aio1d96c086a30c,
+        qf:SABRModel_Ev_Aio1de972dc041d,
+        qf:SABRModel_Ev_Aio4c8a49833a88,
+        qf:SABRModel_Ev_Aio7f782d62fa78,
+        qf:SABRModel_Ev_AioA64493cf04f0,
+        qf:SABRModel_Ev_AioAc2f485daa0e,
+        qf:SABRModel_Ev_AioFa5590096789 ;
+    qf:pricesInstrument qf:Instrument_EurodollarFutureOption,
+        qf:Instrument_EuropeanSwaption ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A stochastic volatility model for the forward price of an asset (e.g., a forward rate or forward price) where both the forward and its volatility follow correlated stochastic processes, used to fit and interpolate the implied volatility smile/skew observed in options markets across strikes for a given expiry." .
+
+qf:Concept_CevExponent a qf:Concept ;
+    rdfs:label "CevExponent" .
+
+qf:Concept_Correlation a qf:Concept ;
+    rdfs:label "Correlation" .
+
+qf:Concept_ForwardPrice a qf:Concept ;
+    rdfs:label "ForwardPrice" .
+
+qf:Concept_ImpliedVolatility a qf:Concept ;
+    rdfs:label "ImpliedVolatility" .
+
+qf:Concept_InitialVolatility a qf:Concept ;
+    rdfs:label "InitialVolatility" .
+
+qf:Concept_OptionPrice a qf:Concept ;
+    rdfs:label "OptionPrice" .
+
+qf:Concept_StrikePrice a qf:Concept ;
+    rdfs:label "StrikePrice" .
+
+qf:Concept_TimeToExpiry a qf:Concept ;
+    rdfs:label "TimeToExpiry" .
+
+qf:Concept_VolatilityOfVolatility a qf:Concept ;
+    rdfs:label "VolatilityOfVolatility" .
+
+qf:Instrument_EurodollarFutureOption a qf:Instrument ;
+    rdfs:label "Eurodollar future option" .
+
+qf:Instrument_EuropeanSwaption a qf:Instrument ;
+    rdfs:label "European swaption" .
+
+qf:SABRModel_As_ConstantCorrelation a qf:Assumption ;
+    rdfs:label "constant correlation between forward and volatility shocks" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioFa5590096789 ;
+    skos:definition "The Brownian motions driving the forward and its volatility have a fixed instantaneous correlation ρ∈[-1,1]." .
+
+qf:SABRModel_Cp_CevExponent a qf:CalibrationParameter ;
+    rdfs:label "CEV beta exponent" ;
+    qf:concept qf:Concept_CevExponent ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "beta" ;
+    skos:definition "Determines the elasticity/backbone shape linking the forward's level to its volatility, interpolating between normal (beta=0) and lognormal (beta=1) dynamics; often fixed rather than freely calibrated." .
+
+qf:SABRModel_Cp_Correlation a qf:CalibrationParameter ;
+    rdfs:label "correlation between the forward and its volatility" ;
+    qf:concept qf:Concept_Correlation ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "rho" ;
+    skos:definition "Governs the correlation between moves in the forward price and moves in its stochastic volatility, producing the skew (asymmetry) of the implied volatility smile." .
+
+qf:SABRModel_Cp_InitialVolatility a qf:CalibrationParameter ;
+    rdfs:label "initial volatility (alpha)" ;
+    qf:concept qf:Concept_InitialVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "alpha" ;
+    skos:definition "Sets the overall level of the SABR volatility curve, typically calibrated so the model matches the market's at-the-money implied volatility." .
+
+qf:SABRModel_Cp_VolatilityOfVolatility a qf:CalibrationParameter ;
+    rdfs:label "volatility of volatility" ;
+    qf:concept qf:Concept_VolatilityOfVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 ;
+    qf:symbol "nu" ;
+    skos:definition "Controls the volatility of the volatility process itself, driving the curvature (convexity) of the implied volatility smile." .
+
+qf:SABRModel_Eq_BrownianCorrelation a qf:Equation ;
+    rdfs:label "Brownian motion correlation" ;
+    qf:latex "\\langle dW_t, dZ_t\\rangle = \\rho\\, dt" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The two Brownian motions driving the forward and its volatility are correlated with constant instantaneous correlation ρ." .
+
+qf:SABRModel_Eq_ForwardPriceDynamics a qf:Equation ;
+    rdfs:label "forward price dynamics" ;
+    qf:latex "dF_t = \\sigma_t F_t^{\\beta} dW_t,\\quad F_0=f" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward rate/price F_t follows a CEV-type diffusion driven by its own stochastic volatility σ_t and a Brownian motion W_t, with initial value F_0 = f." .
+
+qf:SABRModel_Eq_ForwardPriceInitialCondition a qf:Equation ;
+    rdfs:label "forward price initial condition" ;
+    qf:latex "F_0 = f" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward price process starts at today's observed forward value f at time zero." .
+
+qf:SABRModel_Eq_ModelDynamics a qf:Equation ;
+    rdfs:label "model dynamics" ;
+    qf:latex "dF_t = \\sigma_t F_t^{\\beta} dW_t^1, \\qquad d\\sigma_t = \\nu \\sigma_t dW_t^2, \\qquad dW_t^1\\,dW_t^2 = \\rho\\,dt" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The forward price follows a CEV-type diffusion driven by a stochastic volatility level, and that volatility level follows a driftless lognormal process; the two Brownian motions are correlated by a constant coefficient." .
+
+qf:SABRModel_Eq_VolatilityDynamics a qf:Equation ;
+    rdfs:label "volatility dynamics" ;
+    qf:latex "d\\sigma_t = \\nu \\sigma_t dZ_t,\\quad \\sigma_0=\\alpha" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The instantaneous volatility σ_t of the forward is itself a driftless lognormal process driven by a second Brownian motion Z_t, with initial value σ_0 = α." .
+
+qf:SABRModel_Eq_VolatilityInitialCondition a qf:Equation ;
+    rdfs:label "volatility initial condition" ;
+    qf:latex "\\sigma_0 = \\alpha" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 ;
+    skos:definition "The stochastic volatility process starts at the initial volatility level alpha at time zero." .
+
+qf:SABRModel_In_ForwardPrice a qf:ModelInput ;
+    rdfs:label "forward price" ;
+    qf:concept qf:Concept_ForwardPrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "F0" ;
+    skos:definition "The current forward price (or forward rate) of the underlying asset for the expiry date in question, observed from the market at time t=0." .
+
+qf:SABRModel_In_StrikePrice a qf:ModelInput ;
+    rdfs:label "strike price" ;
+    qf:concept qf:Concept_StrikePrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "K" ;
+    skos:definition "The strike (exercise) price of the option contract for which the implied volatility or price is being computed under SABR." .
+
+qf:SABRModel_In_TimeToExpiry a qf:ModelInput ;
+    rdfs:label "time to expiry" ;
+    qf:concept qf:Concept_TimeToExpiry ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d ;
+    qf:symbol "T" ;
+    skos:definition "The time remaining, in years, from the valuation date to the expiry (maturity) date of the option, used as the horizon over which the SABR dynamics are evaluated." .
+
+qf:SABRModel_Li_AsymptoticApproximationError a qf:Limitation ;
+    rdfs:label "breakdown of the Hagan asymptotic expansion" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e ;
+    skos:definition "The closed-form Hagan et al. implied-volatility formula is a small-time, near-the-money asymptotic expansion whose accuracy degrades for long maturities, high volatility-of-volatility, and strikes far from at-the-money." .
+
+qf:SABRModel_Li_NegativeRateIncompatibility a qf:Limitation ;
+    rdfs:label "incompatibility with negative forward/interest rates" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e ;
+    skos:definition "The classical CEV-type SABR forward dynamics (Fᵝ with β<1, or log-normal β=1) are not well defined for a negative forward, so the unshifted model cannot handle negative-rate environments." .
+
+qf:SABRModel_Out_ImpliedVolatility a qf:ModelOutput ;
+    rdfs:label "implied volatility" ;
+    qf:concept qf:Concept_ImpliedVolatility ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c ;
+    qf:symbol "sigma_B(K,f)" ;
+    skos:definition "The Black-76 implied volatility as a function of strike K and forward f (for fixed expiry), given by Hagan's asymptotic SABR formula, which reproduces the observed volatility smile/skew." .
+
+qf:SABRModel_Out_OptionPrice a qf:ModelOutput ;
+    rdfs:label "option price" ;
+    qf:concept qf:Concept_OptionPrice ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c ;
+    qf:symbol "C(K,T)" ;
+    skos:definition "The price of a European call or put of strike K and maturity T, obtained by substituting the SABR-implied volatility into the standard Black (Black-76) option pricing formula." .
+
+qf:SABRModel_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "assumptions" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"mfe.baruch.cuny.edu\", \"uu.diva-portal.org\", \"wilmott.com\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.maths.univ-evry.fr\", \"www.next-finance.net\", \"www.researchgate.net\", \"www.sciencedirect.com\", \"www1.se.cuhk.edu.hk\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0769304, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf\"], \"reason\": \"Multiple independent sources (Wikipedia's SABR entry, Baruch College lecture notes, and academic papers citing the original Hagan et al. 'Managing Smile Risk' formulation) consistently state the SABR SDEs include \\u27e8dW,dZ\\u27e9=\\u03c1 dt with \\u03c1 treated as a fixed constant in [-1,1], and this constancy is what enables the singular perturbation/asymptotic expansion technique used to derive the model's implied volatility formula.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"The Brownian motions driving the forward and its volatility have a fixed instantaneous correlation \\u03c1\\u2208[-1,1].\", \"label\": \"constant correlation between forward and volatility shocks\", \"local_name\": \"ConstantCorrelation\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioFa5590096789 .
+
+qf:SABRModel_Prov_CalibrationParameters a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "calibration_parameters" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"medium.com\", \"www.clarusft.com\", \"www.imperial.ac.uk\", \"www.mathworks.com\", \"www.researchgate.net\", \"www.risk.net\", \"www.wallstreetmojo.com\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.1521784, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\", \"https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html\"], \"reason\": \"Multiple sources confirm alpha sets the overall level of the SABR smile and is routinely implied/fitted so the model matches the market's ATM volatility.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\"}], \"item\": {\"definition\": \"Sets the overall level of the SABR volatility curve, typically calibrated so the model matches the market's at-the-money implied volatility.\", \"label\": \"initial volatility (alpha)\", \"local_name\": \"InitialVolatility\", \"symbol\": \"alpha\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model\"], \"reason\": \"Standard references state rho governs the correlation between forward and volatility moves and controls the slope/skew of the implied vol curve, though it is noted to share this skew-generating effect with beta.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"Governs the correlation between moves in the forward price and moves in its stochastic volatility, producing the skew (asymmetry) of the implied volatility smile.\", \"label\": \"correlation between the forward and its volatility\", \"local_name\": \"Correlation\", \"symbol\": \"rho\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf\"], \"reason\": \"Sources consistently describe nu (vol-of-vol) as controlling the curvature/convexity of the implied volatility smile, with larger nu producing more curved smiles.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"Controls the volatility of the volatility process itself, driving the curvature (convexity) of the implied volatility smile.\", \"label\": \"volatility of volatility\", \"local_name\": \"VolatilityOfVolatility\", \"symbol\": \"nu\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/1911.13123\", \"https://www.sciencedirect.com/science/article/abs/pii/S0165188921000786\", \"https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html\"], \"reason\": \"Beta is confirmed as the CEV backbone exponent interpolating normal (0) and lognormal (1) dynamics, and market practice is to fix beta and calibrate only alpha, rho, nu due to beta-rho redundancy.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/1911.13123\"}], \"item\": {\"definition\": \"Determines the elasticity/backbone shape linking the forward's level to its volatility, interpolating between normal (beta=0) and lognormal (beta=1) dynamics; often fixed rather than freely calibrated.\", \"label\": \"CEV beta exponent\", \"local_name\": \"CevExponent\", \"symbol\": \"beta\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 4}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio7f782d62fa78 .
+
+qf:SABRModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 1 ;
+    qf:consensusRounds 4 ;
+    qf:consensusTier "cited_formula" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "equations" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 1, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"mfe.baruch.cuny.edu\", \"www.maths.univ-evry.fr\", \"www.next-finance.net\"], \"confidence\": \"high\", \"consensus_tier\": \"cited_formula\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0953924, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\", \"https://arxiv.org/pdf/0708.0998\"], \"reason\": \"Multiple sources (the original Hagan et al. paper and subsequent arXiv papers) state the SABR dynamics identically as dF_t=\\u03c3_tF_t^\\u03b2 dW_t, d\\u03c3_t=\\u03bd\\u03c3_t dZ_t, dW dZ=\\u03c1dt.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The forward price follows a CEV-type diffusion driven by a stochastic volatility level, and that volatility level follows a driftless lognormal process; the two Brownian motions are correlated by a constant coefficient.\", \"label\": \"model dynamics\", \"latex\": \"dF_t = \\\\sigma_t F_t^{\\\\beta} dW_t^1, \\\\qquad d\\\\sigma_t = \\\\nu \\\\sigma_t dW_t^2, \\\\qquad dW_t^1\\\\,dW_t^2 = \\\\rho\\\\,dt\", \"local_name\": \"ModelDynamics\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"The original paper and derivative works give the initial condition F(0)=f for the forward process.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The forward price process starts at today's observed forward value f at time zero.\", \"label\": \"forward price initial condition\", \"latex\": \"F_0 = f\", \"local_name\": \"ForwardPriceInitialCondition\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Hagan et al.'s formulation sets the initial volatility level to \\u03b1 (\\u03c3(0)=\\u03b1), consistent across cited sources.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"}], \"item\": {\"definition\": \"The stochastic volatility process starts at the initial volatility level alpha at time zero.\", \"label\": \"volatility initial condition\", \"latex\": \"\\\\sigma_0 = \\\\alpha\", \"local_name\": \"VolatilityInitialCondition\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/2408.01470\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"The correlation between the two driving Brownian motions is confirmed as constant \\u03c1 in both the original paper and arXiv restatements, just using W/Z notation rather than W1/W2.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/2408.01470\"}], \"item\": {\"definition\": \"The two Brownian motions driving the forward and its volatility are correlated with constant instantaneous correlation \\u03c1.\", \"label\": \"Brownian motion correlation\", \"latex\": \"\\\\langle dW_t, dZ_t\\\\rangle = \\\\rho\\\\, dt\", \"local_name\": \"BrownianCorrelation\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/0708.0998\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Search results explicitly give dF_t=\\u03c3_tF_t^\\u03b2 dW_t with F_0=f as the forward-price SDE in SABR.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/0708.0998\"}], \"item\": {\"definition\": \"The forward rate/price F_t follows a CEV-type diffusion driven by its own stochastic volatility \\u03c3_t and a Brownian motion W_t, with initial value F_0 = f.\", \"label\": \"forward price dynamics\", \"latex\": \"dF_t = \\\\sigma_t F_t^{\\\\beta} dW_t,\\\\quad F_0=f\", \"local_name\": \"ForwardPriceDynamics\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://arxiv.org/pdf/0708.0998\", \"https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf\"], \"reason\": \"Search results explicitly give d\\u03c3_t=\\u03bd\\u03c3_t dZ_t with \\u03c3_0=\\u03b1 as the driftless lognormal volatility SDE in SABR.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://arxiv.org/pdf/0708.0998\"}], \"item\": {\"definition\": \"The instantaneous volatility \\u03c3_t of the forward is itself a driftless lognormal process driven by a second Brownian motion Z_t, with initial value \\u03c3_0 = \\u03b1.\", \"label\": \"volatility dynamics\", \"latex\": \"d\\\\sigma_t = \\\\nu \\\\sigma_t dZ_t,\\\\quad \\\\sigma_0=\\\\alpha\", \"local_name\": \"VolatilityDynamics\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 6}, \"quorum\": 2, \"rounds_answered\": 2, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio4c8a49833a88 .
+
+qf:SABRModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 5 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "inputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 5, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"pyfeng.readthedocs.io\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.maths.univ-evry.fr\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\", \"www.wallstreetmojo.com\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0848266, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The current forward price (or forward rate) of the underlying asset for the expiry date in question, observed from the market at time t=0.\", \"label\": \"forward price\", \"local_name\": \"ForwardPrice\", \"symbol\": \"F0\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The strike (exercise) price of the option contract for which the implied volatility or price is being computed under SABR.\", \"label\": \"strike price\", \"local_name\": \"StrikePrice\", \"symbol\": \"K\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"overview_returned_no_json\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The time remaining, in years, from the valuation date to the expiry (maturity) date of the option, used as the horizon over which the SABR dynamics are evaluated.\", \"label\": \"time to expiry\", \"local_name\": \"TimeToExpiry\", \"symbol\": \"T\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 3}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1de972dc041d .
+
+qf:SABRModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "instruments" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"en.wikipedia.org\", \"onlinelibrary.wiley.com\", \"www.deriscope.com\", \"www.maths.univ-evry.fr\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.078964, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\", \"https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf\", \"https://arxiv.org/pdf/2008.09108\"], \"reason\": \"The founding Hagan et al. (2002) paper and subsequent literature explicitly calibrate SABR to Eurodollar future option volatility smiles as a primary worked example.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\"}], \"item\": {\"label\": \"Eurodollar future option\", \"local_name\": \"EurodollarFutureOption\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\", \"https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html\", \"https://en.wikipedia.org/wiki/SABR_volatility_model\"], \"reason\": \"European swaptions are the other principal example in the original SABR paper and remain a standard, widely-documented SABR application (e.g., MATLAB's dedicated swaption-SABR pricing tool).\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf\"}], \"item\": {\"label\": \"European swaption\", \"local_name\": \"EuropeanSwaption\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioA64493cf04f0 .
+
+qf:SABRModel_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 8 ;
+    qf:consensusSalvaged true ;
+    qf:consensusTier "plurality" ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "limitations" ;
+    qf:fieldConfidence "medium" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [\"arxiv.org\", \"chasethedevil.github.io\", \"en.wikipedia.org\", \"github.com\", \"interestrate.pubpub.org\", \"link.springer.com\", \"mfe.baruch.cuny.edu\", \"research-api.cbs.dk\", \"research.cbs.dk\", \"www.bohrium.com\", \"www.clarusft.com\", \"www.math.kth.se\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"medium\", \"consensus_tier\": \"plurality\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0, \"cross_examination_status\": \"partial\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [], \"reason\": \"session_limit_aborted\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The closed-form Hagan et al. implied-volatility formula is a small-time, near-the-money asymptotic expansion whose accuracy degrades for long maturities, high volatility-of-volatility, and strikes far from at-the-money.\", \"label\": \"breakdown of the Hagan asymptotic expansion\", \"local_name\": \"AsymptoticApproximationError\"}, \"status\": \"uncertain\"}, {\"checks\": [{\"citations\": [], \"reason\": \"session_limit_aborted\", \"value\": \"uncertain\", \"verdict\": \"uncertain\", \"verified_url\": \"\"}], \"item\": {\"definition\": \"The classical CEV-type SABR forward dynamics (F\\u1d5d with \\u03b2<1, or log-normal \\u03b2=1) are not well defined for a negative forward, so the unshifted model cannot handle negative-rate environments.\", \"label\": \"incompatibility with negative forward/interest rates\", \"local_name\": \"NegativeRateIncompatibility\"}, \"status\": \"uncertain\"}], \"item_statuses\": {\"uncertain\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 8, \"rounds_requested\": 10, \"salvaged\": true}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_AioAc2f485daa0e .
+
+qf:SABRModel_Prov_Outputs a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 6 ;
+    qf:consensusTier "item_quorum" ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "outputs" ;
+    qf:fieldConfidence "high" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"bsic.it\", \"en.wikipedia.org\", \"uu.diva-portal.org\", \"www.deriscope.com\", \"www.imperial.ac.uk\", \"www.mathworks.com\", \"www.next-finance.net\", \"www.researchgate.net\"], \"confidence\": \"high\", \"consensus_tier\": \"item_quorum\", \"cross_examination_calls\": 1, \"cross_examination_cost_usd\": 0.0934992, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/SABR_volatility_model\", \"https://www.researchgate.net/publication/264718376_Arbitrage-free_SABR\", \"https://arxiv.org/pdf/1502.03254\"], \"reason\": \"Multiple sources confirm \\u03c3_B(K,f) is defined by Hagan's asymptotic SABR expansion used to fit the market smile, though research (e.g., 'Arbitrage-free SABR', mass-at-zero papers) shows the classic Hagan formula can yield negative densities/arbitrage in extreme regimes, a known accuracy limitation rather than a redefinition of the quantity.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/SABR_volatility_model\"}], \"item\": {\"definition\": \"The Black-76 implied volatility as a function of strike K and forward f (for fixed expiry), given by Hagan's asymptotic SABR formula, which reproduces the observed volatility smile/skew.\", \"label\": \"implied volatility\", \"local_name\": \"ImpliedVolatility\", \"symbol\": \"sigma_B(K,f)\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://quantpreps.substack.com/p/option-pricing-models-black-scholes\", \"https://www.mathworks.com/help/fininst/sabr-model.html\", \"https://en.wikipedia.org/wiki/Black_model\"], \"reason\": \"Practitioner and reference sources consistently describe SABR as producing an implied volatility that is then substituted into the standard Black-76 formula to obtain C(K,T), with no credible source found contradicting this mechanic.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://quantpreps.substack.com/p/option-pricing-models-black-scholes\"}], \"item\": {\"definition\": \"The price of a European call or put of strike K and maturity T, obtained by substituting the SABR-implied volatility into the standard Black (Black-76) option pricing formula.\", \"label\": \"option price\", \"local_name\": \"OptionPrice\", \"symbol\": \"C(K,T)\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 4, \"rounds_answered\": 6, \"rounds_completed\": 6, \"rounds_requested\": 10, \"salvaged\": false}" ;
+    qf:sourceEvidence qf:SABRModel_Ev_Aio1d96c086a30c .
+
+qf:SABRModel_Ev_AioA64493cf04f0 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://onlinelibrary.wiley.com/doi/10.1002/fut.21552"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_Convexity_Conundrums.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/sabr-model.html"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick-Hagan-4/publication/235622441_Managing_Smile_Risk/links/59e4d89f458515250246e626/Managing-Smile-Risk.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/235622441_Managing_Smile_Risk"^^xsd:anyURI ;
+    qf:claimText "Eurodollar future options, caps/floors, European swaptions, FX options, constant maturity swaps (CMS) — SABR is applied to these interest-rate and FX derivative markets. Hagan, Kumar, Lesniewski and Woodward's original 2002 paper (\"Managing Smile Risk\") calibrated and tested the model on three groups of European options on US rates: Eurodollar future options, caps/floors, and European swaptions, finding it performs remarkably well in the swaptions and caps/floors markets. Building on that, SABR (with the closed-form HKLW implied-volatility approximation) has become the market standard for pricing and hedging plain-vanilla interest-rate options — caps, floors and swaptions — used to build the 'SABR volatility surface' for caps/floors and the 'SABR cube' for swaptions, and is likewise the market standard for pricing FX options. It is also used, via convexity-adjustment/replication, to price constant maturity swaps (CMS) and CMS European options. Empirical studies of the US dollar interest-rate caps market confirm continued practical use there. Note: some secondary sources add broader mentions of equity, commodity and other futures options, but the primary Hagan-et-al. and practitioner sources center the model's established use on interest-rate and FX options markets. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.researchgate.net/profile/Patrick-Hagan-4/publication/235622441_Managing_Smile_Risk/links/59e4d89f458515250246e626/Managing-Smile-Risk.pdf, https://arxiv.org/pdf/1103.2567, https://en.wikipedia.org/wiki/SABR_volatility_model, https://www.mathworks.com/help/fininst/sabr-model.html]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://onlinelibrary.wiley.com/doi/10.1002/fut.21552"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the SABR Model" .
+
+qf:SABRModel_Ev_AioFa5590096789 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1704.03110"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_2002.pdf"^^xsd:anyURI,
+        "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick-Hagan-4/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "The idealisations required by Hagan-Kumar-Lesniewski-Woodward's derivation of the SABR model are: (1) frictionless, arbitrage-free trading, so the forward can be modelled as driftless under its own forward measure; (2) the forward's instantaneous local volatility takes the constant-elasticity-of-variance (CEV) form αF^β for fixed β∈[0,1]; (3) the volatility level α is itself stochastic and follows a driftless lognormal (mean-reversion-free) diffusion; (4) the two driving Brownian motions have a constant instantaneous correlation ρ; (5) the parameters α, β, ρ, ν are held constant (time-homogeneous) over the option's life; (6) both the volatility level and the volatility-of-volatility are treated as small, so that a singular-perturbation / asymptotic expansion in this small parameter is valid and can be truncated at leading order; and (7) the absorbing boundary at F=0 (relevant when β<1) is neglected, i.e. the probability of the forward hitting zero is treated as negligible in the leading-order solution. Confidence is medium-high: items (1)-(6) are explicit in the original 2002 paper and corroborated by secondary sources; item (7) is documented mainly in later arbitrage-free-SABR literature as an implicit simplification of the original derivation rather than a stated assumption in the paper itself. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://en.wikipedia.org/wiki/SABR_volatility_model, https://www.deriscope.com/docs/Hagan_2002.pdf, https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/S016518891730177X"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the SABR Model" .
+
+qf:SABRModel_Ev_Aio1d96c086a30c a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1812.09904"^^xsd:anyURI,
+        "https://bsic.it/sabr-stochastic-volatility-model-volatility-smile/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Volatility_smile"^^xsd:anyURI,
+        "https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf"^^xsd:anyURI,
+        "https://www.deriscope.com/docs/Hagan_2002.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/blackvolbysabr.html"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice"^^xsd:anyURI ;
+    qf:claimText "The SABR model computes the Black-76 implied volatility (for a given strike, producing the volatility smile/skew) and, by inserting that implied volatility into the Black formula, the corresponding European option price. SABR (Stochastic Alpha Beta Rho, Hagan et al. 2002) models a forward F_t and its stochastic volatility σ_t under correlated diffusions; because no closed-form option price exists, Hagan et al. derived a closed-form asymptotic formula for the Black-implied volatility as a function of strike, forward, and the parameters α, β, ρ, ν, which is the model's principal output used to fit/interpolate the smile. That implied volatility is then plugged into Black-76 to yield the European call/put option price; the forward rate itself is an input state variable, not a priced output. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.deriscope.com/docs/Hagan_2002.pdf, https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice, https://uu.diva-portal.org/smash/get/diva2:430537/FULLTEXT01.pdf, https://bsic.it/sabr-stochastic-volatility-model-volatility-smile/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: outputs of the SABR Model" .
+
+qf:SABRModel_Ev_AioAc2f485daa0e a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1502.03254"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://interestrate.pubpub.org/pub/hcabnfsy"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://research.cbs.dk/files/98729776/1617240_modelling_the_volatility_smile_v20230514.pdf"^^xsd:anyURI,
+        "https://www.clarusft.com/arbitrage-free-sabr-and-near-negative-rates/"^^xsd:anyURI,
+        "https://www.researchgate.net/profile/Patrick_Hagan3/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/264718376_Arbitrage-free_SABR"^^xsd:anyURI ;
+    qf:claimText "The SABR model, despite being designed to fix the smile-dynamics problems of local-volatility models, has several documented empirical shortcomings of its own: (1) its volatility process is a driftless lognormal (geometric Brownian motion) with no mean reversion, so variance of volatility grows unboundedly with time and the model fails to reproduce the term-structure and mean-reverting behaviour of volatility seen in equity and rates markets, especially at long maturities; (2) Hagan et al.'s standard asymptotic (singular-perturbation) implied-volatility formula is not exact and, for low strikes combined with long expiries, can imply a negative probability density, so the model is not strictly arbitrage-free and violates butterfly-arbitrage constraints, also generating inconsistent prices for wing-sensitive products such as CMS options; (3) the same asymptotic expansion loses accuracy for deep out-of-the-money strikes and long time-to-maturity options, producing systematically larger pricing/volatility errors there; (4) in its original lognormal/CEV-beta specification the forward process cannot cross zero, so the model cannot accommodate negative forward or interest rates without an ad hoc shift; and (5) because it has few, constant parameters and no mean reversion, a single SABR calibration cannot simultaneously fit the whole volatility surface across multiple expiries, forcing expiry-by-expiry recalibration and unstable term-structure behaviour. [AI Overview consensus (medium confidence): 2 of 8 independently phrased questions named this, short of the 4 needed for quorum; pages cited: https://en.wikipedia.org/wiki/SABR_volatility_model, https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://www.researchgate.net/profile/Patrick_Hagan3/publication/264718376_Arbitrage-free_SABR/links/59df68b20f7e9b2dba831c79/Arbitrage-free-SABR.pdf, https://arxiv.org/pdf/1502.03254]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://link.springer.com/chapter/10.1007/978-3-319-61282-9_15"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the SABR Model" .
+
+qf:SABRModel_Ev_Aio1de972dc041d a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI,
+        "https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/price-swaption-using-sabr-model-and-analytic-pricer.html"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "To evaluate the SABR model for a given option you must supply: the forward price (or forward rate), the strike price, the time to expiry, the discount curve, the forward/projection curve, and the contract's tenor, maturity and option type — these are exogenous inputs, distinct from the four SABR parameters (alpha, beta, rho, nu) that are fitted to market volatility quotes. In its native form (Hagan, Kumar, Lesniewski and Woodward, 'Managing Smile Risk', 2002; see also the Wikipedia summary), the SABR formula itself takes only the current forward F, the strike K and the time-to-expiry T, together with the fitted (alpha, beta, rho, nu), to produce the Black-equivalent implied volatility for that strike. When SABR is applied to real interest-rate instruments such as caps/floors or swaptions (as documented in MATLAB's Financial Instruments Toolbox examples and in multi-curve interest-rate literature), the forward itself is not a free quantity but is built from market curves and contract terms: a discount (funding) curve is needed to discount cash flows, and a forward or 'projection' curve (e.g. a LIBOR/SOFR or swap curve) is needed to derive the forward rate or forward swap rate for the specific underlying tenor; the option's strike, expiry date and, for swaptions, the underlying swap tenor/maturity and day-count convention, together with whether the instrument is a call/put or payer/receiver, are contract terms that pin down which point on those curves is used and how the resulting SABR-implied volatility is turned into a price via Black's or Bachelier's formula. Market-quoted implied volatilities across strikes are also market data, but they are the target data used to calibrate (fit) alpha, beta, rho and nu rather than direct inputs to the pricing formula itself, so they are excluded from the list below. [AI Overview consensus (high confidence): 5 of 6 independently phrased questions agreed; pages cited: https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf, https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf, https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html, https://www.mathworks.com/help/fininst/pricing-a-swaption-using-the-sabr-model.html]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.imperial.ac.uk/media/imperial-college/faculty-of-natural-sciences/department-of-mathematics/math-finance/Cheng_Luo-thesis.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the SABR Model" .
+
+qf:SABRModel_Ev_Aio7f782d62fa78 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1301.3118"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://medium.com/@fordmanbell/implementing-the-sabr-model-0a4ad8391c4c"^^xsd:anyURI,
+        "https://www.clarusft.com/sabr-calibration-a-simple-explicit-initial-guess/"^^xsd:anyURI,
+        "https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html"^^xsd:anyURI,
+        "https://www.researchgate.net/publication/348690360_SABR_A_Stochastic_Volatility_Model_in_Practice"^^xsd:anyURI,
+        "https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model"^^xsd:anyURI ;
+    qf:claimText "Alpha, beta, rho, nu — these are the SABR model's parameters fitted (calibrated) to the observed implied-volatility smile for a given forward and expiry. Alpha sets the initial (at-the-money) level of the stochastic volatility. Beta is the CEV exponent fixing the backbone shape of the smile as the forward level changes (in practice often pinned to a conventional value from historical analysis rather than freely optimized, but it remains part of the SABR parameter vector). Rho is the correlation between the forward's and its volatility's driving Brownian motions, controlling the skew/asymmetry of the smile. Nu is the volatility-of-volatility, controlling the curvature or convexity of the smile. A nonlinear least-squares fit typically adjusts alpha, rho and nu (and sometimes beta) so that Hagan's asymptotic implied-volatility formula matches market-quoted volatilities across strikes for a fixed maturity; the underlying forward/spot, strike and maturity are observed inputs, and the resulting fitted implied volatilities or option prices are outputs, not calibrated parameters. [AI Overview consensus (high confidence): 4 of 6 independently phrased questions agreed; pages cited: https://www.mathworks.com/help/fininst/calibrating-the-sabr-model.html, https://medium.com/@fordmanbell/implementing-the-sabr-model-0a4ad8391c4c, https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model, https://arxiv.org/pdf/1103.2567]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.risk.net/definition/stochastic-alpha-beta-rho-sabr-model"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: calibration_parameters of the SABR Model" .
+
+qf:SABRModel_Ev_Aio4c8a49833a88 a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/1103.2567"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1704.03110"^^xsd:anyURI,
+        "https://arxiv.org/pdf/1801.02719"^^xsd:anyURI,
+        "https://arxiv.org/pdf/2407.20713"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/SABR_volatility_model"^^xsd:anyURI,
+        "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI,
+        "https://www.maths.univ-evry.fr/pages_perso/crepey/Equities/SABR.pdf"^^xsd:anyURI,
+        "https://www.next-finance.net/IMG/pdf/pdf_SABR.pdf"^^xsd:anyURI ;
+    qf:claimText "The SABR model's dynamics are given first in words: the forward price follows a constant-elasticity-of-variance (CEV) diffusion whose instantaneous volatility is itself a driftless lognormal (geometric Brownian) process, with the two driving Brownian motions correlated by a constant coefficient. In symbols: dF_t = \\sigma_t F_t^\\beta dW_t^1, \\quad d\\sigma_t = \\nu \\sigma_t dW_t^2, \\quad dW_t^1\\,dW_t^2 = \\rho\\,dt, with F_0=f (today's forward) and \\sigma_0=\\alpha (initial volatility), and parameters \\beta\\in[0,1] (CEV exponent), \\nu>0 (volatility of volatility) and \\rho\\in[-1,1] (correlation). Hagan, Kumar, Lesniewski and Woodward's 'Managing Smile Risk' (Wilmott, 2002) additionally derives a closed-form asymptotic (singular perturbation) approximation for the Black implied volatility as a function of strike, forward and these four parameters, but the search results describe that formula only qualitatively rather than showing its full algebraic form, so it is omitted here rather than reconstructed. [AI Overview consensus (high confidence): 1 of 4 independently phrased questions agreed; pages cited: https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf, https://arxiv.org/pdf/1801.02719, https://arxiv.org/pdf/1704.03110, https://arxiv.org/pdf/1103.2567]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://mfe.baruch.cuny.edu/wp-content/uploads/2015/06/VolWork2-Andrew.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the SABR Model" .
+

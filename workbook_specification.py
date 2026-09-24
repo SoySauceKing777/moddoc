@@ -26,13 +26,34 @@ def numeric(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def valid_path(path):
-    if not isinstance(path, str): return False
+def _swap_path(path):
     match = re.fullmatch(r'discount_curve\.([a-z_]+)', path)
     if match: return match[1] in CURVE_FIELDS
     match = re.fullmatch(r'legs\[([01])\]\.(?:forward_curve\.)?([a-z_]+)', path)
     if not match: return False
     return match[2] in (CURVE_FIELDS if '.forward_curve.' in path else LEG_FIELDS)
+
+
+# Structured-mapping vocabulary by family. A family without an entry accepts
+# no structured paths: its mappings are rejected with the reason recorded, not
+# decoded through another family's field vocabulary.
+STRUCTURED_PATHS = {'interest_rate_swap': _swap_path}
+
+
+def structured_path_documentation():
+    """The agent-facing description of the same vocabulary valid_path enforces."""
+    curve = ','.join(sorted(CURVE_FIELDS))
+    leg = ','.join(sorted(LEG_FIELDS))
+    return (f"Supported paths: discount_curve.{{{curve}}}; legs[0] or legs[1] followed by .{{{leg}}}; "
+            "and legs[n].forward_curve followed by the same curve fields.")
+
+
+def valid_path(path, family=None):
+    if not isinstance(path, str): return False
+    if family is None:
+        return any(check(path) for check in STRUCTURED_PATHS.values())
+    check = STRUCTURED_PATHS.get(family)
+    return bool(check) and check(path)
 
 
 def path_parts(path):
@@ -102,14 +123,14 @@ def decode_value(path, matrix):
     return value
 
 
-def extract_structured(evidence, mappings):
+def extract_structured(evidence, mappings, family=None):
     cells = {(c['sheet'], c['cell']): c for c in evidence['cells']}
     inputs, sources, rejected = {}, {}, []
     for mapping in mappings:
         path = mapping.get('path')
         label = f"{mapping.get('sheet')}!{mapping.get('range')} as {path}"
         try:
-            if not valid_path(path): raise ValueError('unsupported structured parameter path')
+            if not valid_path(path, family): raise ValueError('unsupported structured parameter path for this model family')
             if path in sources: raise ValueError('duplicate structured mapping')
             matrix = range_cells(mapping.get('sheet'), mapping.get('range'), cells)
             value = decode_value(path, matrix)
@@ -132,8 +153,13 @@ def flatten_inputs(data, prefix=''):
 
 
 def validate_inputs(adapter, inputs):
-    """Full type/domain checks, separate from presence-only adapter requirements."""
-    from pricing_engine import ADAPTERS, LEG_SHAPES, requirements
+    """Full type/domain checks, separate from presence-only adapter requirements.
+
+    Typed checks dispatch on the adapter's family. A family with no registered
+    checks gets presence checks only: absent domain validation is a coverage
+    gap the documentation reports, never grounds to invent an input failure.
+    """
+    from pricing_engine import ADAPTERS, family_of, requirements
     issues = requirements(adapter, inputs)
     if adapter not in ADAPTERS: return issues
     def problem(path, text): issues.append(f'{path}: {text}')
@@ -162,14 +188,14 @@ def validate_inputs(adapter, inputs):
         if all(parsed) and any(a >= b for a, b in zip(parsed, parsed[1:])): problem(path, 'node dates must strictly increase')
         if dates[0] != inputs.get('valuation_date') or factors[0] != 1: problem(path, 'first node must be valuation_date with factor 1')
     asof = iso(inputs.get('valuation_date'), 'valuation_date')
-    if adapter in LEG_SHAPES:
+    def swap_checks():
         choice(inputs.get('currency'), 'currency', ('ZAR', 'EUR', 'USD', 'GBP'))
         settlement = iso(inputs.get('settlement_date'), 'settlement_date')
         if asof and settlement and settlement < asof: problem('settlement_date', 'precedes valuation_date')
         if type(inputs.get('include_settlement_date_flows')) is not bool: problem('include_settlement_date_flows', 'Boolean required')
         curve(inputs.get('discount_curve'), 'discount_curve')
         legs = inputs.get('legs')
-        if not isinstance(legs, list): return list(dict.fromkeys(issues))
+        if not isinstance(legs, list): return
         for i, leg in enumerate(legs):
             path = f'legs[{i}]'
             if not isinstance(leg, dict): problem(path, 'leg object required'); continue
@@ -200,7 +226,7 @@ def validate_inputs(adapter, inputs):
                 else:
                     for fixing_date, fixing in leg['fixings'].items():
                         iso(fixing_date, path+'.fixings'); number(fixing, path+'.fixings')
-    else:
+    def option_checks():
         choice(inputs.get('day_count'), 'day_count', DAY_COUNTS)
         for key in ('spot', 'strike', 'forward', 'discount_factor', 'domestic_discount_factor', 'foreign_discount_factor'):
             if key in inputs: number(inputs[key], key, positive=True)
@@ -212,12 +238,16 @@ def validate_inputs(adapter, inputs):
         delivery = iso(inputs.get('delivery_date', inputs.get('expiry_date')), 'delivery_date')
         if asof and expiry and expiry < asof: problem('expiry_date', 'precedes valuation_date')
         if expiry and delivery and delivery < expiry: problem('delivery_date', 'precedes expiry_date')
+    checks = {'interest_rate_swap': swap_checks, 'black_scholes': option_checks}.get(family_of(adapter))
+    if checks: checks()
     return list(dict.fromkeys(issues))
 
 
 def make_specification(inspection, adapter, structured_mappings=()):
+    from pricing_engine import family_of
     values = {k: v['value'] for k, v in inspection.get('suggested_inputs', {}).items() if not missing(v.get('value'))}
-    structured, sources, rejected = extract_structured(inspection['workbook_evidence'], structured_mappings)
+    structured, sources, rejected = extract_structured(inspection['workbook_evidence'], structured_mappings,
+                                                       family_of(adapter) if adapter else None)
     values.update(structured)
     provenance = {k: {**v, 'status': 'derived' if v.get('derived') else 'supplied'}
                   for k, v in inspection.get('suggested_inputs', {}).items() if k in values}

@@ -140,6 +140,23 @@ def test_a_declared_gap_is_visible_in_the_record_not_just_absent():
     assert "not determined" in mr.format_model(record)
 
 
+def test_a_declared_gap_carries_its_stated_reason_to_the_card():
+    """A gap marker says THAT a field is empty. The reason says whether that
+    means unresearched or searched-and-absent, which is what a reader needs."""
+    mg.write_record(make_record("Reasoned model"))
+    stated = "The AI research agent found no known limitations for this model."
+    assert not mg.set_gap("Reasoned model", ["limitations"], kind="not_applicable",
+                          reason=stated)["ok"]  # a stated reason needs a reviewer
+    assert mg.set_gap("Reasoned model", ["limitations"], kind="not_applicable",
+                      reason=stated, entered_by="reviewer")["ok"]
+    mr.reset_cache()
+    record = mr.get_model("Reasoned model", visibility="any")
+    assert record["field_provenance"]["limitations"]["reason"] == stated
+    assert stated in mr.format_model(record)
+    status = ms.migrate_card(record)["field_status"]["limitations"]
+    assert status == {"status": "not_applicable", "reason": stated}
+
+
 def test_an_undeclared_absence_is_called_a_defect_in_the_rendering():
     """The record should never quietly print nothing for a field nobody
     declared."""

@@ -46,7 +46,27 @@ def table(headers,rows,widths=None):
         '<tr>'+''.join('<td>'+esc(display(c))+'</td>' for c in row)+'</tr>' for row in rows)+'</tbody></table>'
 
 
-def paras(items): return ''.join('<p>'+esc(item)+'</p>' for item in items)
+def entry_text(entry): return entry['text'] if isinstance(entry,dict) else entry
+
+
+def citation(entry):
+    """Researched content is printed as exactly that, with its sources."""
+    if not isinstance(entry,dict) or entry.get('basis')!='researched': return ''
+    refs=', '.join(str(r) for r in entry.get('evidence_refs') or [])
+    return ('<p class="source">Source-backed research'+((' ('+esc(refs)+')') if refs else '')
+            +'; not an implemented pricing path in this framework.</p>')
+
+
+def paras(items): return ''.join('<p>'+esc(entry_text(item))+'</p>'+citation(item) for item in items)
+
+
+def equation_html(equation):
+    if equation.get('latex'):
+        try:
+            from latex2mathml.converter import convert
+            return '<div class="equation">'+convert(equation['latex'])+'</div>'
+        except Exception: pass
+    return '<div class="equation">'+esc(equation['expression'])+'</div>'
 
 
 def render(snapshot,toc_pages=None):
@@ -54,7 +74,9 @@ def render(snapshot,toc_pages=None):
     sections={}
     title=d['title']; counts=v['counts']
     summary=[['Implemented model',d['scope']],['Identity evidence',d['identity']['basis']],
-             ['Technical documentation',d['completeness']['technical']],['Validation execution',v['state']],
+             ['Technical documentation',d['completeness']['technical']],
+             ['Documentation basis',{'implemented':'Implemented pricing path','researched':'Source-backed research; no pricing implementation','coverage_gap':'Coverage gap; no established methodology'}.get(d.get('content_basis'),'Implemented pricing path')],
+             ['Validation execution',v['state']],
              ['Test results',', '.join(f'{n} {s}' for s,n in counts.items())],['Review status','Draft; no model approval granted']]
     base=v['outputs'].get('base',{})
     if 'value' in base: summary.append(['Base valuation',f"{base['value']:,.8f} {base['currency']} ({base['sign_convention']})"])
@@ -66,10 +88,11 @@ def render(snapshot,toc_pages=None):
         sections[1]+=table(['Workbook evidence','Observation'],[[f"{e['sheet']}!{e['cell']}",e['observation']] for e in d['identity']['evidence']],[27,73])
     sections[2]=''
     for i,equation in enumerate(d['equations'],1):
-        sections[2]+=f'<h2>{i}. {esc(equation["name"])}</h2><div class="equation">{esc(equation["expression"])}</div><p>{esc(equation["interpretation"])}</p>'
+        sections[2]+=f'<h2>{i}. {esc(equation["name"])}</h2>'+equation_html(equation)+f'<p>{esc(equation["interpretation"])}</p>'+citation(equation)
     if not d['equations']: sections[2]='<p>Equations have not been established for this model. The formula evidence is retained in the submission snapshot.</p>'
-    sections[2]+='<p class="source">Basis: cited workbook calculations, the versioned pricing and independent-valuation implementations, and the engine source listed in section 11.</p>'
-    sections[3]='<ol>'+''.join('<li>'+esc(s)+'</li>' for s in d['methodology'])+'</ol><h2>Calibration and curve construction</h2><p>'+esc(d['calibration'])+'</p>'
+    if d.get('content_basis')!='researched':
+        sections[2]+='<p class="source">Basis: cited workbook calculations, the versioned pricing and independent-valuation implementations, and the engine source listed in section 11.</p>'
+    sections[3]='<ol>'+''.join('<li>'+esc(entry_text(s))+citation(s)+'</li>' for s in d['methodology'])+'</ol><h2>Calibration and curve construction</h2><p>'+esc(d['calibration'])+'</p>'
     # Long vectors belong in their own row tables, not one over-height cell.
     scalars=[r for r in d['inputs'] if not isinstance(r['value'],(list,dict))]
     sections[4]=table(['Parameter','Value','Unit / convention','Workbook source'],[[r['parameter'],r['value'],r['unit'],r['source']] for r in scalars],[29,24,22,25]) if scalars else '<p>No complete numeric specification is available.</p>'

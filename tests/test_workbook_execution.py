@@ -358,3 +358,130 @@ def test_a_labels_only_workbook_is_unchanged_by_any_of_this(tmp_path):
     assert result["overrides"] == []
     assert sorted(result["suggested_inputs"]) == sorted(
         p for p in ADAPTERS["black_scholes_merton"]["required"])
+
+
+# ---------------------------------------------------------------------------
+# Circular references, and the difference between a broken environment and a
+# broken workbook.
+# ---------------------------------------------------------------------------
+
+def test_circular_references_are_a_blocked_finding(tmp_path):
+    """Excel with alerts off resolves a cycle to whatever iteration leaves
+    behind, and that number passes every numeric check downstream. The cycle
+    has to be caught statically, before anything trusts a recalculation."""
+    book = Workbook()
+    sheet = book.active
+    sheet["A1"] = "=B1*2"
+    sheet["B1"] = "=A1+1"
+    sheet["C1"] = 5
+    sheet["D1"] = "=C1*2"
+    path = tmp_path / "circular.xlsx"
+    book.save(path)
+    inspection = inspect_workbook(path)
+    hits = [b for b in inspection["blocked"] if b.startswith("Circular reference")]
+    assert len(hits) == 1
+    assert "A1" in hits[0] and "B1" in hits[0]
+    assert inspection["state"] == "needs_review"
+
+
+def test_a_self_referencing_cell_is_its_own_cycle(tmp_path):
+    book = Workbook()
+    book.active["A1"] = "=A1+1"
+    path = tmp_path / "self.xlsx"
+    book.save(path)
+    inspection = inspect_workbook(path)
+    assert any("Circular reference" in b and "A1" in b for b in inspection["blocked"])
+
+
+def test_excel_environment_faults_are_not_model_verdicts(tmp_path, monkeypatch):
+    """A missing Excel, a timeout or an unreadable worker is the machinery
+    failing, and must surface as ExcelUnavailable - rerunnable - while the
+    worker's own workbook checks stay ordinary model faults."""
+    import json as jsonlib
+    import subprocess
+    from types import SimpleNamespace
+
+    import workbook_execution as we
+
+    monkeypatch.setattr(we, "validate_binding", lambda *a, **k: [])
+
+    def timed_out(*args, **kwargs):
+        raise subprocess.TimeoutExpired("worker", 3)
+    monkeypatch.setattr(we.subprocess, "run", timed_out)
+    with pytest.raises(we.ExcelUnavailable, match="timed out"):
+        we.execute_workbook(tmp_path / "b.xlsx", {}, {}, timeout=3)
+
+    garbage = SimpleNamespace(stdout="Fatal: registry corrupt", stderr="traceback tail", returncode=1)
+    monkeypatch.setattr(we.subprocess, "run", lambda *a, **k: garbage)
+    with pytest.raises(we.ExcelUnavailable, match="unreadable"):
+        we.execute_workbook(tmp_path / "b.xlsx", {}, {})
+
+    environment = SimpleNamespace(stdout=jsonlib.dumps({"error": "COM is busy", "category": "environment"}),
+                                  stderr="", returncode=1)
+    monkeypatch.setattr(we.subprocess, "run", lambda *a, **k: environment)
+    with pytest.raises(we.ExcelUnavailable, match="COM is busy"):
+        we.execute_workbook(tmp_path / "b.xlsx", {}, {})
+
+    model = SimpleNamespace(stdout=jsonlib.dumps({"error": "Nonnumeric Excel output: value", "category": "model"}),
+                            stderr="", returncode=1)
+    monkeypatch.setattr(we.subprocess, "run", lambda *a, **k: model)
+    with pytest.raises(ValueError, match="Nonnumeric") as caught:
+        we.execute_workbook(tmp_path / "b.xlsx", {}, {})
+    assert not isinstance(caught.value, we.ExcelUnavailable)
+
+
+def test_the_sweep_removes_only_stale_recorded_leftovers(tmp_path, monkeypatch):
+    """A dead worker's directory goes; a directory young enough to belong to a
+    live worker stays. Only recorded PIDs are ever considered for a kill."""
+    import json as jsonlib
+    import os
+    import time
+
+    import workbook_execution as we
+
+    monkeypatch.setattr(we, "EXCEL_TMP", tmp_path / "excel-tmp")
+    stale = we.EXCEL_TMP / "moddoc-excel-stale"
+    stale.mkdir(parents=True)
+    (stale / "pid.json").write_text(jsonlib.dumps({"pid": 999999999}))
+    (stale / "submission.xlsx").write_bytes(b"leftover")
+    old = time.time() - 3600
+    os.utime(stale, (old, old))
+    fresh = we.EXCEL_TMP / "moddoc-excel-fresh"
+    fresh.mkdir()
+    removed = we.sweep_excel_leftovers()
+    assert not stale.exists()
+    assert fresh.exists()
+    assert removed == [str(stale)]
+
+
+def test_a_corrupt_or_encrypted_workbook_is_a_clear_submission_fault(tmp_path):
+    """An encrypted .xlsx is an OLE compound file, not a zip. That is the
+    uploader's 422 with a message they can act on, never a raw BadZipFile."""
+    fake = tmp_path / "locked.xlsx"
+    fake.write_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 64)
+    with pytest.raises(ValueError, match="corrupt, password-protected"):
+        inspect_workbook(fake)
+
+
+def test_active_content_parts_are_refused_and_passive_parts_are_findings(tmp_path):
+    path = build(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/activeX/activeX1.xml", b"<ocx/>")
+    with pytest.raises(ValueError, match="ActiveX"):
+        inspect_workbook(path)
+    passive = build(tmp_path, name="passive.xlsx")
+    with zipfile.ZipFile(passive, "a") as archive:
+        archive.writestr("customXml/item1.xml", b"<data/>")
+    inspection = inspect_workbook(passive)
+    assert any("custom XML" in b for b in inspection["blocked"])
+    assert inspection["state"] == "needs_review"
+
+
+def test_truncated_provenance_traces_are_reported_not_silent():
+    from workbook_execution import trace_output
+    inspection = {"formulas": [{"sheet": "S", "cell": "A1", "formula": "=SUM(B1:AZ9999)",
+                                "dependencies": ["B1:AZ9999"]}], "named_ranges": {}}
+    notes = []
+    visited = trace_output(inspection, {"sheet": "S", "cell": "A1"}, notes)
+    assert ("S", "A1") in visited
+    assert notes and "were not traced" in notes[0] and "B1:AZ9999" in notes[0]

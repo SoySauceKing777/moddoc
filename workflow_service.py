@@ -12,14 +12,24 @@ from pathlib import Path
 import model_cards as cards
 import model_schema as ms
 import workbook_inference
-from pricing_engine import ADAPTERS, compare, price, price_many, requirements
-from workbook_execution import (inspect_workbook, validate_binding,
+from pricing_engine import ADAPTERS, FAMILY_TEMPLATES, compare, price, price_many, requirements
+from workbook_execution import (ExcelUnavailable, inspect_workbook, validate_binding,
                                 validate_binding_structure, validate_case_inputs,
                                 execute_workbook)
 from workbench_store import Store, digest, now
 
 ROOT = Path(__file__).parent
 ARTIFACTS = ROOT / "output" / "workbench"
+ACTIVE_STATES = ("queued", "running")
+
+
+def update_job(store, identifier, changes):
+    """CAS job write: refused once the job has reached a terminal state, so a
+    cancelled or interrupted job can never be resurrected by a stale writer."""
+    def mutate(record):
+        if record["state"] not in ACTIVE_STATES: raise ValueError("Job cancelled")
+        return {**record, **(changes(record) if callable(changes) else changes)}
+    return store.transact("job", identifier, mutate)
 
 
 # Murex is no longer the only thing a case can be measured against: a developer
@@ -53,27 +63,72 @@ class Workflow:
         self.artifacts = Path(artifacts or ARTIFACTS)
         self.artifacts.mkdir(parents=True, exist_ok=True)
         self.processes = {}
+        self.inference_threads = {}
         self.lock = threading.RLock()
         self.infer_model = inference or workbook_inference.infer
 
-    def inspect_submission(self, path):
+    def _inspect(self, path):
         inspection = inspect_workbook(path)
         if inspection['workbook_evidence']['truncated']:
             # Retrieve additional workbook evidence before committing to an incomplete reading.
             inspection = inspect_workbook(path, evidence_limit=6000, evidence_chars_limit=600000)
+        return inspection
+
+    def inspect_submission(self, path):
+        inspection = self._inspect(path)
         return workbook_inference.apply_inference(inspection, self.infer_model(inspection, self.store))
 
-    def upload(self, name, content):
+    def upload(self, name, content, *, defer_inference=False):
         if Path(name).suffix.lower() != ".xlsx": raise ValueError("Only .xlsx submissions are supported")
         payload = base64.b64decode(content, validate=True)
         if len(payload)>50*1024*1024: raise ValueError("Upload exceeds 50 MB")
         identifier = uuid.uuid4().hex
         path = self.artifacts / (identifier + ".xlsx")
         path.write_bytes(payload)
-        inspection = self.inspect_submission(path)
+        # A refused inspection must not strand its artifact on disk.
+        try:
+            if defer_inference:
+                inspection = self._inspect(path)
+                record = {**workbook_inference.pending_inference(inspection),
+                          "original_name": Path(name).name, "path": str(path.resolve()), "created_at": now()}
+                saved = self.store.put("submission", record, identifier)
+                self._start_inference(identifier, inspection)
+                return saved
+            inspection = self.inspect_submission(path)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
         record = {**inspection, "original_name": Path(name).name, "path": str(path.resolve()), "created_at": now()}
         self._attach_card(record)
         return self.store.put("submission", record, identifier)
+
+    def _start_inference(self, identifier, inspection):
+        """Run the agent decision off the HTTP thread; write it back only when
+        the submission is still the one the decision was made about."""
+        def work():
+            try:
+                applied = workbook_inference.apply_inference(inspection, self.infer_model(inspection, self.store))
+            except Exception as exc:
+                applied = workbook_inference.apply_inference(
+                    inspection, {"error": f"Inference failed ({type(exc).__name__}: {exc})"[:300]})
+            self._attach_card(applied)
+            def merge(current):
+                if current.get("binding_id") or current.get("state") != "inferring":
+                    raise ValueError("Submission changed during inference")
+                if current.get("workbook_sha256") != applied.get("workbook_sha256"):
+                    raise ValueError("Workbook hash changed during inference")
+                return {**current, **applied, "inspected_at": now()}
+            try: self.store.transact("submission", identifier, merge)
+            except (KeyError, ValueError): pass
+        thread = threading.Thread(target=work, daemon=True)
+        with self.lock: self.inference_threads[identifier] = thread
+        thread.start()
+        return thread
+
+    def wait_for_inference(self, identifier, timeout=330):
+        with self.lock: thread = self.inference_threads.get(identifier)
+        if thread: thread.join(timeout)
+        return self.store.get("submission", identifier)
 
     def _attach_card(self, record):
         """Enrich whatever model was inferred, established or presumed alike.
@@ -88,11 +143,22 @@ class Workflow:
             record["card_snapshot_id"] = self.store.snapshot(card)["id"]
         return record
 
-    def reinspect(self, identifier):
+    def reinspect(self, identifier, *, defer_inference=False):
         """Refresh an unbound upload after improvements to the inference rules."""
         submission = self.store.get("submission", identifier)
         if submission.get("binding_id"):
             raise ValueError("Bound submissions are frozen; upload a new revision")
+        if defer_inference:
+            inspection = self._inspect(submission["path"])
+            if inspection["workbook_sha256"] != submission["workbook_sha256"]:
+                raise ValueError("Workbook hash changed; upload a new revision")
+            pending = workbook_inference.pending_inference(inspection)
+            def hold(current):
+                if current.get("binding_id"): raise ValueError("Bound submissions are frozen; upload a new revision")
+                return {**current, **pending, "inspected_at": now()}
+            record = self.store.transact("submission", identifier, hold)
+            self._start_inference(identifier, inspection)
+            return record
         inspection = self.inspect_submission(submission["path"])
         if inspection["workbook_sha256"] != submission["workbook_sha256"]:
             raise ValueError("Workbook hash changed; upload a new revision")
@@ -120,7 +186,7 @@ class Workflow:
             raise ValueError("A presumed or unresolved identity requires named mapping review")
         card = cards.get_card(binding["card_id"]) if binding.get("card_id") else cards.ensure_adapter_card(adapter)
         # A theoretical match must be specific, never a broad 'Black' substring.
-        if card["label"].casefold() not in (ADAPTERS[adapter]["label"].casefold(), (ADAPTERS[adapter]["label"]+" model").casefold()):
+        if card["label"].casefold() not in cards.adapter_card_names(adapter):
             raise ValueError("Card does not identify this exact registered model variant")
         axis = binding.get("case_axis") or {}
         if axis and not binding.get("reviewed_by"):
@@ -204,6 +270,7 @@ class Workflow:
 
     def start(self, submission_id, benchmark_id):
         submission = self.store.get("submission", submission_id)
+        if not submission.get("binding_id"): raise ValueError("Submission is not bound; bind it before starting a run")
         binding = self.store.get("binding", submission["binding_id"])
         # One id or many. A submission that carries its own case table runs all
         # of them as one job, because twenty cases are one validation of one
@@ -222,28 +289,52 @@ class Workflow:
     def analyse(self, submission_id, *, reviewed_by=None):
         """Documentation and applicable tests require a submission, not a benchmark."""
         submission = self.store.get('submission', submission_id)
+        if submission.get('state') == 'inferring':
+            raise ValueError('Model inference is still running; retry when the submission settles')
         if not submission.get('specification'):
-            submission = self.reinspect(submission_id)
-        job = self.store.put('job', {'state':'queued','mode':'analysis','submission_id':submission_id,
-                                    'reviewed_by':reviewed_by,'artifact_dir':str(self.artifacts.resolve()),
-                                    'created_at':now(),'events':[],'deadline_seconds':900})
+            # Never silently run a minutes-long agent call on the caller's
+            # thread; reinspection is its own explicit, deferrable action.
+            raise ValueError('Submission has no specification; run reinspect and retry')
+        with self.lock:
+            running = next((j for j in self.store.list('job')
+                            if j.get('mode') == 'analysis' and j.get('submission_id') == submission_id
+                            and j['state'] in ACTIVE_STATES), None)
+            if running:
+                raise ValueError(f"An analysis of this submission is already {running['state']} (job {running['id']})")
+            job = self.store.put('job', {'state':'queued','mode':'analysis','submission_id':submission_id,
+                                        'reviewed_by':reviewed_by,'artifact_dir':str(self.artifacts.resolve()),
+                                        'created_at':now(),'events':[],'deadline_seconds':900})
         return self._launch_job(job)
 
     def _launch_job(self, job):
         deadline = job['deadline_seconds']
-        process = subprocess.Popen([sys.executable, __file__, "--worker", str(self.store.path.resolve()), job["id"]],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # The worker's stderr is the only witness to a crash before its first
+        # store write; DEVNULL made every such crash "exited without a result".
+        logs = self.artifacts / "jobs"
+        logs.mkdir(parents=True, exist_ok=True)
+        log_path = logs / f"{job['id']}.stderr.log"
+        with open(log_path, "w", encoding="utf-8") as stderr_log:
+            process = subprocess.Popen([sys.executable, __file__, "--worker", str(self.store.path.resolve()), job["id"]],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr_log,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         with self.lock: self.processes[job["id"]] = process
+        try:
+            job = self.store.transact("job", job["id"], lambda record: {**record, "worker_pid": process.pid})
+        except (KeyError, ValueError): pass
         def monitor():
             try: process.wait(timeout=deadline)
             except subprocess.TimeoutExpired:
                 self.cancel(job["id"], "timed_out")
             finally:
-                record = self.store.get("job",job["id"])
-                if record["state"] in ("queued", "running"):
-                    self.store.put("job", {**record, "state": "failed", "error": "Worker exited without a terminal result"}, job["id"])
-                with self.lock: self.processes.pop(job["id"],None)
+                tail = ""
+                try: tail = log_path.read_text(encoding="utf-8", errors="replace").strip()[-2000:]
+                except OSError: pass
+                with self.lock:
+                    try:
+                        update_job(self.store, job["id"], {"state": "failed",
+                            "error": "Worker exited without a terminal result" + (f": {tail}" if tail else "")})
+                    except (KeyError, ValueError): pass
+                    self.processes.pop(job["id"], None)
         threading.Thread(target=monitor,daemon=True).start()
         return job
 
@@ -251,18 +342,38 @@ class Workflow:
         with self.lock:
             process = self.processes.get(identifier)
             record = self.store.get("job",identifier)
-            if record["state"] not in ("queued", "running"): return record
+            if record["state"] not in ACTIVE_STATES: return record
+            confirmed = True
             if process and process.poll() is None:
                 if os.name == "nt":
                     subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
                 else: process.terminate()
-                process.wait(timeout=10)
-            return self.store.put("job", {**record,"state":state},identifier)
+                try: process.wait(timeout=10)
+                except subprocess.TimeoutExpired: confirmed = False
+            changes = {"state": state}
+            if not confirmed: changes["error"] = "Cancellation signalled; the worker did not confirm exit within 10 seconds"
+            try: return update_job(self.store, identifier, changes)
+            except (KeyError, ValueError): return self.store.get("job", identifier)
 
     def recover_interrupted(self):
+        from workbook_execution import sweep_excel_leftovers
         for job in self.store.list("job"):
-            if job["state"] in ("queued", "running") and job["id"] not in self.processes:
-                self.store.put("job",{**job,"state":"interrupted","error":"Server restarted; rerun explicitly."},job["id"])
+            if job["state"] in ACTIVE_STATES and job["id"] not in self.processes:
+                self._kill_recorded_worker(job)
+                try:
+                    update_job(self.store, job["id"], {"state": "interrupted", "error": "Server restarted; rerun explicitly."})
+                except (KeyError, ValueError): pass
+        sweep_excel_leftovers()
+
+    def _kill_recorded_worker(self, job):
+        """Kill only the PID this service recorded, and only when it is still
+        a Python worker - never a scan of the process table."""
+        pid = job.get("worker_pid")
+        if not pid or os.name != "nt": return
+        listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                capture_output=True, text=True)
+        if "python" in (listed.stdout or "").lower():
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
 
 
 # Which measure is compared against which, in order. Direction matters: the
@@ -288,11 +399,10 @@ def execute_job(store, identifier):
     budget = job.get("deadline_seconds") or 600
     def remaining(): return max(1, budget - (time.monotonic() - started))
     def check_cancelled():
-        if store.get("job", identifier)["state"] in ("cancelled", "timed_out"): raise ValueError("Job cancelled")
+        if store.get("job", identifier)["state"] not in ACTIVE_STATES: raise ValueError("Job cancelled")
     def event(message):
-        current = store.get("job", identifier)
-        if current["state"] in ("cancelled", "timed_out"): raise ValueError("Job cancelled")
-        store.put("job", {**current, "state": "running", "events": [*current.get("events", []), {"at": now(), "message": message}]}, identifier)
+        update_job(store, identifier, lambda record: {"state": "running",
+            "events": [*record.get("events", []), {"at": now(), "message": message}]})
     try:
         event("Validating the frozen submission binding and benchmark")
         submission = store.get("submission", job["submission_id"])
@@ -350,6 +460,9 @@ def execute_job(store, identifier):
             try:
                 values = execute_workbook(submission["path"], binding, case["inputs"], timeout=min(120, remaining()))
                 case["measures"]["workbook"] = {**binding.get("output_measure", {}), **values, "origin": "workbook"}
+            except ExcelUnavailable as exc:
+                case["state"] = "partial"
+                case["blockers"].append(f"Environment: workbook execution unavailable, rerun when resolved: {exc}")
             except Exception as exc:
                 case["state"] = "partial"
                 case["blockers"].append(f"Workbook execution failed (no cached fallback): {exc}")
@@ -387,19 +500,19 @@ def execute_job(store, identifier):
             for origin in ("framework", "workbook", "murex", "historical_independent", "declared"):
                 if origin in only["measures"]: run[origin] = only["measures"][origin]
         result = store.put("pricing_run", run)
-        report = store.put("report", {"template": "cash_flow_discount" if ADAPTERS[adapter]["family"] == "interest_rate_swap" else "black_scholes",
+        report = store.put("report", {"template": FAMILY_TEMPLATES.get(ADAPTERS[adapter]["family"], "generic_model"),
             "card_snapshot": card, "submission": {k: v for k, v in submission.items() if k != "formulas"}, "run": result,
             # Who signed off the mapping belongs in the report, not only in the
             # binding: a presumed identity is only as good as its named reviewer.
             "binding": {k: binding.get(k) for k in ("reviewed_by", "adapter", "identity_basis",
                                                     "inferred_model_name", "card_revision")},
             "review_status": "Draft", "created_at": now()})
-        current = store.get("job", identifier)
-        store.put("job", {**current, "state": run["state"], "run_id": result["id"], "report_id": report["id"]}, identifier)
+        update_job(store, identifier, {"state": run["state"], "run_id": result["id"], "report_id": report["id"]})
     except Exception as exc:
-        current = store.get("job", identifier)
-        if current["state"] not in ("cancelled", "timed_out"):
-            store.put("job", {**current, "state": "failed", "error": str(exc)}, identifier)
+        try:
+            update_job(store, identifier, {"state": "failed", "error": str(exc) or type(exc).__name__})
+        except (KeyError, ValueError):
+            pass  # already terminal; never displace a cancellation or timeout verdict
 
 
 def execute_analysis_job(store, identifier):
@@ -409,9 +522,8 @@ def execute_analysis_job(store, identifier):
     from report_templates import export_pdf
     from workbook_specification import flatten_inputs
     def event(message):
-        current=store.get('job',identifier)
-        if current['state'] in ('cancelled','timed_out'): raise ValueError('Job cancelled')
-        store.put('job',{**current,'state':'running','events':[*current['events'],{'at':now(),'message':message}]},identifier)
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
     try:
         job=store.get('job',identifier)
         submission=store.get('submission',job['submission_id'])
@@ -443,19 +555,36 @@ def execute_analysis_job(store, identifier):
                                  'review_status':'Draft','created_at':now()})
         event('Rendering and exporting the validation PDF')
         target=Path(job['artifact_dir'])/(report['id']+'.pdf')
-        export_pdf(report,target)
-        current=store.get('job',identifier)
-        store.put('job',{**current,'state':'completed','run_id':run['id'],'report_id':report['id'],
-                         'pdf_path':str(target),'validation_state':validation['state']},identifier)
-        latest=store.get('submission',submission['id'])
-        store.put('submission',{**latest,'latest_report_id':report['id'],
-                                'stages':{**latest.get('stages',{}),'documentation':documentation['completeness']['technical'],
-                                          'validation':validation['state'],'pdf':'generated'}},submission['id'])
+        # The report and run records above are already the deliverable; a
+        # broken PDF exporter (missing browser, locked file) must not turn a
+        # finished analysis into a failed job. The gap is recorded instead,
+        # and the preview endpoint still renders the same snapshot.
+        pdf_error=None
+        try: export_pdf(report,target)
+        except Exception as exc: pdf_error=f"{type(exc).__name__}: {exc}"[:500]
+        update_job(store, identifier, {'state':'completed','run_id':run['id'],'report_id':report['id'],
+                                       'pdf_path':None if pdf_error else str(target),'pdf_error':pdf_error,
+                                       'validation_state':validation['state']})
+        store.transact('submission', submission['id'], lambda latest: {**latest,
+            'latest_report_id':report['id'],
+            'stages':{**latest.get('stages',{}),'documentation':documentation['completeness']['technical'],
+                      'validation':validation['state'],
+                      'pdf':f'failed: {pdf_error}' if pdf_error else 'generated'}})
     except Exception as exc:
-        current=store.get('job',identifier)
-        if current['state'] not in ('cancelled','timed_out'):
-            store.put('job',{**current,'state':'failed','error':str(exc)},identifier)
+        try:
+            update_job(store, identifier, {'state':'failed','error':str(exc) or type(exc).__name__})
+        except (KeyError, ValueError):
+            pass  # already terminal; never displace a cancellation or timeout verdict
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--worker": execute_job(Store(sys.argv[2]), sys.argv[3])
+    if len(sys.argv) == 4 and sys.argv[1] == "--worker":
+        # A crash before the first store write (locked database, import fault,
+        # missing record) must leave its traceback on stderr, where the
+        # monitor's failure message picks it up.
+        try:
+            execute_job(Store(sys.argv[2]), sys.argv[3])
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            sys.exit(1)

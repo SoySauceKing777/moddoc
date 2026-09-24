@@ -384,7 +384,7 @@ def resolve(query: str, *, visibility: str = "approved_only",
     """
     if visibility not in ("approved_only", "any"):
         raise ValueError(f"visibility must be 'approved_only' or 'any', not {visibility!r}")
-    text = (query or "").strip()
+    text = ("" if query is None else str(query)).strip()
     if not text:
         return Resolution()
 
@@ -595,7 +595,7 @@ def format_model(record: dict) -> str:
              "- not reviewed, do not quote as established"
     )
     lines = [
-        f"{record['label']}  [{authority}]",
+        f"{record.get('label') or '(unlabelled record)'}  [{authority}]",
         f"  (local vocabulary, project-specific - not a published standard)",
         "",
         f"Definition: {record.get('definition') or 'not determined'}",
@@ -609,7 +609,8 @@ def format_model(record: dict) -> str:
                      if field in (record.get("not_applicable") or ())
                      else "not determined" if field in (record.get("not_determined") or ())
                      else "absent - undeclared, which is a defect in this record")
-            lines.append(f"\n{heading}: {state}")
+            stated = (provenance.get(field) or {}).get("reason")
+            lines.append(f"\n{heading}: {state}" + (f" - {stated}" if stated else ""))
             continue
         meta = provenance.get(field) or {}
         note = ""

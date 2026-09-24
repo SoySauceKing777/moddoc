@@ -75,6 +75,91 @@ def _no_repo_writes(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# The complete floating-leg IRS the analysis pipeline is proven on. These are
+# the exact inputs the committed `outputs/irs-complete-20260923` workbook
+# carries, so the expected valuation is the one QuantLib, the independent DCF
+# arithmetic and a native Excel recalculation have all agreed on.
+# ---------------------------------------------------------------------------
+
+SWAP_EXPECTED_NPV = 93416.76682193554
+
+_CURVE_DATES = ["2026-09-23", "2026-10-01", "2027-01-01", "2027-04-01", "2027-07-01",
+                "2027-10-01", "2028-01-01", "2028-04-01", "2028-07-01", "2028-10-01"]
+_SCHEDULE = _CURVE_DATES[1:]
+_DISCOUNT_DFS = [1, 0.9984778719425486, 0.9810046472287257, 0.9639666020607113,
+                 0.9468067482176856, 0.9295384342559875, 0.9123550756017664,
+                 0.8954415269384896, 0.8786224462679074, 0.861730821810353]
+_PROJECTION_DFS = [1, 0.9983870556198783, 0.9798496236137333, 0.9617362171215801,
+                   0.9434596854251437, 0.9250372861999967, 0.9066774698543247,
+                   0.8885796775738206, 0.8705609245334233, 0.8524469959677035]
+
+
+def _dated_curve(discount_factors):
+    return {"type": "dated_discount_factors", "dates": list(_CURVE_DATES),
+            "discount_factors": list(discount_factors), "day_count": "Actual365Fixed",
+            "interpolation": "log_linear_discount"}
+
+
+def make_swap_inputs():
+    common = {"notional": 10000000, "day_count": "Actual365Fixed", "calendar": "NullCalendar",
+              "payment_convention": "Unadjusted", "schedule": list(_SCHEDULE)}
+    return {"valuation_date": "2026-09-23", "settlement_date": "2026-09-25",
+            "include_settlement_date_flows": False, "currency": "ZAR",
+            "discount_curve": _dated_curve(_DISCOUNT_DFS),
+            "legs": [{"type": "fixed", "payer": True, "rate": 0.075, **common},
+                     {"type": "floating", "payer": False, "index": "SYNTHETIC_TERM_3M",
+                      "index_type": "term", "tenor": "3M", "fixing_days": 2, "fixings": {},
+                      "index_convention": "Unadjusted", "end_of_month": False,
+                      "spread": 0.0005, "gearing": 1,
+                      "forward_curve": _dated_curve(_PROJECTION_DFS), **common}]}
+
+
+def make_swap_submission(**overrides):
+    """A submission whose specification is complete enough to execute every test."""
+    from workbook_specification import validate_inputs
+    inputs = overrides.pop("inputs", None) or make_swap_inputs()
+    spec_overrides = overrides.pop("specification", {})
+    adapter = spec_overrides.get("adapter", "fixed_float_irs")
+    spec = {"adapter": adapter, "inputs": inputs,
+            "input_issues": validate_inputs(adapter, inputs),
+            "outputs": {"value": {"sheet": "Valuation", "cell": "B6", "scale": 1}},
+            "output_measure": {"currency": "ZAR", "unit": "currency",
+                               "quotation_basis": "npv", "sign_convention": "receive_minus_pay"},
+            "provenance": {"currency": {"sheet": "Trade", "cell": "B8", "status": "supplied"}}}
+    spec.update(spec_overrides)
+    submission = {"specification": spec, "workbook_sha256": "0" * 64, "blocked": [],
+                  "original_name": "complete_floating_irs.xlsx",
+                  "identity_basis": "established",
+                  "inferred_model_name": "Fixed/floating interest rate swap (term-index)",
+                  "ambiguous_inputs": [], "pricing_blockers": [],
+                  "inference": {"decision": {
+                      "explanation": "Two-leg fixed/floating swap arithmetic traced from the valuation cell",
+                      "evidence": [{"sheet": "Valuation", "cell": "B6", "observation": "Net PV"}]}}}
+    submission.update(overrides)
+    return submission
+
+
+@pytest.fixture
+def swap_submission():
+    return make_swap_submission
+
+
+# The registered documentation-only adapter: its family has no pricer,
+# scenarios, content or structured vocabulary, so every consumer must land in
+# its fail-closed branch, never in another family's mathematics.
+UNPRICED_ADAPTER = "cds_hazard_rate"
+UNPRICED_FAMILY = "credit_default_swap"
+
+
+def make_unpriced_inputs():
+    return {"valuation_date": "2026-09-23", "settlement_date": "2026-09-25", "currency": "ZAR",
+            "reference_entity": "SYNTHETIC-CORP", "notional": 10000000,
+            "premium_spread": 0.02, "recovery_rate": 0.4,
+            "credit_curve": {"dates": ["2026-09-23", "2027-09-23"], "hazard_rates": [0.02, 0.025]},
+            "discount_curve": {"type": "flat_continuous", "rate": 0.07, "day_count": "Actual365Fixed"}}
+
+
+# ---------------------------------------------------------------------------
 # Record builders. Every test that needs a model in the graph starts here, so
 # "what a valid record looks like" is stated once.
 # ---------------------------------------------------------------------------

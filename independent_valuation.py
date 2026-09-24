@@ -106,5 +106,16 @@ def option_value(adapter,p):
     return {'value':result,'method':'Independent closed-form arithmetic using math.erf'}
 
 
+# Independent arithmetic by family, never by the shape the inputs happen to
+# have: a credit or exotic product with legs must not be silently valued as a
+# vanilla swap. A family absent here is a blocked check, not an approximation.
+METHODS = {'interest_rate_swap': lambda adapter, inputs: swap_value(inputs),
+           'black_scholes': option_value}
+
+
 def independent_value(adapter, inputs):
-    return swap_value(inputs) if 'legs' in inputs else option_value(adapter,inputs)
+    from pricing_engine import family_of
+    method = METHODS.get(family_of(adapter))
+    if method is None:
+        raise ValueError(f"No independent valuation method is registered for model family '{family_of(adapter)}'")
+    return method(adapter, inputs)

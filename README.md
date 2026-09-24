@@ -248,6 +248,41 @@ absolute ladder cannot tell ZAR millions from a percentage point.
 Economic P&L and risk sensitivities are separate validation categories. Neither stands in
 for a base-valuation comparison.
 
+## Adding a model family
+
+Dispatch is by the `family` key on each `ADAPTERS` entry, and every consumer fails closed:
+a family with no entry in a dispatch table gets a named *coverage gap* — blocked numerical
+tests, honest documentation, a full report and PDF — never another family's mathematics.
+`cds_hazard_rate` (family `credit_default_swap`) is the living example: registered with no
+pricer at all, it flows end to end with researched documentation and blocked numericals.
+
+One `ADAPTERS` entry (label, required inputs, family) makes a model visible everywhere the
+catalogue is read: the inference schema and prompt, scalar-input discovery, the engines API
+and the UI table. Every further capability is one optional entry in one table, and absence
+is safe:
+
+| Capability | Table | File |
+|---|---|---|
+| Pricing | `FAMILY_PRICERS` | `pricing_engine.py` |
+| Independent valuation | `METHODS` | `independent_valuation.py` |
+| Validation scenarios | `SCENARIO_BUILDERS` | `model_validation.py` |
+| Typed input checks | dispatch in `validate_inputs` | `workbook_specification.py` |
+| Structured-mapping paths | `STRUCTURED_PATHS` | `workbook_specification.py` |
+| Documentation content | `FAMILY_CONTENT` | `model_documentation.py` |
+| Report template | `FAMILY_TEMPLATES` | `pricing_engine.py` |
+
+A family without hand-coded documentation content is documented from its knowledge card
+instead: fields whose research is complete flow into the report marked `researched`, with
+their citations and a printed disclaimer that this is source-backed research, not an
+implemented pricing path (`python model_research.py research "<label>" ...` enriches the
+card). Card quality never unblocks numerical tests.
+
+Two rules keep old records honest: bump `VALIDATOR_VERSION` in `workbook_inference.py` on
+any change to `validate_decision`, so immutably cached decisions the new contract would
+refuse become unreachable rather than permanently failing their workbook; and never widen
+a dispatch fallback to "the nearest family" — a wrong branch is the one failure mode this
+design exists to prevent.
+
 ## The reports
 
 Two templates, matching the headings, numbering, tables, typography and front matter of

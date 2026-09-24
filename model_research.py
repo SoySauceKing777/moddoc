@@ -114,6 +114,7 @@ import asyncio
 import hashlib
 import json
 import os
+import math
 import re
 import sys
 import time
@@ -182,6 +183,23 @@ PLURALITY_MIN = max(2, int(os.environ.get("QM_AIO_PLURALITY_MIN", "2")))
 SESSION_CEILING = max(8, int(os.environ.get("QM_MODEL_SESSION_CEILING", "56")))
 ECONOMY_ROUNDS = max(2, int(os.environ.get("QM_AIO_ECONOMY_ROUNDS", "3")))
 
+# The order fields are researched in, and how much of the session ceiling
+# each may claim relative to the others. A record is read for its equations,
+# inputs, outputs, parameters and procedure; `instruments` and `applicability`
+# are context, and were costing the most because they came first.
+RESEARCH_PRIORITY = (
+    "equations", "inputs", "outputs", "calibration_parameters", "methodology",
+    "calibration_methodology", "assumptions", "limitations",
+    "validation_specification", "conventions", "applicability", "instruments",
+    "sources",
+)
+FIELD_WEIGHT = {
+    "equations": 1.5, "inputs": 1.5, "outputs": 1.25, "calibration_parameters": 1.5,
+    "methodology": 1.5, "calibration_methodology": 1.0, "assumptions": 1.0,
+    "limitations": 1.0, "validation_specification": 1.0, "conventions": 0.75,
+    "applicability": 0.75, "instruments": 0.6, "sources": 0.75,
+}
+
 # One retry for a round that failed transiently. A timeout is not a finding.
 ROUND_RETRIES = max(0, int(os.environ.get("QM_AIO_ROUND_RETRIES", "1")))
 
@@ -249,7 +267,8 @@ def write_cache(kind: str, key: dict, payload: dict) -> None:
     in 1.6s for a week, so no gate fix, prompt change or retry could reach it.
     An empty result is also the cheapest kind to recompute.
     """
-    if not isinstance(payload, dict) or payload.get("error") or payload.get("value") is None:
+    if (not isinstance(payload, dict) or payload.get("error")
+            or (payload.get("value") is None and not payload.get("not_applicable"))):
         return
     path = _cache_path(kind, key)
     temporary = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
@@ -267,14 +286,33 @@ def write_cache(kind: str, key: dict, payload: dict) -> None:
 
 
 def json_from_text(text: str) -> Optional[dict]:
-    match = re.search(r"\{.*\}", text or "", re.DOTALL)
-    if not match:
-        return None
-    try:
-        parsed = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+    """The one JSON object an agent was asked for, out of whatever it wrote.
+
+    The previous match was a greedy `\\{.*\\}`: first brace to LAST brace. A
+    reply that followed its JSON with a footnote containing a brace pair, or
+    wrote a draft object before the final one, failed to parse as a whole,
+    and the coordinator reported `no_json` for a model it had identified.
+    Every top-level object is decoded on its own here. The fullest one wins,
+    and between equals the later one, because an agent that writes twice
+    writes its final answer last.
+    """
+    body = text if isinstance(text, str) else ""
+    decoder = json.JSONDecoder()
+    best: Optional[dict] = None
+    best_key: tuple[int, int] = (0, -1)
+    index = body.find("{")
+    while index != -1:
+        try:
+            value, end = decoder.raw_decode(body, index)
+        except json.JSONDecodeError:
+            # Not an object from here (prose braces, or a truncated one);
+            # the next brace may open a complete object nested inside it.
+            index = body.find("{", index + 1)
+            continue
+        if isinstance(value, dict) and (end - index, index) >= best_key:
+            best, best_key = value, (end - index, index)
+        index = body.find("{", end)
+    return best
 
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
@@ -518,6 +556,9 @@ def round_keys(field: str, value: Any) -> dict[str, Any]:
         items = value if isinstance(value, list) else [value]
         keyed: dict[str, Any] = {}
         for item in items:
+            # "N/A" is not an item, whichever round or cache it came from.
+            if field != "sources" and ms.nullish_value([item]):
+                continue
             key = _item_key(item, field)
             if key and key not in keyed:
                 keyed[key] = item
@@ -531,20 +572,274 @@ def alias_of(key: str, existing: Iterable[str]) -> Optional[str]:
     return mg.alias_of(key, existing)
 
 
-def merge_item_aliases(rounds: list[dict]) -> list[dict]:
-    """Fold qualifier-prefixed item names onto the name seen first."""
+# ---------------------------------------------------------------------------
+# Item matching across rounds. Exact-name quorum was the wrong gate for
+# anything an agent has to WORD rather than name: three rounds each returned
+# the complete Fama-French factor-construction pipeline and the record kept
+# one step, because SmallMinusBigFactorCalculation, SmallMinusBigComputation
+# and ComputeSmbFactor are three spellings of one step. Roughly forty
+# corroborated items were lost on that record to spelling alone.
+#
+# The rules below were chosen on those cached rounds, against hand-labelled
+# pairs: on 43 true and 16 false pairs the combination reached recall 1.00 at
+# precision 0.98. Three signals, in the order they are trusted:
+#   - weighted name overlap: the words of local_name and label, weighted by
+#     rarity within the field, so "factor" and "return" count for little and
+#     "gibbons" or "momentum" for a lot;
+#   - an anchor: a shared name word that appears in exactly one item of each
+#     round - MomentumAnomalyUnexplained and MissingMomentumFactor share only
+#     "momentum", and that one word settles it;
+#   - definition overlap, for fields whose items are described rather than
+#     named. It is NOT used for quantities: mean-reversion speed and
+#     mean-reversion level have near-identical definitions and are different
+#     parameters, and losing one of them is the failure the old rule avoided.
+# ---------------------------------------------------------------------------
+
+_NAME_WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+")
+_ANCHOR_MIN_LENGTH = 4
+# Words too common in this domain to identify anything on their own. Within
+# one field "market" and "momentum" look alike - each appears once per round -
+# but "market" joined the market risk premium to the size/value test
+# portfolios, and "momentum" is the whole of the momentum anomaly. Rarity
+# inside a field cannot tell them apart; a list of the domain's own noise can.
+_ANCHOR_STOPWORDS = frozenset({
+    "market", "markets", "model", "models", "factor", "factors", "return",
+    "returns", "price", "prices", "pricing", "rate", "rates", "risk", "risks",
+    "value", "values", "asset", "assets", "portfolio", "portfolios", "stock",
+    "stocks", "equity", "option", "options", "time", "data", "test", "tests",
+    "size", "excess", "regression", "parameter", "parameters", "input",
+    "inputs", "output", "outputs", "step", "steps", "process", "premium",
+    "premia", "spread", "curve", "curves", "period", "periods", "weak", "poor",
+    "high", "low", "large", "small", "expected", "term", "structure",
+    "function", "calculation", "computation", "estimation", "determination",
+    "assumption", "constraint", "condition", "specification", "definition",
+    "convention", "requirement", "criterion", "criteria", "power", "effect",
+    "bias", "error", "errors", "fit", "based",
+})
+
+# Fields whose items are descriptions of a step, a weakness or a check, where
+# two agents describing the same thing in different words is the normal case.
+DESCRIBED_FIELDS = frozenset({
+    "methodology", "calibration_methodology", "limitations",
+    "validation_specification", "applicability", "conventions", "assumptions",
+})
+
+
+# The verbs agents wrap a step's name in. SmallMinusBigFactorCalculation,
+# SmallMinusBigComputation and ComputeSmbFactor are one step; the wrapping
+# word is the least informative part of each and was diluting the overlap
+# between the parts that matter.
+_PROCEDURE_WORDS = frozenset({
+    "compute", "computation", "calculate", "calculation", "determine",
+    "determination", "estimate", "estimation", "assign", "assignment",
+    "derive", "derivation", "perform", "form", "formation", "step", "procedure",
+})
+
+
+def _stem(word: str) -> str:
+    # Just enough to make "portfolios" and "portfolio" one word.
+    if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def name_words(item: Any) -> frozenset[str]:
+    """The words of an item's name and label, lowercased, without stopwords."""
+    if not isinstance(item, dict):
+        return ms.tokens(item)
+    # The label goes through the same camel-case split as the name: an agent
+    # that writes "label": "ExpectedReturnCalculation" would otherwise add one
+    # unsplittable word that matches nothing.
+    words = {word.lower()
+             for key in ("local_name", "label")
+             for word in _NAME_WORD.findall(ms.ascii_fold(item.get(key) or ""))}
+    # A digit is the whole difference between Kappa1 and Kappa2, or between
+    # the 2Y and 5Y tenor, so it counts however short it is.
+    return frozenset(_stem(word) for word in words
+                     if (len(word) > 2 or word.isdigit())
+                     and word not in ms._STOPWORDS and word not in _PROCEDURE_WORDS)
+
+
+def _definition_tokens(item: Any) -> frozenset[str]:
+    # tokens(None) is {"none"}, which made every pair of undefined items
+    # identical. Absence of a definition is absence of evidence.
+    return ms.tokens(item.get("definition") or "") if isinstance(item, dict) else frozenset()
+
+
+def _symbol_key(item: Any) -> str:
+    if not isinstance(item, dict):
+        return ""
+    symbol = str(item.get("symbol") or "").lower()
+    symbol = re.sub(r"_\{?[a-z0-9,]+\}?", "", symbol)  # subscripts carry no identity
+    return re.sub(r"[^a-z0-9]", "", symbol)
+
+
+def _latex_key(item: Any) -> str:
+    if not isinstance(item, dict):
+        return ""
+    return re.sub(r"\\[,;:!]|\\cdot|\\left|\\right|[\s{}]", "",
+                  str(item.get("latex") or "")).lower()
+
+
+class ItemMatcher:
+    """Same-item judgement for one field, over the rounds it was asked in."""
+
+    def __init__(self, field: str, rounds: list[dict]):
+        self.field = field
+        self.rounds = rounds
+        # How many rounds' worth of items each name word appears in, for the
+        # rarity weight; and per-round counts, for the anchor test.
+        self.per_round: list[Counter] = []
+        document_frequency: Counter = Counter()
+        for keyed in rounds:
+            counts: Counter = Counter()
+            for item in keyed.values():
+                for word in name_words(item):
+                    counts[word] += 1
+            self.per_round.append(counts)
+            document_frequency.update(counts.keys())
+        total = max(1, sum(len(keyed) for keyed in rounds))
+        weights = {word: math.log(1 + total / count)
+                   for word, count in document_frequency.items()}
+        top = max(weights.values(), default=1.0) or 1.0
+        self.weight = {word: value / top for word, value in weights.items()}
+
+    def weighted_name_overlap(self, a: Any, b: Any) -> float:
+        left, right = name_words(a), name_words(b)
+        union = sum(self.weight.get(word, 1.0) for word in left | right)
+        if not union:
+            return 0.0
+        return sum(self.weight.get(word, 1.0) for word in left & right) / union
+
+    def anchored(self, a: Any, round_a: int, b: Any, round_b: int) -> bool:
+        shared = name_words(a) & name_words(b)
+        return any(len(word) >= _ANCHOR_MIN_LENGTH
+                   and word not in _ANCHOR_STOPWORDS
+                   and self.per_round[round_a][word] == 1
+                   and self.per_round[round_b][word] == 1
+                   for word in shared)
+
+    def score(self, a: Any, round_a: int, b: Any, round_b: int) -> float:
+        """Above zero when `a` and `b` are the same item; higher is surer."""
+        name = self.weighted_name_overlap(a, b)
+        definition = ms.jaccard(_definition_tokens(a), _definition_tokens(b))
+        # The anchor is for described items only. For named quantities one
+        # shared word is one shared word: "size" joined SizeFactorReturn to
+        # the NYSE size breakpoints, and "reversion" joined mean-reversion
+        # speed to mean-reversion level.
+        described = self.field in DESCRIBED_FIELDS
+        if name >= 0.5 or (described and self.anchored(a, round_a, b, round_b)):
+            return 1.0 + name + definition
+        if self.field == "equations":
+            latex_a, latex_b = _latex_key(a), _latex_key(b)
+            if latex_a and latex_a == latex_b:
+                return 1.0 + definition
+        symbol_a, symbol_b = _symbol_key(a), _symbol_key(b)
+        if symbol_a and symbol_a == symbol_b and (name >= 0.25 or definition >= 0.25):
+            return 0.9 + name + definition
+        if (self.field in DESCRIBED_FIELDS or self.field == "equations") and definition >= 0.5:
+            return 0.5 + definition
+        return 0.0
+
+
+def merge_item_aliases(rounds: list[dict], field: Optional[str] = None) -> list[dict]:
+    """Fold each round's items onto the items already seen, one to one.
+
+    Exact key first, then the graph's alias rule, then the matcher above. A
+    canonical item is claimed at most once per round, best score first: two
+    steps in one round that both resemble one earlier step are two steps,
+    and the old fold silently kept the first and dropped the second.
+    """
     canonical: list[str] = []
+    origin: dict[str, tuple[int, Any]] = {}
+    matcher = ItemMatcher(field, rounds) if field else None
     merged: list[dict] = []
-    for keyed in rounds:
+    for index, keyed in enumerate(rounds):
         remapped: dict[str, Any] = {}
+        pending: dict[str, Any] = {}
         for key, value in keyed.items():
             match = key if key in canonical else alias_of(key, canonical)
             if match is None:
-                canonical.append(key)
-                match = key
-            remapped.setdefault(match, value)
+                pending[key] = value
+            else:
+                remapped.setdefault(match, value)
+        if matcher is not None and pending:
+            candidates = []
+            for key, value in pending.items():
+                for other in canonical:
+                    if other in remapped:
+                        continue
+                    other_round, other_value = origin[other]
+                    score = matcher.score(value, index, other_value, other_round)
+                    if score > 0:
+                        candidates.append((score, key, other))
+            candidates.sort(key=lambda one: (-one[0], one[1], one[2]))
+            for score, key, other in candidates:
+                if key in pending and other not in remapped:
+                    remapped[other] = pending.pop(key)
+        for key, value in pending.items():
+            canonical.append(key)
+            origin[key] = (index, value)
+            remapped.setdefault(key, value)
         merged.append(remapped)
     return merged
+
+
+def _fullest(items: Iterable[Any]) -> Any:
+    """The first spelling of one item, completed from the others where empty.
+
+    The first round's item is the canonical one, and it keeps its own
+    definition: taking the longest definition from any round that matched
+    handed a false match's wording to a true item. Only a field the first
+    spelling lacks - a definition, a symbol, a unit - is filled from the
+    fullest other spelling. The canonical name is kept so the keys the
+    convergence test compares stay stable.
+    """
+    items = [one for one in items if isinstance(one, dict)] or list(items)
+    first = items[0]
+    if not isinstance(first, dict):
+        return first
+    merged = dict(first)
+    for other in sorted(items[1:], key=lambda one: -len(str(one.get("definition") or ""))):
+        for key, value in other.items():
+            if key in ("local_name", "label"):
+                continue
+            if not merged.get(key) and value:
+                merged[key] = value
+    return merged
+
+
+def _representatives(answered: list[dict]) -> dict[str, Any]:
+    spellings: dict[str, list] = {}
+    for keyed in answered:
+        for key, value in keyed.items():
+            spellings.setdefault(key, []).append(value)
+    return {key: _fullest(values) for key, values in spellings.items()}
+
+
+def _renumber_steps(field: str, items: list[Any], answered: list[dict],
+                    keys: list[str]) -> list[Any]:
+    """Order agreed steps by where the rounds placed them, then number 1..n.
+
+    Each round numbers its own pipeline; after merging, the orders copied
+    from different rounds collide or skip. The mean position across the
+    rounds that named a step is the order the rounds agree on.
+    """
+    if field not in ms.ORDERED_FIELDS:
+        return items
+    positions: dict[str, list[float]] = {}
+    for keyed in answered:
+        for key, value in keyed.items():
+            order = ms._as_order(value.get("order")) if isinstance(value, dict) else None
+            if order is not None:
+                positions.setdefault(key, []).append(float(order))
+    ranked = sorted(zip(keys, items), key=lambda pair: (
+        sum(positions.get(pair[0], [float("inf")])) / max(1, len(positions.get(pair[0], [1]))),
+        keys.index(pair[0])))
+    out = []
+    for number, (_, item) in enumerate(ranked, start=1):
+        out.append({**item, "order": number} if isinstance(item, dict) else item)
+    return out
 
 
 def fuzzy_collapse(rounds: list[dict]) -> list[dict]:
@@ -582,13 +877,10 @@ def build_consensus(field: str, round_values: list[Any], *,
     if field in FUZZY_FIELDS:
         keyed_rounds = fuzzy_collapse(keyed_rounds)
     elif field in ITEM_QUORUM_FIELDS or field in EVIDENCE_ITEM_FIELDS:
-        keyed_rounds = merge_item_aliases(keyed_rounds)
+        keyed_rounds = merge_item_aliases(keyed_rounds, field)
     answered = [keyed for keyed in keyed_rounds if keyed]
     counts = Counter(key for keyed in answered for key in keyed)
-    representative: dict[str, Any] = {}
-    for keyed in answered:
-        for key, value in keyed.items():
-            representative.setdefault(key, value)
+    representative = _representatives(answered)
 
     result = {"field": field, "rounds_run": len(round_values),
               "rounds_answered": len(answered), "quorum": quorum,
@@ -619,7 +911,9 @@ def build_consensus(field: str, round_values: list[Any], *,
         # order is scrambled every run reads as a different answer.
         order = {key: index for index, key in enumerate(answered[0])}
         agreed.sort(key=lambda key: (order.get(key, len(order)), key))
-        return {**result, "value": [representative[key] for key in agreed],
+        value = _renumber_steps(field, [representative[key] for key in agreed],
+                                answered, agreed)
+        return {**result, "value": value,
                 "agreement": min(counts[key] for key in agreed),
                 "reason": "item_quorum"}
 
@@ -713,13 +1007,12 @@ def _salvage_plurality(field: str, keyed_rounds: list[dict], base: dict) -> Opti
     agreed = [key for key, count in counts.items() if count >= PLURALITY_MIN]
     if not agreed:
         return None
-    representative: dict[str, Any] = {}
-    for keyed in answered:
-        for key, value in keyed.items():
-            representative.setdefault(key, value)
+    representative = _representatives(answered)
     order = {key: index for index, key in enumerate(answered[0])}
     agreed.sort(key=lambda key: (order.get(key, len(order)), key))
-    return {**base, "value": [representative[key] for key in agreed],
+    value = _renumber_steps(field, [representative[key] for key in agreed],
+                            answered, agreed)
+    return {**base, "value": value,
             "agreement": min(counts[key] for key in agreed),
             "reason": "plurality", "tier": "plurality", "salvaged": True}
 
@@ -772,6 +1065,7 @@ def resolve_consensus(field: str, rounds: list[dict], *, quorum: int,
     because the other two split - and an empty field is not a more honest
     record than a field marked "plurality, medium confidence".
     """
+    rounds = [entry for entry in rounds if isinstance(entry, dict)]
     values = [entry.get("value") for entry in rounds]
     consensus = build_consensus(field, values, quorum=quorum)
     if consensus.get("value") is not None:
@@ -787,7 +1081,7 @@ def resolve_consensus(field: str, rounds: list[dict], *, quorum: int,
     base["strict_reason"] = consensus["reason"]
     keyed_rounds = [round_keys(field, value) for value in values]
     if field in ITEM_QUORUM_FIELDS or field in EVIDENCE_ITEM_FIELDS:
-        keyed_rounds = merge_item_aliases(keyed_rounds)
+        keyed_rounds = merge_item_aliases(keyed_rounds, field)
 
     for candidate in (_salvage_plurality(field, keyed_rounds, base),
                       _salvage_best_round(field, rounds, base)):
@@ -813,8 +1107,39 @@ OVERVIEW_SYSTEM_PROMPT = (
     "bodies and established practitioner references over blogs and vendor marketing. "
     "If the results do not settle the question, say so and return a null value - an honest "
     "'not established' is a useful answer here and a confident guess is not. "
+    "If the pages establish that the model has no such thing at all - nothing to calibrate, "
+    "so no calibration steps - set \"value\" to the string \"not applicable\" and cite the "
+    "page that shows it; that is a finding, and different from null. "
     "Never write RDF or Turtle. Return only one JSON object and nothing else."
 )
+
+
+def _typed_agent_error(info: Optional[dict]) -> Optional[dict]:
+    """Name what the SDK reported, so the retry policy can read it.
+
+    `agent_failed:ResultError` said only that the CLI exited non-zero. The
+    result message before it says WHY - max turns, budget, an API status -
+    and those are different decisions: a search truncated at the turn limit
+    is worth one more try, a 429 is the usage limit and must not be retried,
+    and a bad request never will succeed.
+    """
+    if not info:
+        return None
+    subtype = str(info.get("subtype") or "")
+    status = info.get("api_error_status")
+    reason = str(info.get("terminal_reason") or "")
+    if subtype == "error_max_turns" or reason == "max_turns":
+        error = "agent_max_turns"
+    elif subtype == "error_max_budget_usd":
+        error = "agent_max_budget"
+    elif isinstance(status, int) and not isinstance(status, bool):
+        error = f"agent_api_error:{status}"
+    elif reason == "api_error":
+        error = "agent_api_error:unknown"
+    else:
+        error = f"agent_error:{subtype or 'unknown'}"
+    return {"error": error, "detail": (info.get("detail") or "")[:300] or None,
+            "api_error_status": status}
 
 
 async def _call_agent(prompt: str, *, system_prompt: str, budget: float,
@@ -862,17 +1187,55 @@ async def _call_agent(prompt: str, *, system_prompt: str, budget: float,
             elif isinstance(message, ResultMessage):
                 metrics["cost_usd"] = getattr(message, "total_cost_usd", None)
                 metrics["turns"] = getattr(message, "num_turns", None)
+                subtype = getattr(message, "subtype", None) or "success"
+                if getattr(message, "is_error", False) or subtype != "success":
+                    # The CLI reports the terminal error here and then exits
+                    # non-zero; the exception that follows carries less than
+                    # this message does, so it is kept for the handler below.
+                    reported = [str(one) for one in (getattr(message, "errors", None) or [])]
+                    reported.append(str(getattr(message, "result", None) or ""))
+                    metrics["result_error"] = {
+                        "subtype": subtype,
+                        "terminal_reason": getattr(message, "terminal_reason", None),
+                        "api_error_status": getattr(message, "api_error_status", None),
+                        "detail": " | ".join(one for one in reported if one),
+                    }
 
     try:
         await asyncio.wait_for(collect(), timeout=TIMEOUT_SECONDS)
     except asyncio.TimeoutError:
         return {"text": "", "tools": tool_names, "error": "agent_timeout", **metrics}
     except Exception as exc:  # noqa: BLE001 - one agent must not kill the run
+        typed = _typed_agent_error(metrics.pop("result_error", None))
+        if typed:
+            return {"text": text_out, "tools": tool_names, **typed, **metrics}
         return {"text": "", "tools": tool_names,
                 "error": f"agent_failed:{type(exc).__name__}",
                 "detail": str(exc)[:300], **metrics}
+    typed = _typed_agent_error(metrics.pop("result_error", None))
+    if typed:
+        return {"text": text_out, "tools": tool_names, **typed, **metrics}
     return {"text": text_out, "tools": tool_names,
             "elapsed_s": round(time.perf_counter() - started, 1), **metrics}
+
+
+def _citation_urls(raw: Any) -> list[str]:
+    """Absolute http(s) URLs out of whatever shape the agent listed them in.
+
+    One URL as a bare string iterated as characters and cited nothing; a
+    list of {"url": ...} objects cited nothing either. Both are how agents
+    actually write citations, and a round is too expensive to lose to either.
+    """
+    if isinstance(raw, (str, dict)):
+        raw = [raw]
+    urls: list[str] = []
+    for one in raw if isinstance(raw, (list, tuple)) else ():
+        if isinstance(one, dict):
+            one = one.get("url") or one.get("href") or one.get("link") or ""
+        text = str(one or "").strip()
+        if re.match(r"^https?://", text, re.IGNORECASE):
+            urls.append(text)
+    return list(dict.fromkeys(urls))[:6]
 
 
 def _overview_prompt(model_name: str, field: str, question: str,
@@ -928,34 +1291,44 @@ async def run_overview(model_name: str, field: str, question: str,
     base = {"question": question, "value": None,
             "cost_usd": outcome.get("cost_usd"), "turns": outcome.get("turns")}
     if outcome.get("error"):
-        return {**base, "error": outcome["error"], "detail": outcome.get("detail")}
+        return {**base, "error": outcome["error"], "detail": outcome.get("detail"),
+                "api_error_status": outcome.get("api_error_status")}
 
     parsed = json_from_text(outcome["text"])
-    if parsed is None:
+    # An object carrying neither key is not the reply that was asked for -
+    # usually the inner object of a truncated one - and is retried as no JSON
+    # rather than read as an empty answer.
+    if parsed is None or not ({"answer", "value"} & set(parsed)):
         return {**base, "error": "overview_returned_no_json"}
     # An answer produced without a single search is the model's memory wearing
     # an overview's clothes. Refusing it is why this path can be trusted.
     if not outcome["tools"]:
         return {**base, "error": "overview_did_not_search"}
 
-    citations = list(dict.fromkeys(
-        url for url in (str(one).strip() for one in (parsed.get("citations") or []))
-        if re.match(r"^https?://", url, re.IGNORECASE)
-    ))[:6]
+    citations = _citation_urls(parsed.get("citations"))
+    answer = parsed.get("answer")
     result = {
         **base,
-        "answer": str(parsed.get("answer", "")).strip()[:2000],
-        "value": parsed.get("value"),
-        "confidence": str(parsed.get("confidence", "")).strip().lower(),
+        "answer": ("" if answer is None else str(answer)).strip()[:2000],
+        "value": ms.unwrap_value(field, parsed.get("value")),
+        "confidence": str(parsed.get("confidence") or "").strip().lower(),
         "citations": citations,
         "searches": len(outcome["tools"]),
         "elapsed_s": outcome.get("elapsed_s"),
     }
+    # "Not applicable", said outright or as a list of nothing but N/A, is a
+    # verdict the rounds vote on. It is never a value and never an item: a
+    # run once recorded a calibration step called NotApplicable.
+    if ms.nullish_value(result["value"]):
+        result["value"] = None
+        result["not_applicable"] = True
     if not result["answer"]:
-        return {**result, "value": None, "error": "overview_returned_no_answer"}
+        return {**result, "value": None, "not_applicable": False,
+                "error": "overview_returned_no_answer"}
     if not citations:
         # No cited page means nothing a reviewer could ever check.
-        return {**result, "value": None, "error": "overview_cited_nothing"}
+        return {**result, "value": None, "not_applicable": False,
+                "error": "overview_cited_nothing"}
     write_cache("overview", cache_key, result)
     return result
 
@@ -963,7 +1336,7 @@ async def run_overview(model_name: str, field: str, question: str,
 def _is_session_limit(result: Any) -> bool:
     """Recognise Claude usage exhaustion without depending on one SDK error."""
     if isinstance(result, dict):
-        if result.get("session_limit_reached"):
+        if result.get("session_limit_reached") or result.get("api_error_status") == 429:
             return True
         text = " ".join(str(result.get(key) or "")
                         for key in ("error", "detail", "reason"))
@@ -972,12 +1345,17 @@ def _is_session_limit(result: Any) -> bool:
     lowered = text.casefold()
     return any(marker in lowered for marker in (
         "session limit", "usage limit", "rate limit", "quota exceeded",
-        "credit balance", "too many requests",
+        "credit balance", "too many requests", "api_error:429",
     ))
 
 
-_TRANSIENT_ERRORS = ("agent_timeout", "overview_returned_no_json",
-                     "overview_returned_no_answer", "agent_failed:")
+# The coordinator's own two attempt-level failures are here because it now
+# retries on the same policy as a round: one malformed reply used to end the
+# run for a model the agent had, in prose, correctly identified.
+_TRANSIENT_ERRORS = ("agent_timeout", "agent_max_turns", "agent_error:",
+                     "overview_returned_no_json", "overview_returned_no_answer",
+                     "overview_did_not_search", "coordinator_returned_no_json",
+                     "coordinator_did_not_search", "agent_failed:")
 
 
 def _is_transient(result: Any) -> bool:
@@ -993,7 +1371,33 @@ def _is_transient(result: Any) -> bool:
     error = str(result.get("error") or "")
     if not error or _is_session_limit(result):
         return False
+    if error.startswith("agent_api_error:"):
+        # A server-side failure may clear; a request the API rejected will
+        # be rejected again.
+        code = error.rsplit(":", 1)[-1]
+        return not code.isdigit() or int(code) >= 500 or int(code) == 408
     return any(error.startswith(marker) for marker in _TRANSIENT_ERRORS)
+
+
+def _normalise_round(field: str, result: Any) -> dict:
+    """One round's reply in the shape consensus counts on, wherever it came from.
+
+    `run_overview` normalises what it parses, but a round also arrives from
+    the cache written before it did, or from an injected runner. Consensus
+    must never count a wrapped list as no answer, crash on a citation written
+    as an object, or count "not applicable" as an item named NotApplicable.
+    """
+    if not isinstance(result, dict):
+        return {"question": "", "value": None, "error": "round_not_an_object"}
+    result = dict(result)
+    if result.get("error"):
+        return result
+    result["value"] = ms.unwrap_value(field, result.get("value"))
+    if result["value"] is not None and ms.nullish_value(result["value"]):
+        result["value"] = None
+        result["not_applicable"] = True
+    result["citations"] = _citation_urls(result.get("citations"))
+    return result
 
 
 def _cap_candidates(field: str, value: Any) -> Any:
@@ -1240,6 +1644,95 @@ def build_packet(model_name: str, field: str, consensus: dict,
     }
 
 
+def _not_applicable_rounds(rounds: list[dict]) -> list[dict]:
+    # A verdict counts only with a page behind it: "not applicable" from
+    # memory is a guess wearing a finding's clothes, like any uncited answer.
+    return [one for one in rounds
+            if not one.get("error") and one.get("not_applicable") and one.get("citations")]
+
+
+def _valued_rounds(field: str, rounds: list[dict]) -> list[dict]:
+    return [one for one in rounds
+            if not one.get("error") and round_keys(field, one.get("value"))]
+
+
+def not_applicable_settled(field: str, live: list[dict], needed: int) -> bool:
+    """Have enough cited rounds said there is nothing to list?
+
+    The verdict is admitted on the same terms as a value: a quorum of the
+    rounds that answered at all, and more of them than proposed any item. A
+    verdict that clears that bar is a finding, and more rounds could not
+    change it, so the tranche loop stops on it as it stops on convergence.
+    """
+    declined = _not_applicable_rounds(live)
+    return (bool(declined) and len(declined) >= needed
+            and len(declined) > len(_valued_rounds(field, live)))
+
+
+def not_applicable_packet(model_name: str, field: str, live: list[dict],
+                          consensus: dict, cost: float) -> dict:
+    """The packet for a field the rounds agreed does not exist for this model.
+
+    The module docstring has always said a field is marked not-applicable
+    only when a field agent returns that verdict with a citation behind it.
+    Until now no agent could: "not applicable" was either coerced into a list
+    item called NotApplicable or counted as no answer at all, so Black-Scholes
+    ended every run with its calibration methodology "not determined" and
+    bought the same absence again on the next one.
+    """
+    declined = _not_applicable_rounds(live)
+    citations = list(dict.fromkeys(
+        url for one in declined for url in one.get("citations") or []))
+    best = max(declined, key=lambda one: len(str(one.get("answer") or "")))
+    name = field.replace("_", " ")
+    reason = (f"The AI research agent found no {name} for this model: "
+              f"{len(declined)} of {len(live)} independent web-grounded rounds "
+              "returned a cited not-applicable verdict.")
+    claim_text = (
+        f"{dedupe_sentences(best.get('answer'))} [AI Overview consensus: "
+        f"{len(declined)} of {len(live)} independently phrased questions found "
+        f"no {name} for this model; pages cited: {', '.join(citations[:4])}]"
+    )[:4000]
+    source_id = "aio-" + hashlib.sha256(json.dumps(
+        [" ".join(model_name.split()).casefold(), field, "not_applicable", citations[:1]],
+        sort_keys=True, ensure_ascii=False, default=str,
+    ).encode("utf-8")).hexdigest()[:12]
+    source = {
+        "id": source_id,
+        "title": f"AI Overview consensus: {name} of the {model_name} (not applicable)",
+        "creators": AIO_CREATOR,
+        "year": None,
+        "url": preferred_citation(citations) if citations else "",
+        "source_type": "AIOverview",
+        "source_role": "discovery",
+        "claim_text": claim_text,
+        "cited_urls": citations,
+        "retrieval_date": date.today().isoformat(),
+        "overview_questions": [str(one.get("question", "")) for one in declined],
+        "citation_domains": sorted({
+            parsed.netloc.casefold()
+            for parsed in (urlparse(url) for url in citations)
+            if parsed.netloc
+        }),
+    }
+    return {
+        "requested_field": field,
+        "field_status": FieldStatus.NOT_APPLICABLE.value,
+        "not_applicable": True,
+        "reason": reason,
+        "claims": [],
+        "sources": [source],
+        "cost_usd": cost,
+        "consensus": {**consensus, "value": None, "reason": "not_applicable",
+                      "tier": "not_applicable", "salvaged": False,
+                      "agreement": len(declined), "rounds_answered": len(live),
+                      "confidence": "high" if len(declined) == len(live) else "medium"},
+        "rounds": [{key: entry.get(key) for key in
+                    ("question", "answer", "value", "confidence", "citations", "error")}
+                   for entry in live],
+    }
+
+
 def _sources_packet_to_record(packet: dict) -> dict:
     """The `sources` field is special: its VALUE is itself a list of sources.
 
@@ -1341,7 +1834,8 @@ async def research_field(model_name: str, field: str, *,
                     return {"question": question, "value": None,
                             "error": "session_ceiling_reached", "cost_usd": 0.0}
                 launched += 1
-                result = await run_overview(model_name, field, question, anchor)
+                result = _normalise_round(
+                    field, await run_overview(model_name, field, question, anchor))
                 if abort_event and _is_session_limit(result):
                     abort_event.set()
                     return result
@@ -1371,6 +1865,8 @@ async def research_field(model_name: str, field: str, *,
         interim = resolve_consensus(field, results, quorum=needed, salvage=False)
         if has_converged(field, interim, previous):
             break
+        if not_applicable_settled(field, live, needed):
+            break
         previous = admitted_keys(field, interim)
 
     live = [one for one in results if not one.get("error")]
@@ -1384,6 +1880,11 @@ async def research_field(model_name: str, field: str, *,
          detail=f"{consensus['agreement']} of {consensus['rounds_run']} agreed"
                 f" ({consensus.get('confidence', 'high')})",
          cost=cost)
+
+    if consensus.get("value") is None and not_applicable_settled(field, live, needed):
+        packet = not_applicable_packet(model_name, field, live, consensus, cost)
+        emit(kind="field", status="not_applicable", detail=packet["reason"], cost=cost)
+        return packet
 
     if consensus.get("value") is None:
         errors = [
@@ -1551,20 +2052,36 @@ async def run_coordinator(model_name: str, *,
         "value in one, and never state that a field is not applicable. "
         "If you cannot identify the model at all, set label to null."
     )
-    outcome = await _call_agent(prompt, system_prompt=COORDINATOR_SYSTEM_PROMPT,
-                                budget=FIELD_BUDGET_USD)
-    cost = outcome.get("cost_usd") or 0.0
-    if outcome.get("error"):
-        emit(kind="coordinator", status="failed", detail=outcome["error"], cost=cost)
-        return {"label": None, "error": outcome["error"], "cost_usd": cost}
-
-    parsed = json_from_text(outcome["text"])
-    if not parsed:
-        emit(kind="coordinator", status="failed", detail="no_json", cost=cost)
-        return {"label": None, "error": "coordinator_returned_no_json", "cost_usd": cost}
-    if not outcome["tools"]:
-        emit(kind="coordinator", status="failed", detail="did_not_search", cost=cost)
-        return {"label": None, "error": "coordinator_did_not_search", "cost_usd": cost}
+    # The same one retry a round gets. The coordinator gates the whole run,
+    # and it had none: a single malformed reply ended a run - "fama-french 3
+    # factor model", $0.05, no_json - for a model the agent had identified.
+    cost = 0.0
+    parsed: dict = {}
+    failure: dict = {}
+    for attempt in range(1 + ROUND_RETRIES):
+        outcome = await _call_agent(prompt, system_prompt=COORDINATOR_SYSTEM_PROMPT,
+                                    budget=FIELD_BUDGET_USD)
+        cost += outcome.get("cost_usd") or 0.0
+        if outcome.get("error"):
+            failure = {"error": outcome["error"], "detail": outcome.get("detail"),
+                       "api_error_status": outcome.get("api_error_status")}
+        else:
+            parsed = json_from_text(outcome["text"]) or {}
+            # An object without a "label" key is not the reply asked for
+            # (usually the inner object of a truncated one); a null label is.
+            if "label" not in parsed:
+                failure = {"error": "coordinator_returned_no_json"}
+            elif not outcome["tools"]:
+                failure = {"error": "coordinator_did_not_search"}
+            else:
+                failure = {}
+                break
+        if attempt == ROUND_RETRIES or not _is_transient(failure):
+            break
+        emit(kind="coordinator", status="retry", detail=failure["error"], cost=cost)
+    if failure:
+        emit(kind="coordinator", status="failed", detail=failure["error"], cost=cost)
+        return {"label": None, **failure, "cost_usd": cost}
 
     label = ms.coerce_value("label", parsed.get("label"))
     definition = ms.coerce_value("definition", parsed.get("definition"))
@@ -1585,9 +2102,7 @@ async def run_coordinator(model_name: str, *,
         "definition": definition,
         "sketch": " ".join(str(parsed.get("sketch") or label).split())[:400],
         "field_hints": hints,
-        "citations": [url for url in (str(one).strip()
-                                      for one in (parsed.get("citations") or []))
-                      if re.match(r"^https?://", url, re.IGNORECASE)][:6],
+        "citations": _citation_urls(parsed.get("citations")),
         "cost_usd": cost,
         "value": label,  # so write_cache accepts it as a finding
     }
@@ -1610,6 +2125,89 @@ RETRYABLE_FIELD_ERRORS = frozenset({
     "no_admissible_overview_round",
     "no_cited_page",
 })
+
+
+def _resolve_name(ref: str, candidates: list[dict]) -> Optional[str]:
+    """The admitted local_name a step's reference means, or None."""
+    names = [str(one.get("local_name") or "") for one in candidates]
+    wanted = ref.casefold()
+    for name in names:
+        if name.casefold() == wanted:
+            return name
+    alias = alias_of(wanted, [name.casefold() for name in names])
+    if alias:
+        return next(name for name in names if name.casefold() == alias)
+    wanted_words = name_words({"local_name": ref})
+    scored = [(ms.jaccard(wanted_words, name_words(one)), name)
+              for one, name in zip(candidates, names)]
+    best = max(scored, default=(0.0, None))
+    return best[1] if best[0] >= 0.5 else None
+
+
+def resolve_references(record: dict) -> None:
+    """Point every cross-reference at something the record actually carries.
+
+    A step names the inputs, equations and outputs it uses as its own round
+    spelled them; the admitted items were spelled by other rounds. A
+    reference that matches nothing after exact, alias and name-overlap
+    matching is dropped, and an evidence URL no source cites goes with it:
+    both blocked approval on the Fama-French record while pointing at
+    nothing a reviewer could open.
+    """
+    targets = {"input_refs": "inputs", "equation_refs": "equations",
+               "output_refs": "outputs"}
+    for field in ms.ORDERED_FIELDS:
+        for item in record.get(field) or []:
+            for ref_key, target in targets.items():
+                if not isinstance(item.get(ref_key), list):
+                    continue
+                resolved: list[str] = []
+                for ref in item[ref_key]:
+                    match = _resolve_name(str(ref), record.get(target) or [])
+                    if match and match not in resolved:
+                        resolved.append(match)
+                item[ref_key] = resolved
+    known: set[str] = set()
+    for source in record.get("sources") or []:
+        known.update(str(value) for value in
+                     (source.get("id"), source.get("url"), source.get("uri")) if value)
+        known.update(str(url) for url in source.get("cited_urls") or [])
+    for field in ms.LIST_FIELDS:
+        for item in record.get(field) or []:
+            refs = item.get("evidence_refs")
+            if isinstance(refs, list):
+                kept = [ref for ref in refs if str(ref) in known]
+                if kept:
+                    item["evidence_refs"] = kept
+                else:
+                    item.pop("evidence_refs", None)
+
+
+def gap_reason(field: str, packet: dict) -> str:
+    """The sentence a reader sees beside a field research left empty.
+
+    "Not determined" alone cannot tell a reader whether the agent never got to
+    the question or asked it repeatedly and found nothing. Those are opposite
+    findings - one is a task, the other is evidence of absence - so the record
+    says which one it is.
+    """
+    name = field.replace("_", " ")
+    consensus = packet.get("consensus") or {}
+    run = consensus.get("rounds_run") or 0
+    answered = consensus.get("rounds_answered") or 0
+    if packet.get("field_status") == FieldStatus.TEMPORARY_FAILURE.value:
+        return (f"Automated research did not complete for the {name}: every "
+                f"round failed ({packet.get('failure_reason') or packet.get('error')}). "
+                "The field is unresearched, not known to be absent.")
+    if consensus and not answered:
+        return (f"The AI research agent found no known {name} for this model: "
+                f"none of {run} independent web-grounded rounds returned one.")
+    if consensus:
+        return (f"The AI research agent found no corroborated {name} for this "
+                f"model: {answered} of {run} web-grounded rounds proposed one, but "
+                "no item was named by enough rounds to be admitted.")
+    return (f"The AI research agent did not establish the {name}: "
+            f"{packet.get('error') or 'no admissible value was returned'}.")
 
 
 # ---------------------------------------------------------------------------
@@ -1650,12 +2248,55 @@ async def research_model(
     coordinate = coordinator_runner or run_coordinator
     research_one = field_runner or research_field
 
+    # 0. REFUSALS THAT COST NOTHING. A name with no letter or digit in it
+    # cannot identify anything, and a field the schema does not know cannot
+    # be researched; both used to reach the coordinator and pay for the
+    # answer before being ignored.
+    query = " ".join(str(model_name or "").split())
+    if not any(ch.isalnum() for ch in query):
+        emit(kind="run", status="unidentified", detail="empty_model_name")
+        return {"status": "unidentified", "model": model_name,
+                "error": "empty_model_name", "cost_usd": 0.0}
+    if fields is not None:
+        unknown = sorted(set(str(one) for one in fields) - set(ms.RESEARCH_FIELDS))
+        if unknown:
+            emit(kind="run", status="invalid_fields", detail=", ".join(unknown))
+            return {"status": "invalid_fields", "model": model_name,
+                    "error": "unknown_fields:" + ",".join(unknown),
+                    "unknown_fields": unknown, "cost_usd": 0.0}
+
     # 1. GRAPH CHECK. The whole point of the graph: you pay for a model once.
     mr.reset_cache()
     # require_identity: a fuzzy card match must never suppress research. The
     # graph check asks "is this exact model already here?", not "is anything in
     # here vaguely like it?".
     existing = mr.get_model(model_name, visibility="any", require_identity=True)
+    coordinator: dict = {}
+    if existing is None or force:
+        # 2. COORDINATOR. Identity only.
+        coordinator = await coordinate(model_name, progress=progress)
+        if not coordinator.get("label"):
+            error = coordinator.get("error") or "model_not_identified"
+            emit(kind="run", status="unidentified", detail=error)
+            # The spend is real even when nothing was written; the audit
+            # trail used to lose it.
+            mg.append_research_log({
+                "action": "research", "queried_model": model_name,
+                "status": "unidentified", "error": error,
+                "cost_usd": round(coordinator.get("cost_usd") or 0.0, 4)})
+            return {"status": "unidentified", "model": model_name,
+                    "error": error,
+                    "cost_usd": coordinator.get("cost_usd") or 0.0}
+        if not force:
+            # The graph check above asked about the QUERY. The coordinator has
+            # now named the model, and that name may already be in the graph
+            # under another spelling - "fama french 3 factor" and "Fama-French
+            # three-factor model" are one node. Researching it again paid for
+            # every field twice and then overwrote the first record.
+            existing = mr.get_model(coordinator["label"], visibility="any",
+                                    require_identity=True)
+            if existing:
+                emit(kind="run", status="identified_in_graph", detail=existing["label"])
     if existing and not force:
         open_gaps = [f for f in (existing.get("not_determined") or [])
                      if f in ms.RESEARCH_FIELDS]
@@ -1670,26 +2311,26 @@ async def research_model(
             # and spawns nothing on every subsequent query.
             return {"status": "from_graph", "model": existing["label"],
                     "model_uri": existing["uri"], "fields_researched": [],
-                    "cost_usd": 0.0, "agents_spawned": 0, "record": existing}
+                    "cost_usd": coordinator.get("cost_usd") or 0.0,
+                    "agents_spawned": 0, "record": existing}
         anchor = {"sketch": f"{existing['label']} - {existing.get('definition') or ''}"}
         label, definition = existing["label"], existing.get("definition")
-        coordinator: dict = {"label": label, "definition": definition,
-                             "cost_usd": 0.0, "reused": True}
+        coordinator = {"label": label, "definition": definition,
+                       "cost_usd": coordinator.get("cost_usd") or 0.0, "reused": True}
     else:
-        # 2. COORDINATOR. Identity only.
-        coordinator = await coordinate(model_name, progress=progress)
-        if not coordinator.get("label"):
-            emit(kind="run", status="unidentified",
-                 detail=coordinator.get("error") or "model_not_identified")
-            return {"status": "unidentified", "model": model_name,
-                    "error": coordinator.get("error") or "model_not_identified",
-                    "cost_usd": coordinator.get("cost_usd") or 0.0}
         label = coordinator["label"]
         definition = coordinator.get("definition")
         anchor = {"sketch": coordinator.get("sketch") or label,
                   "hints": coordinator.get("field_hints") or {}}
         worklist = (sorted(set(fields) & set(ms.RESEARCH_FIELDS)) if fields
                     else list(ms.RESEARCH_FIELDS))
+
+    # Schema order put `instruments` first; research order puts the fields a
+    # record is read for first, so they are the ones that get the surplus.
+    # `sources` stays last: the assembly merges every field's citations into
+    # it and relies on running it after the rest.
+    worklist = ([name for name in RESEARCH_PRIORITY if name in worklist]
+                + [name for name in worklist if name not in RESEARCH_PRIORITY])
 
     spent = coordinator.get("cost_usd") or 0.0
 
@@ -1723,10 +2364,26 @@ async def research_model(
     # asked about at all.
     positions = {name: index for index, name in enumerate(worklist)}
 
+    # A weighted fair share, with rollover. The guarantee alone let the first
+    # field spend everything above the others' economy floor: `instruments`
+    # and `applicability` - first in schema order and the least valuable
+    # fields for most models - took ten rounds and a cross-examination each on
+    # the Fama-French run, and the eleven fields behind them ran in economy
+    # mode, un-cross-examined. Each field now owns a slice of the ceiling in
+    # proportion to its weight, plus whatever the fields before it left unspent.
+    total_weight = sum(FIELD_WEIGHT.get(name, 1.0) for name in worklist) or 1.0
+    cumulative: dict[str, float] = {}
+    running = 0.0
+    for name in worklist:
+        running += FIELD_WEIGHT.get(name, 1.0)
+        cumulative[name] = running / total_weight
+
     def allowance(field: str) -> int:
         unstarted_behind = len(worklist) - positions[field] - 1
-        return (session_ceiling - ECONOMY_ROUNDS * unstarted_behind
-                - ledger["spawned"])
+        by_guarantee = (session_ceiling - ECONOMY_ROUNDS * unstarted_behind
+                        - ledger["spawned"])
+        by_share = int(session_ceiling * cumulative[field]) - ledger["spawned"]
+        return min(by_guarantee, max(by_share, ECONOMY_ROUNDS))
 
     async def one_field(field: str) -> tuple[str, dict]:
         nonlocal spent, agents_spawned
@@ -1767,9 +2424,16 @@ async def research_model(
             if progress:
                 progress({"field": field, "kind": "field", "status": "running",
                           "detail": "economy mode - session reserve reached"})
+        # The allowance has to cover the cross-examination too, or the rounds
+        # consume it and the verification that makes them worth anything is
+        # refused at the ledger. One session is held back for it.
+        reserve = 0 if thrifty or not cross_examine_value else 1
+        field_rounds = rounds if rounds is not None else (
+            ECONOMY_ROUNDS if thrifty
+            else max(ECONOMY_ROUNDS, min(ROUNDS, budget - reserve)))
         try:
             field_kwargs = {
-                "rounds": rounds, "quorum": quorum,
+                "rounds": field_rounds, "quorum": quorum,
                 "cross_examine_value": cross_examine_value,
                 "anchor": anchor, "progress": progress,
             }
@@ -1867,38 +2531,91 @@ async def research_model(
         record["not_determined"] = []
         record["not_applicable"] = []
 
+    # Every field contributes sources, and `sources` is the field whose
+    # VALUE is sources. Both merge into one list keyed by URL - assigning
+    # instead of merging let whichever ran last erase the others, and
+    # `sources` runs last.
+    def _merge_sources(incoming):
+        # Each overview packet is evidence for one field. Two fields can
+        # cite the same paper while carrying different claims, so a URL-
+        # only key erases valid audit records. Packet ids include the
+        # field; bibliography entries without one still fall back to URL.
+        def key(source):
+            return source.get("id") or source.get("url")
+
+        seen = {key(one) for one in record["sources"]}
+        for source in incoming:
+            source_key = key(source)
+            if source_key and source_key not in seen:
+                record["sources"].append(source)
+                seen.add(source_key)
+
     resolved, gaps = [], []
     for field in worklist:
         packet = packets[field]
+        if (packet.get("not_applicable")
+                and packet.get("field_status") == FieldStatus.NOT_APPLICABLE.value):
+            # A cited verdict that the field does not exist for this model.
+            # It is written as the gap kind that passes approval, with the
+            # evidence and the reason beside it - never as a value, and never
+            # over a field a human has already settled.
+            human = (existing or {}).get("field_provenance", {}).get(field, {})
+            if human.get("method") == "human":
+                # Under `force` the record starts empty, so the human value
+                # and its stamp are put back rather than merely left alone.
+                record[field] = existing.get(field) or []
+                record["field_provenance"][field] = dict(human)
+                if field in (existing.get("not_applicable") or ()):
+                    record["not_applicable"] = sorted(set(record["not_applicable"]) | {field})
+                continue
+            consensus = packet.get("consensus") or {}
+            _merge_sources(packet.get("sources") or [])
+            record[field] = []
+            record["not_applicable"] = sorted(set(record["not_applicable"]) | {field})
+            record["not_determined"] = [f for f in record["not_determined"] if f != field]
+            record["field_provenance"][field] = {
+                "method": "agent",
+                "reason": packet.get("reason") or gap_reason(field, packet),
+                "agreement": consensus.get("agreement"),
+                "rounds_run": consensus.get("rounds_run"),
+                "confidence": consensus.get("confidence", "high"),
+                "consensus_tier": "not_applicable",
+                "salvaged": False,
+                "evidence_refs": [
+                    source.get("id") or source.get("url")
+                    for source in packet.get("sources") or []
+                    if source.get("id") or source.get("url")
+                ],
+                "diagnostics": {
+                    "rounds_requested": consensus.get("rounds_requested"),
+                    "rounds_completed": consensus.get("rounds_completed"),
+                    "rounds_answered": consensus.get("rounds_answered"),
+                    "quorum": consensus.get("quorum"),
+                    "agreement": consensus.get("agreement"),
+                    "consensus_tier": "not_applicable",
+                },
+            }
+            if "field_status" in record:
+                record["field_status"][field] = {
+                    "status": "not_applicable",
+                    "reason": record["field_provenance"][field]["reason"]}
+            resolved.append(field)
+            continue
         admitted = ms.admit_packet(packet, field)
         if not admitted["ok"]:
             gaps.append(field)
             continue
-        if existing and existing.get("field_provenance", {}).get(field, {}).get("method") == "human":
+        if (existing and existing.get(field)
+                and existing.get("field_provenance", {}).get(field, {}).get("method") == "human"):
             if admitted["value"] != existing.get(field):
                 record.setdefault("proposals", []).append({"field": field, "value": admitted["value"],
                     "sources": admitted["sources"], "reason": "Conflicts with human-maintained field; review required"})
             record[field] = existing[field]
+            # The stamp travels with the value: under `force` the provenance
+            # started empty, and a field kept without its "human" method is
+            # a field the next run may overwrite.
+            record["field_provenance"][field] = dict(existing["field_provenance"][field])
             continue
-        # Every field contributes sources, and `sources` is the field whose
-        # VALUE is sources. Both merge into one list keyed by URL - assigning
-        # instead of merging let whichever ran last erase the others, and
-        # `sources` runs last.
-        def _merge_sources(incoming):
-            # Each overview packet is evidence for one field. Two fields can
-            # cite the same paper while carrying different claims, so a URL-
-            # only key erases valid audit records. Packet ids include the
-            # field; bibliography entries without one still fall back to URL.
-            def key(source):
-                return source.get("id") or source.get("url")
-
-            seen = {key(one) for one in record["sources"]}
-            for source in incoming:
-                source_key = key(source)
-                if source_key and source_key not in seen:
-                    record["sources"].append(source)
-                    seen.add(source_key)
-
         if field == "sources":
             _merge_sources(admitted["value"])
             _merge_sources(admitted["sources"])
@@ -1986,7 +2703,15 @@ async def research_model(
         and field not in record["not_applicable"]
         and not record.get(field)
     )
+    for field in record["not_determined"]:
+        if field in packets and (record["field_provenance"].get(field) or {}).get("method") != "human":
+            consensus = packets[field].get("consensus") or {}
+            record["field_provenance"][field] = {
+                "method": "agent", "reason": gap_reason(field, packets[field]),
+                "agreement": consensus.get("agreement"),
+                "rounds_run": consensus.get("rounds_run")}
 
+    resolve_references(record)
     written = mg.write_record(record)
     mr.reset_cache()
     mg.append_research_log({

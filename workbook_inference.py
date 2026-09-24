@@ -14,20 +14,33 @@ import re
 import threading
 import time
 
-from pricing_engine import ADAPTERS, requirements
+from pricing_engine import ADAPTERS, family_of, requirements
 from workbench_store import digest, now
-from workbook_specification import extract_structured, make_specification, missing
+from workbook_specification import (DAY_COUNTS, extract_structured, make_specification,
+                                    missing, structured_path_documentation)
 
 PROTOCOL = "workbook-inference.v3"
+# Part of the cache key. Bump on ANY change to `validate_decision`: cached
+# decisions are immutable, so tightened rules must make old records
+# unreachable rather than permanently failing the workbooks they belong to.
+VALIDATOR_VERSION = "decision-contract.v2"
 STATUSES = ("identified", "presumed", "unsupported", "unknown")
 # How far the workbook's own mathematics carries the identity. `presumed` still
 # prices and reports; it never passes for `established` anywhere it is shown.
 IDENTITY_BASIS = {"identified": "established", "presumed": "presumed",
                   "unsupported": "none", "unknown": "none"}
+# One lock per request key: identical requests coalesce their provider spend,
+# while distinct workbooks no longer queue behind each other's agent calls.
 _LOCK = threading.Lock()
+_REQUEST_LOCKS = {}
+
+
+def _request_lock(key):
+    with _LOCK:
+        return _REQUEST_LOCKS.setdefault(key, threading.Lock())
 SCALAR_PARAMETERS = sorted((set().union(*(set(a["required"]) for a in ADAPTERS.values())) |
     {"domestic_rate", "foreign_rate", "rate_compounding", "day_count_basis", "quote_basis", "unit", "quotation_basis", "sign_convention"}) -
-    {"legs", "discount_curve"})
+    {"legs", "discount_curve", "credit_curve"})
 
 SYSTEM_PROMPT = """You are the quantitative-model inference agent for a validation workbench.
 Identify the mathematical model actually implemented by the supplied spreadsheet.
@@ -90,11 +103,8 @@ PV when identifying a two-legged contract. Mapping proposals do not approve a bi
 
 Extract ALL available structured pricing data in structured_mappings. Each entry
 contains path, sheet and range, identifying stored scalar cells or bounded ranges.
-Supported paths: discount_curve.{type,rate,day_count,interpolation,dates,discount_factors};
-legs[0] or legs[1] followed by .{type,payer,notional,schedule,day_count,calendar,
-payment_convention,rate,index,index_type,tenor,fixing_days,fixings,spread,gearing,
-index_convention,end_of_month}; and legs[n].forward_curve followed by the same
-curve fields. Use separate mappings for each field. Vectors use one row or column
+""" + structured_path_documentation() + """
+Use separate mappings for each field. Vectors use one row or column
 excluding headers. Fixings use a date/rate two-column range or an explicit {} cell.
 Payer cells may explicitly contain pay/receive or true/false. Do not supply literals
 or invent missing fields. A curve explicitly described as flat_continuous is supported
@@ -273,7 +283,7 @@ def validate_decision(decision, request):
                 elif missing(source['value']): reason = 'input explicitly missing'
                 elif entry[key] == 'include_settlement_date_flows' and type(source['value']) is not bool:
                     reason = 'settlement-flow inclusion requires an explicit Boolean'
-                elif entry[key] == "day_count" and source["value"] not in ("Actual365Fixed", "Actual360", "Thirty360BondBasis"):
+                elif entry[key] == "day_count" and source["value"] not in DAY_COUNTS:
                     reason = "day count needs an explicit convention, not a numeric denominator"
                 else:
                     for table in request.get("case_tables", []):
@@ -290,7 +300,8 @@ def validate_decision(decision, request):
     mappings = decision.get('structured_mappings', [])
     if not isinstance(mappings, list) or len(mappings) > 100 or any(not isinstance(m, dict) or set(m) != {'path','sheet','range'} for m in mappings):
         raise InferenceError('Invalid structured_mappings')
-    _, sources, failures = extract_structured(request['workbook'], mappings)
+    _, sources, failures = extract_structured(request['workbook'], mappings,
+                                              family_of(adapter) if adapter else None)
     decision['structured_mappings'] = [m for m in mappings if m['path'] in sources]
     decision["rejected_mappings"] = rejected + failures
 
@@ -317,25 +328,52 @@ def infer(inspection, store):
         config = configuration()
         request = make_request(inspection)
         key = digest({"request": request, "model": config["model"],
-                      "prompt": SYSTEM_PROMPT, "schema": RESPONSE_SCHEMA})
-        with _LOCK:
+                      "prompt": SYSTEM_PROMPT, "schema": RESPONSE_SCHEMA,
+                      "validator": VALIDATOR_VERSION})
+        with _request_lock(key):
             try:
                 cached = store.get("inference", key)
                 validate_decision(cached["decision"], request)
                 return {**cached, "cached": True}
             except KeyError: pass
+            except InferenceError: pass  # A record this validator refuses is a cache miss, not the answer.
             outcome = call_agent(request, config)
             decision = validate_decision(outcome["decision"], request)
-            record = store.put("inference", {"method": "agent", "provider": "claude-agent-sdk",
+            payload = {"method": "agent", "provider": "claude-agent-sdk",
                 "protocol": PROTOCOL, "model": config["model"], "workbook_sha256": inspection["workbook_sha256"],
                 "decision": decision, "cost_usd": outcome.get("cost_usd"), "turns": outcome.get("turns"),
-                "created_at": now(), "elapsed_seconds": round(time.monotonic()-started, 2)}, key)
+                "created_at": now(), "elapsed_seconds": round(time.monotonic()-started, 2)}
+            try:
+                record = store.put("inference", payload, key)
+            except ValueError:
+                # The immutable store refused to replace a record under this
+                # key. The fresh, validated decision still answers this call;
+                # it is simply not cached.
+                record = {**payload, "id": key}
             return {**record, "cached": False}
     except Exception as exc:
         reason = ("Inference agent timed out" if isinstance(exc, TimeoutError) else
-                  str(exc) if isinstance(exc, InferenceError) else f"Inference agent unavailable ({type(exc).__name__})")
+                  str(exc) if isinstance(exc, InferenceError) else
+                  f"Inference agent unavailable ({type(exc).__name__}: {exc})"[:300])
         return {"method": "agent", "provider": "claude-agent-sdk", "protocol": PROTOCOL,
                 "error": reason, "created_at": now()}
+
+
+def pending_inference(inspection):
+    """The honest submission shape while the agent decision is still in flight.
+
+    Mirrors `apply_inference`'s failure path: nothing is presumed, pricing is
+    blocked on the one true reason, and `state` says exactly what is happening.
+    """
+    result = copy.deepcopy(inspection)
+    result.update(inference_method="agent",
+                  inference={"status": "pending", "provider": "claude-agent-sdk", "created_at": now()},
+                  adapter_candidates=[], inference_evidence=[], unresolved=[],
+                  state="inferring", identity_basis="none", inferred_model_name=None,
+                  suggested_outputs=result.get("suggested_outputs", {}),
+                  pricing_readiness="blocked",
+                  pricing_blockers=["Model inference has not completed"])
+    return finish_specification(result, None)
 
 
 def apply_inference(inspection, record):
@@ -394,7 +432,9 @@ def apply_inference(inspection, record):
     result['ambiguous_inputs'] = [k for k in result['ambiguous_inputs'] if k in relevant]
     from workbook_execution import trace_output
     if result['suggested_outputs'].get('value'):
-        connected = trace_output(result, result['suggested_outputs']['value'])
+        trace_notes = []
+        connected = trace_output(result, result['suggested_outputs']['value'], trace_notes)
+        result['trace_truncations'] = trace_notes
         for parameter in list(result['ambiguous_inputs']):
             hits = [c for c in result.get('input_candidates', {}).get(parameter, []) if (c['sheet'], c['cell']) in connected]
             if len(hits) == 1:
@@ -439,4 +479,10 @@ def finish_specification(result, adapter):
     result['findings'] = [{'code': 'input_or_execution_gap', 'message': m,
                            'affects': ['numerical_validation'], 'action': 'Resolve the cited input or calculation; rerun analysis.'}
                           for m in messages]
+    # A truncated provenance trace is a documentation gap, not a pricing
+    # blocker: the numbers still compute, but the audit trail has a hole the
+    # reviewer must know about.
+    result['findings'] += [{'code': 'evidence_truncated', 'message': m, 'affects': ['documentation'],
+                            'action': 'Review the untraced region manually; the automated trace stopped at its cap.'}
+                           for m in result.get('trace_truncations', [])]
     return result

@@ -1,0 +1,34 @@
+# Deleted model: Garman-Kohlhagen FX
+# Deleted by:    TafaraKanyemba
+# Deleted at:    2026-09-24T20:35:05.769308+00:00
+# Partitions:    draft
+#
+# Every triple the model owned, as it stood. To restore it, parse this
+# file into the partition it came from.
+
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:GarmanKohlhagenFX a qf:QuantitativeModel ;
+    rdfs:label "Garman-Kohlhagen FX" ;
+    qf:cardId "8acc3267-becd-5228-9997-e2d788829b52" ;
+    qf:cardPayload "{\"applicability\": [], \"assumptions\": [], \"calibration_methodology\": [], \"calibration_parameters\": [], \"card_id\": \"8acc3267-becd-5228-9997-e2d788829b52\", \"conventions\": [], \"definition\": \"Provisional knowledge card for the registered Garman-Kohlhagen FX pricing adapter; methodology requires evidence-backed enrichment.\", \"equations\": [], \"field_status\": {\"applicability\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"assumptions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"calibration_parameters\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"conventions\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"definition\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"equations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"inputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"instruments\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"label\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"complete\"}, \"limitations\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"methodology\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"outputs\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"sources\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}, \"validation_specification\": {\"reason\": \"Carried forward from legacy evidence; new requirements not yet reviewed.\", \"status\": \"not_determined\"}}, \"inputs\": [], \"instruments\": [], \"label\": \"Garman-Kohlhagen FX\", \"legacy_review_status\": \"Draft\", \"limitations\": [], \"methodology\": [], \"model_uri\": \"http://learning.local/quantmodel#GarmanKohlhagenFX\", \"not_applicable\": [], \"not_determined\": [\"instruments\", \"applicability\", \"equations\", \"methodology\", \"inputs\", \"outputs\", \"conventions\", \"calibration_parameters\", \"calibration_methodology\", \"assumptions\", \"limitations\", \"validation_specification\", \"sources\"], \"outputs\": [], \"review_status\": \"NeedsReview\", \"revision\": 1, \"schema_version\": 2, \"sources\": [], \"validation_specification\": []}" ;
+    qf:cardRevision 1 ;
+    qf:fieldNotDetermined "applicability",
+        "assumptions",
+        "calibration_methodology",
+        "calibration_parameters",
+        "conventions",
+        "equations",
+        "inputs",
+        "instruments",
+        "limitations",
+        "methodology",
+        "outputs",
+        "sources",
+        "validation_specification" ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "Provisional knowledge card for the registered Garman-Kohlhagen FX pricing adapter; methodology requires evidence-backed enrichment." .
+

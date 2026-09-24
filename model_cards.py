@@ -4,7 +4,7 @@ import copy
 from rdflib import URIRef
 import model_graph as mg
 import model_schema as ms
-from workbench_store import Store, now
+from workbench_store import MissingRecord, Store, now
 
 
 def list_cards():
@@ -21,7 +21,7 @@ def list_cards():
 def get_card(identifier):
     for card in list_cards():
         if identifier in (card["card_id"], card["model_uri"], card["label"]): return card
-    raise KeyError(f"Unknown model card: {identifier}")
+    raise MissingRecord(f"Unknown model card: {identifier}")
 
 
 def save_card(payload, *, reviewer, store=None, expected_revision=None):
@@ -49,11 +49,23 @@ def save_card(payload, *, reviewer, store=None, expected_revision=None):
     return saved
 
 
+def adapter_card_names(adapter):
+    """Every exact card label this adapter answers to: its short label, the
+    researched canonical name where one is registered, and the ' model'
+    suffix either may carry. Exactness is deliberate - never a substring."""
+    from pricing_engine import ADAPTERS
+    entry = ADAPTERS[adapter]
+    names = {entry["label"], entry["label"] + " model"}
+    if entry.get("card_label"): names |= {entry["card_label"], entry["card_label"] + " model"}
+    return {name.casefold() for name in names}
+
+
 def ensure_adapter_card(adapter):
     from pricing_engine import ADAPTERS
     name = ADAPTERS[adapter]["label"]
+    accepted = adapter_card_names(adapter)
     for card in list_cards():
-        if card["label"].casefold() in (name.casefold(), (name + " model").casefold()): return card
+        if card["label"].casefold() in accepted: return card
     # Identity comes from our registered adapter. Its unresearched theory does
     # not acquire fabricated sources, equations or a completed review status.
     card = ms.migrate_card({"label": name, "definition": f"Provisional knowledge card for the registered {name} pricing adapter; methodology requires evidence-backed enrichment.", "review_status": "Draft"})

@@ -297,3 +297,46 @@ def test_the_bands_are_injectable_so_a_policy_can_state_its_own():
     result = compare(measure(10.5, "framework"), measure(10.0, "murex"),
                      bands=(("tight", 1e-3), ("loose", None)))
     assert result["materiality"]["band"] == "loose"
+
+
+# ---------------------------------------------------------------------------
+# Worker failures stay per-slot findings, never a caller's crash.
+# ---------------------------------------------------------------------------
+
+def test_a_timed_out_batch_fails_each_slot_not_the_caller(monkeypatch):
+    import subprocess
+
+    import pricing_engine as pe
+
+    def hangs(*args, **kwargs):
+        raise subprocess.TimeoutExpired("worker", 7)
+    monkeypatch.setattr(pe.subprocess, "run", hangs)
+    results = price_many([{"adapter": "black_scholes_merton", "inputs": BSM}] * 2, timeout=7)
+    assert len(results) == 2
+    assert all("timed out" in r["error"] for r in results)
+
+
+def test_unreadable_worker_output_carries_the_diagnostic_tail(monkeypatch):
+    from types import SimpleNamespace
+
+    import pricing_engine as pe
+
+    garbage = SimpleNamespace(stdout="Fatal: heap corruption\nnot json", stderr="", returncode=1)
+    monkeypatch.setattr(pe.subprocess, "run", lambda *a, **k: garbage)
+    results = price_many([{"adapter": "black_scholes_merton", "inputs": BSM}])
+    assert "unreadable output" in results[0]["error"]
+    assert "heap corruption" in results[0]["error"]
+
+
+def test_a_nonfinite_cashflow_fails_its_own_request_only():
+    """One curve that explodes to infinity must not sink the whole batch at
+    serialisation time: its slot carries the finding, the good request prices."""
+    from conftest import SWAP_EXPECTED_NPV, make_swap_inputs
+
+    exploding = make_swap_inputs()
+    exploding["discount_curve"] = {"type": "flat_continuous", "rate": -1e6, "day_count": "Actual365Fixed"}
+    good = make_swap_inputs()
+    results = price_many([{"adapter": "fixed_float_irs", "inputs": exploding},
+                          {"adapter": "fixed_float_irs", "inputs": good}])
+    assert "Nonfinite cashflow" in results[0]["error"]
+    assert math.isclose(results[1]["value"], SWAP_EXPECTED_NPV, rel_tol=1e-9)

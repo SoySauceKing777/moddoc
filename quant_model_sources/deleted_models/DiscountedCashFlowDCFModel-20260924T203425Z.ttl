@@ -1,0 +1,279 @@
+# Deleted model: Discounted Cash Flow (DCF) Model
+# Deleted by:    TafaraKanyemba
+# Deleted at:    2026-09-24T20:34:25.461312+00:00
+# Partitions:    draft
+#
+# Every triple the model owned, as it stood. To restore it, parse this
+# file into the partition it came from.
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:DiscountedCashFlowDCFModel a qf:QuantitativeModel ;
+    rdfs:label "Discounted Cash Flow (DCF) Model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "calibration_parameters",
+        "outputs" ;
+    qf:fieldProvenance qf:DiscountedCashFlowDCFModel_Prov_Assumptions,
+        qf:DiscountedCashFlowDCFModel_Prov_Equations,
+        qf:DiscountedCashFlowDCFModel_Prov_Inputs,
+        qf:DiscountedCashFlowDCFModel_Prov_Instruments,
+        qf:DiscountedCashFlowDCFModel_Prov_Limitations ;
+    qf:hasAssumption qf:DiscountedCashFlowDCFModel_As_TimeValueOfMoney ;
+    qf:hasEquation qf:DiscountedCashFlowDCFModel_Eq_DiscountedCashFlowValue,
+        qf:DiscountedCashFlowDCFModel_Eq_EnterpriseValueWithTerminalValue,
+        qf:DiscountedCashFlowDCFModel_Eq_FreeCashFlowToEquityValuation,
+        qf:DiscountedCashFlowDCFModel_Eq_GordonGrowthDividendValue,
+        qf:DiscountedCashFlowDCFModel_Eq_PresentValueOfTerminalValue,
+        qf:DiscountedCashFlowDCFModel_Eq_WilliamsDividendPresentValue ;
+    qf:hasInput qf:DiscountedCashFlowDCFModel_In_DiscountRate,
+        qf:DiscountedCashFlowDCFModel_In_ForecastHorizon,
+        qf:DiscountedCashFlowDCFModel_In_ProjectedFreeCashFlows,
+        qf:DiscountedCashFlowDCFModel_In_TerminalGrowthRate,
+        qf:DiscountedCashFlowDCFModel_In_ValuationDate ;
+    qf:hasLimitation qf:DiscountedCashFlowDCFModel_Li_TerminalValueDominance ;
+    qf:hasSource qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee,
+        qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88,
+        qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493,
+        qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e,
+        qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 ;
+    qf:pricesInstrument qf:Instrument_Bond,
+        qf:Instrument_Stock ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "A valuation framework that determines the value of an asset, project, or firm as the present value of its expected future cash flows, discounted at a rate reflecting their risk and the time value of money; it is a general present-value approach rather than a single closed-form pricing formula like option-pricing or structural credit models." .
+
+qf:Concept_DiscountRate a qf:Concept ;
+    rdfs:label "DiscountRate" .
+
+qf:Concept_ForecastHorizon a qf:Concept ;
+    rdfs:label "ForecastHorizon" .
+
+qf:Concept_ProjectedFreeCashFlows a qf:Concept ;
+    rdfs:label "ProjectedFreeCashFlows" .
+
+qf:Concept_TerminalGrowthRate a qf:Concept ;
+    rdfs:label "TerminalGrowthRate" .
+
+qf:Concept_ValuationDate a qf:Concept ;
+    rdfs:label "ValuationDate" .
+
+qf:DiscountedCashFlowDCFModel_As_TimeValueOfMoney a qf:Assumption ;
+    rdfs:label "time value of money" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 ;
+    skos:definition "A unit of cash received today is worth more than the same unit received in the future, which is what makes discounting future cash flows to a present value meaningful." .
+
+qf:DiscountedCashFlowDCFModel_Eq_DiscountedCashFlowValue a qf:Equation ;
+    rdfs:label "discounted cash flow value" ;
+    qf:latex "V_0 = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t} + \\frac{TV}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The present value of an asset, project, or firm equals the sum of each forecast period's expected free cash flow discounted at the required rate of return, plus the discounted terminal value." .
+
+qf:DiscountedCashFlowDCFModel_Eq_EnterpriseValueWithTerminalValue a qf:Equation ;
+    rdfs:label "enterprise value with terminal value" ;
+    qf:latex "EV = \\sum_{t=1}^{n} \\frac{FCF_t}{(1+r)^t} + \\frac{TV}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The full DCF enterprise valuation, summing discounted free cash flows over an explicit forecast period and adding a discounted terminal value for cash flows beyond that period." .
+
+qf:DiscountedCashFlowDCFModel_Eq_FreeCashFlowToEquityValuation a qf:Equation ;
+    rdfs:label "free cash flow to equity valuation" ;
+    qf:latex "\\text{Equity Value} = \\sum_{t=1}^{\\infty} \\frac{FCFE_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The value of equity equals the sum of expected future free cash flows to equity, discounted at the cost of equity." .
+
+qf:DiscountedCashFlowDCFModel_Eq_GordonGrowthDividendValue a qf:Equation ;
+    rdfs:label "Gordon growth dividend value" ;
+    qf:latex "P_0 = \\frac{D_1}{r-g}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The related but narrower Dividend Discount Model / Gordon Growth Model values a share as the present value of a perpetually growing dividend stream only, rather than general firm or project free cash flow, distinguishing it from the broader DCF method." .
+
+qf:DiscountedCashFlowDCFModel_Eq_PresentValueOfTerminalValue a qf:Equation ;
+    rdfs:label "present value of terminal value" ;
+    qf:latex "PV(TV_n) = \\frac{TV_n}{(1+r)^n}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "The terminal value is discounted back to the present using the same discount rate and the number of forecast years." .
+
+qf:DiscountedCashFlowDCFModel_Eq_WilliamsDividendPresentValue a qf:Equation ;
+    rdfs:label "Williams' original present value of dividends formula" ;
+    qf:latex "P_0 = \\sum_{t=1}^{\\infty} \\frac{D_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 ;
+    skos:definition "John Burr Williams' 1938 formulation values a security as the present value of its expected future dividend stream discounted at an appropriate rate, the historical precursor to the general DCF model." .
+
+qf:DiscountedCashFlowDCFModel_In_DiscountRate a qf:ModelInput ;
+    rdfs:label "discount rate" ;
+    qf:concept qf:Concept_DiscountRate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "r (WACC or k_e)" ;
+    skos:definition "The weighted average cost of capital or cost of equity used to convert future cash flows into present value, reflecting the risk and time value of money." .
+
+qf:DiscountedCashFlowDCFModel_In_ForecastHorizon a qf:ModelInput ;
+    rdfs:label "forecast horizon" ;
+    qf:concept qf:Concept_ForecastHorizon ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "n" ;
+    skos:definition "The number of years over which cash flows are explicitly projected before a terminal value is applied, typically 5-10 years." .
+
+qf:DiscountedCashFlowDCFModel_In_ProjectedFreeCashFlows a qf:ModelInput ;
+    rdfs:label "projected free cash flows" ;
+    qf:concept qf:Concept_ProjectedFreeCashFlows ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "FCF_t" ;
+    skos:definition "The explicit-period forecast of cash generated by the business (to the firm or to equity) for each future year, built from revenue, margin, capex, and working-capital assumptions." .
+
+qf:DiscountedCashFlowDCFModel_In_TerminalGrowthRate a qf:ModelInput ;
+    rdfs:label "terminal growth rate" ;
+    qf:concept qf:Concept_TerminalGrowthRate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "g" ;
+    skos:definition "The assumed long-run steady-state growth rate (or alternatively an exit multiple) applied to cash flows beyond the explicit forecast period to compute terminal value." .
+
+qf:DiscountedCashFlowDCFModel_In_ValuationDate a qf:ModelInput ;
+    rdfs:label "valuation date" ;
+    qf:concept qf:Concept_ValuationDate ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e ;
+    qf:symbol "t_0" ;
+    skos:definition "The as-of date to which all future cash flows are discounted back." .
+
+qf:DiscountedCashFlowDCFModel_Li_TerminalValueDominance a qf:Limitation ;
+    rdfs:label "terminal value dominance" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 ;
+    skos:definition "Terminal value typically represents 60-80% (sometimes over 75%) of total DCF valuation, so the result is driven mainly by a distant, hard-to-verify estimate rather than explicit near-term forecasts." .
+
+qf:DiscountedCashFlowDCFModel_Prov_Assumptions a qf:FieldProvenance ;
+    qf:consensusAgreement 8 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "assumptions" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 8, \"citation_domains\": [\"arxiv.org\", \"aswathdamodaran.blogspot.com\", \"blogs.cfainstitute.org\", \"bradyware.com\", \"corporatefinanceinstitute.com\", \"diversification.com\", \"en.wikipedia.org\", \"financialmodellinguniversity.com\", \"libraries.escp.eu\", \"online.hbs.edu\", \"openstax.org\", \"pages.stern.nyu.edu\", \"www.cfainstitute.org\", \"www.ebsco.com\", \"www.fe.training\", \"www.financestrategists.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.14619179999999998, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://online.hbs.edu/blog/post/discounted-cash-flow\", \"https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Harvard Business School Online, Corporate Finance Institute, and EBSCO Research Starters all describe DCF as grounded in the time-value-of-money principle, stating that future cash flows are discounted to present value precisely because money today is worth more than the same amount received later.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://online.hbs.edu/blog/post/discounted-cash-flow\"}, {\"citations\": [\"https://www.open.edu/openlearn/money-business/challenges-advanced-management-accounting/content-section-3.2\", \"https://online.hbs.edu/blog/post/discounted-cash-flow\", \"https://textbook.getrefm.com/prerequisite-i/\", \"https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf\"], \"reason\": \"Multiple educational and reference sources state DCF is 'premised upon' the concept that a dollar today is worth more than a dollar in the future, which is exactly what justifies discounting future cash flows to present value.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.open.edu/openlearn/money-business/challenges-advanced-management-accounting/content-section-3.2\"}], \"item\": {\"definition\": \"A unit of cash received today is worth more than the same unit received in the future, which is what makes discounting future cash flows to a present value meaningful.\", \"label\": \"time value of money\", \"local_name\": \"TimeValueOfMoney\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 .
+
+qf:DiscountedCashFlowDCFModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 4 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "partial" ;
+    qf:field "equations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 4, \"citation_domains\": [\"arxiv.org\", \"blogs.cfainstitute.org\", \"corporatefinanceinstitute.com\", \"ecampusontario.pressbooks.pub\", \"einvestingforbeginners.com\", \"en.wikipedia.org\", \"online.hbs.edu\", \"pages.stern.nyu.edu\", \"www.capital-flow-analysis.com\", \"www.cfainstitute.org\", \"www.wallstreetprep.com\"], \"cross_examination_status\": \"partial\", \"error\": null, \"item_statuses\": {\"supported\": 6, \"uncertain\": 3}, \"quorum\": 6, \"rounds_answered\": 6, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 .
+
+qf:DiscountedCashFlowDCFModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:consensusAgreement 6 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "inputs" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 6, \"citation_domains\": [\"corporatefinanceinstitute.com\", \"dealroom.net\", \"en.wikipedia.org\", \"macabacus.com\", \"mergersandinquisitions.com\", \"online.hbs.edu\", \"pages.stern.nyu.edu\", \"soferadvisors.com\", \"valuationmasterclass.com\", \"www.abacum.ai\", \"www.fe.training\", \"www.streetofwalls.com\", \"www.wallstreetprep.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.2897206, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://online.hbs.edu/blog/post/discounted-cash-flow\"], \"reason\": \"Free Cash Flow Valuation from CFA Institute and standard DCF guides confirm FCF_t is the explicit-period forecast built from revenue, margin, capex and working-capital assumptions that must be supplied to run the model.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"CFA Institute's Free Cash Flow Valuation reading and Damodaran's DCF notes confirm explicit-period FCF is built from revenue, margin, capex, and working-capital forecasts for the firm or equity.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The explicit-period forecast of cash generated by the business (to the firm or to equity) for each future year, built from revenue, margin, capex, and working-capital assumptions.\", \"label\": \"projected free cash flows\", \"local_name\": \"ProjectedFreeCashFlows\", \"symbol\": \"FCF_t\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.wallstreetprep.com/knowledge/terminal-value/\", \"https://thecfoclub.com/fpa/discounted-cash-flow-model/\"], \"reason\": \"Multiple practitioner sources confirm the explicit forecast horizon is typically 5\\u201310 years before a terminal value is applied.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/terminal-value/\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/\"], \"reason\": \"Multiple sources (CFA Institute reading, Wall Street Prep) state a 5-10 year explicit forecast horizon is standard practice before terminal value is applied.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The number of years over which cash flows are explicitly projected before a terminal value is applied, typically 5-10 years.\", \"label\": \"forecast horizon\", \"local_name\": \"ForecastHorizon\", \"symbol\": \"n\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/Discounted_cash_flow\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Wikipedia and Corporate Finance Institute confirm the discount rate is WACC (or cost of equity for equity-flow variants), used to convert projected cash flows into present value based on risk and time value of money.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"CFA Institute and Damodaran confirm WACC is used to discount unlevered FCF to enterprise value while cost of equity discounts equity FCF, both reflecting risk and time value of money.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"definition\": \"The weighted average cost of capital or cost of equity used to convert future cash flows into present value, reflecting the risk and time value of money.\", \"label\": \"discount rate\", \"local_name\": \"DiscountRate\", \"symbol\": \"r (WACC or k_e)\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.wallstreetprep.com/knowledge/terminal-value/\"], \"reason\": \"Wall Street Prep's terminal value guide confirms the terminal growth rate (Gordon Growth) or an exit multiple are the two standard alternative inputs for valuing cash flows beyond the explicit forecast period.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/terminal-value/\"}, {\"citations\": [\"https://en.wikipedia.org/wiki/Terminal_value_(finance)\", \"https://www.wallstreetprep.com/knowledge/terminal-value/\"], \"reason\": \"Wikipedia's Terminal Value entry and practitioner sources confirm the two accepted conventions are a perpetuity growth rate g (Gordon growth) or an exit multiple applied to final-year cash flow/EBITDA.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Terminal_value_(finance)\"}], \"item\": {\"definition\": \"The assumed long-run steady-state growth rate (or alternatively an exit multiple) applied to cash flows beyond the explicit forecast period to compute terminal value.\", \"label\": \"terminal growth rate\", \"local_name\": \"TerminalGrowthRate\", \"symbol\": \"g\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.footnotesanalyst.com/dcf-valuation-date-and-cash-flow-timing/\", \"https://en.wikipedia.org/wiki/Valuation_using_discounted_cash_flows\"], \"reason\": \"The Footnotes Analyst and related DCF timing guides treat the valuation date as the as-of date to which all projected cash flows are discounted, including conventions like mid-year discounting relative to t0.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.footnotesanalyst.com/dcf-valuation-date-and-cash-flow-timing/\"}, {\"citations\": [\"https://en.wikipedia.org/wiki/Discounted_cash_flow\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"General DCF/present-value references confirm the valuation date is the as-of reference point to which all projected future cash flows are discounted back.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"}], \"item\": {\"definition\": \"The as-of date to which all future cash flows are discounted back.\", \"label\": \"valuation date\", \"local_name\": \"ValuationDate\", \"symbol\": \"t_0\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 5}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e .
+
+qf:DiscountedCashFlowDCFModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:consensusAgreement 6 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "instruments" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 6, \"citation_domains\": [\"arxiv.org\", \"corporatefinanceinstitute.com\", \"en.wikipedia.org\", \"eqvista.com\", \"online.hbs.edu\", \"origininvestments.com\", \"pages.stern.nyu.edu\", \"ramp.com\", \"textbook.getrefm.com\", \"thecfoclub.com\", \"umbrex.com\", \"www.cfainstitute.org\", \"www.ebsco.com\", \"www.financestrategists.com\", \"www.fool.com\", \"www.thehartford.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.1519384, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://en.wikipedia.org/wiki/Bond_valuation\", \"https://analystprep.com/cfa-level-1-exam/fixed-income/bonds-price-given-market-discount-rate/\"], \"reason\": \"Multiple sources confirm bond price equals the sum of the present values of coupon and face-value cash flows discounted at the market discount rate, which is the DCF model applied to bonds.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://en.wikipedia.org/wiki/Bond_valuation\"}, {\"citations\": [\"https://fastercapital.com/content/Bond-Valuation--How-to-Value-Bonds-using-Discounted-Cash-Flow-Analysis.html\", \"https://fastercapital.com/content/Bond-valuation-example--Discounted-Cash-Flow-Model-for-Bond-Valuation.html\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"Multiple finance sources confirm bonds are valued by discounting the periodic coupon payments and the face value at maturity using an appropriate rate (e.g., yield to maturity), which is a textbook DCF application.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://fastercapital.com/content/Bond-Valuation--How-to-Value-Bonds-using-Discounted-Cash-Flow-Analysis.html\"}], \"item\": {\"label\": \"bond\", \"local_name\": \"Bond\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://corpgov.law.harvard.edu/2022/04/20/the-dcf-valuation-methodology-is-untestable/\", \"https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/\"], \"reason\": \"CFA Institute and other practitioner sources describe DCF/free-cash-flow valuation as the standard approach to estimating a stock's or company's intrinsic value by discounting expected future cash flows to present value.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}, {\"citations\": [\"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\", \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/discounted-dividend-valuation\", \"https://www.fool.com/terms/d/discounted-cash-flow-model/\"], \"reason\": \"CFA Institute and other established practitioner sources confirm that stock/equity valuation via free cash flow to equity (FCFE) or the dividend discount model is a core, widely-used DCF application.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation\"}], \"item\": {\"label\": \"stock\", \"local_name\": \"Stock\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 2}, \"quorum\": 6, \"rounds_answered\": 6, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee .
+
+qf:DiscountedCashFlowDCFModel_Prov_Limitations a qf:FieldProvenance ;
+    qf:consensusAgreement 7 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "limitations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 7, \"citation_domains\": [\"arxiv.org\", \"aswathdamodaran.blogspot.com\", \"blogs.cfainstitute.org\", \"bradyware.com\", \"corporatefinanceinstitute.com\", \"daloopa.com\", \"en.wikipedia.org\", \"fastercapital.com\", \"link.springer.com\", \"mtfinstitute.com\", \"pages.stern.nyu.edu\", \"privateequityinfo.com\", \"rpc.cfainstitute.org\", \"site.financialmodelingprep.com\", \"stablebread.com\", \"www.fe.training\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.29574520000000004, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/\", \"https://www.wallstreetprep.com/knowledge/terminal-value/\", \"https://macabacus.com/valuation/dcf-terminal-value\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/blog/TermValueMyth5.pdf\"], \"reason\": \"CFA Institute and multiple valuation references confirm terminal value typically constitutes 60-80% (up to 80%) of total DCF enterprise value, making the valuation hinge on a distant, hard-to-validate perpetuity or exit-multiple assumption rather than the explicit forecast period, even though Damodaran notes this magnitude is a mathematical consequence of equity valuation rather than inherently a modeling flaw.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/valonlineslides/session9.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/country/TerminalValue.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/blog/TermValueMyth5.pdf\"], \"reason\": \"Multiple independent sources, including Damodaran's own NYU Stern teaching materials, confirm terminal value typically represents 60-80% (often over 75%) of total DCF value, validating the claim's core quantitative and structural assertion even though Damodaran separately argues this share alone shouldn't be read as automatically invalidating the model.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/valonlineslides/session9.pdf\"}], \"item\": {\"definition\": \"Terminal value typically represents 60-80% (sometimes over 75%) of total DCF valuation, so the result is driven mainly by a distant, hard-to-verify estimate rather than explicit near-term forecasts.\", \"label\": \"terminal value dominance\", \"local_name\": \"TerminalValueDominance\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 1}, \"quorum\": 6, \"rounds_answered\": 10, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 .
+
+qf:Instrument_Bond a qf:Instrument ;
+    rdfs:label "bond" .
+
+qf:Instrument_Stock a qf:Instrument ;
+    rdfs:label "stock" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioB933eb19d8ee a qf:Evidence ;
+    qf:citedPage "https://arxiv.org/pdf/2005.10100"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://eqvista.com/company-valuation/dcf-valuation/"^^xsd:anyURI,
+        "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI,
+        "https://thecfoclub.com/fpa/discounted-cash-flow-model/"^^xsd:anyURI,
+        "https://umbrex.com/resources/frameworks/finance-frameworks/discounted-cash-flow-valuation/"^^xsd:anyURI,
+        "https://www.ebsco.com/research-starters/business-and-management/discounted-cash-flow-dcf"^^xsd:anyURI ;
+    qf:claimText "Bonds, stocks, real estate, private businesses, whole company (firm) — these are the items the discounted cash flow (DCF) model is normally applied to, according to the pages reviewed. Corporate Finance Institute's DCF guide frames the method around \"valuing a whole company\" by applying a weighted average of the cost of debt and equity, and treats bonds and stocks as securities priced from the present value of their future cash flows. Aswath Damodaran's NYU Stern notes present DCF as valuing either \"the entire firm\" (discounting free cash flow to the firm at the WACC) or just the equity stake (discounting free cash flow to equity at the cost of equity) — one set of his notes is titled \"Equity Instruments: ... Discounted Cash Flow Valuation.\" CFA Institute's curriculum applies FCFF/FCFE discounted-cash-flow models to equity and to \"the total value of the firm.\" Wikipedia's \"Valuation using discounted cash flows\" article describes DCF as a method used to value \"a security, project, company, or asset,\" and the parent \"Discounted cash flow\" article notes its wide use in \"investment finance, real estate development, corporate financial management.\" The Motley Fool's glossary extends the same framework to \"stocks, bonds, real estate, and private businesses,\" and real-estate practitioner sources confirm DCF's routine use for commercial real estate cash-flow valuation. None of the pages found describe DCF as the standard pricing method for equity options, caps and floors, swaptions, or credit default swaps — those are priced with dedicated option-pricing, term-structure, or credit models rather than a generic present-value/DCF approach. [AI Overview consensus: 6 of 10 independently phrased questions agreed; pages cited: https://thecfoclub.com/fpa/discounted-cash-flow-model/, https://arxiv.org/pdf/2005.10100, https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf, https://eqvista.com/company-valuation/dcf-valuation/]" ;
+    qf:retrievalDate "2026-09-18"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: instruments of the Discounted Cash Flow (DCF) Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioBd81b7c80e88 a qf:Evidence ;
+    qf:citedPage "https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/"^^xsd:anyURI,
+        "https://bradyware.com/discounted-cash-flow-analysis-business-valuation/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Terminal_value_(finance)"^^xsd:anyURI,
+        "https://privateequityinfo.com/blog/limitations-of-discounted-cash-flow-valuation-models"^^xsd:anyURI,
+        "https://site.financialmodelingprep.com/discounted-cash-flow-blogs/Understanding-the-Limitations-of-DCF-Analysis-A-Guide-to-Overcoming-Challenges"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/common-errors-in-dcf-models/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The DCF model systematically misprices situations that violate its core assumptions of smoothly forecastable cash flows and a single, stable risk-adjusted discount rate. Documented weaknesses include: (1) terminal-value dominance, where a large share (often 50–75%+) of the computed value comes from a perpetuity/terminal-growth assumption, making the output extremely sensitive to small changes in the assumed long-run growth rate — and mathematically unstable or undefined as that growth rate approaches the discount rate; (2) extreme sensitivity to the discount rate/WACC assumption, where small errors or mismatches between cash flows and discount rate produce large valuation swings; (3) breakdown for firms with negative, highly volatile, or non-forecastable cash flows (distressed, pre-revenue/early-stage, or deeply cyclical companies), since the model presumes cash flows can be meaningfully projected forward; (4) systematic undervaluation of managerial flexibility and embedded real options — DCF discounts a single 'expected scenario' cash-flow path under an assumption of passive commitment to a fixed operating strategy, and treats higher uncertainty as purely value-destroying via a higher discount rate rather than recognizing that flexibility to expand, delay, or abandon can make uncertainty value-additive; and (5) difficulty in M&A contexts of separating and estimating synergy-driven cash flows and post-merger management/risk changes, since standalone forecasting assumptions don't map cleanly onto combined-entity cash flows. [AI Overview consensus: 7 of 10 independently phrased questions agreed; pages cited: https://blogs.cfainstitute.org/investor/2025/01/13/the-discounted-cash-flow-dilemma-a-tool-for-theorists-or-practitioners/, https://en.wikipedia.org/wiki/Discounted_cash_flow, https://en.wikipedia.org/wiki/Terminal_value_(finance), https://www.wallstreetprep.com/knowledge/common-errors-in-dcf-models/]" ;
+    qf:retrievalDate "2026-09-18"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://link.springer.com/rwe/10.1057/978-1-349-95121-5_2307-1"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: limitations of the Discounted Cash Flow (DCF) Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioF408c549e680 a qf:Evidence ;
+    qf:citedPage "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/adamodar/New_Home_Page/littlebook/terminalvalue.htm"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/stablegrowthrate.htm"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/DSV2/Ch2.pdf"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf"^^xsd:anyURI,
+        "https://pages.stern.nyu.edu/~adamodar/pdfiles/valrisk/ch5.pdf"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The DCF framework rests on assumptions about cash flows and the discount rate rather than on any assumed volatility process or trading mechanism — unlike option-pricing or structural credit models, it imposes no restriction on continuous trading, dynamic replication, or a specific volatility dynamic; volatility only enters indirectly, if at all, through the risk premium built into the discount rate. Preconditions the standard DCF derivation relies on: (1) expected/probability-weighted future cash flows can be forecast over the horizon; (2) a single risk-appropriate discount rate (e.g., WACC or cost of equity) exists reflecting the time value of money and the risk of that cash-flow stream and is applied consistently; (3) cash flows and the discount rate must be matched by currency, tax basis and claimholder; (4) for the terminal-value/perpetuity component the assumed long-run growth rate must be strictly less than the discount rate so the infinite sum converges; (5) the entity/asset is treated as a going concern or an explicit terminal/liquidation value is substituted; (6) the discount rate is taken as a known, stable input (or known term structure) reflecting the market-determined opportunity cost of capital, not a stochastic variable requiring no-arbitrage dynamic replication or continuous trading of the underlying asset. Search results consistently discuss discount-rate matching, the growth-below-discount-rate convergence condition, going-concern/terminal-value treatment, and sensitivity to these inputs, but none frame DCF as imposing any volatility-process or trading-mechanism restriction — that is characteristic of option-pricing/structural models, not the general present-value DCF approach. [AI Overview consensus: 8 of 10 independently phrased questions agreed; pages cited: https://pages.stern.nyu.edu/~adamodar/pdfiles/DSV2/Ch2.pdf, https://pages.stern.nyu.edu/~adamodar/New_Home_Page/valquestions/stablegrowthrate.htm, https://pages.stern.nyu.edu/adamodar/New_Home_Page/littlebook/terminalvalue.htm, https://online.hbs.edu/blog/post/discounted-cash-flow]" ;
+    qf:retrievalDate "2026-09-17"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://www.sciencedirect.com/science/article/abs/pii/0304405X77900277"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: assumptions of the Discounted Cash Flow (DCF) Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioE49d0b61f69e a qf:Evidence ;
+    qf:citedPage "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://mergersandinquisitions.com/dcf-model/"^^xsd:anyURI,
+        "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI,
+        "https://soferadvisors.com/insights/blog/terminal-value-formula-how-to-calculate-it-in-a-dcf/"^^xsd:anyURI,
+        "https://valuationmasterclass.com/dcf-valuation/"^^xsd:anyURI,
+        "https://www.streetofwalls.com/finance-training-courses/investment-banking-technical-training/discounted-cash-flow-analysis/"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/"^^xsd:anyURI ;
+    qf:claimText "Projected free cash flows, the forecast horizon, the risk-free rate (yield curve), the market risk premium, equity beta, the cost of debt, the tax rate, the capital-structure (debt/equity) weights, the terminal-value assumption (terminal growth rate or exit multiple), the valuation/analysis date, and — when the object being valued is a specific instrument or project rather than a whole firm — the contractual cash-flow schedule (payment dates, amounts and maturity/tenor) are the items that must be supplied to run a Discounted Cash Flow model. A DCF is a present-value framework rather than a calibrated pricing formula, so its inputs are largely assumptions and market observables rather than parameters the model itself fits. The explicit forecast is built from projected free cash flows (revenue growth, margins, capex and working-capital assumptions) over a chosen forecast horizon, typically five to ten years or the life of the asset. Cash flows are converted to present value using a discount rate — usually WACC — built from the risk-free rate (a government-bond/Treasury curve), a market risk premium and beta (via CAPM) for the cost of equity, plus the cost of debt and tax rate combined using the entity's capital-structure weights. Because cash flows extend beyond the explicit forecast, a terminal-value input (a perpetual terminal growth rate or a market-based exit multiple) is also required. Where the DCF is applied to a specific security or project rather than an entire firm, the contract's own terms — the timing, amount and maturity of scheduled payments — replace or supplement projected operating cash flows as the raw cash-flow input. These supplied items are distinct from quantities the model computes internally, such as the blended WACC or an implied internal rate of return. [AI Overview consensus: 6 of 10 independently phrased questions agreed; pages cited: https://www.wallstreetprep.com/knowledge/dcf-model-training-6-steps-building-dcf-model-excel/, https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/, https://online.hbs.edu/blog/post/discounted-cash-flow, https://valuationmasterclass.com/dcf-valuation/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: inputs of the Discounted Cash Flow (DCF) Model" .
+
+qf:DiscountedCashFlowDCFModel_Ev_AioD5aa59c75493 a qf:Evidence ;
+    qf:citedPage "https://blogs.cfainstitute.org/investor/2012/08/03/dividend-investing-and-the-lasting-influence-of-john-burr-williams-the-theory-of-investment-value/"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/financial-modeling/dcf-terminal-value-formula/"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://ecampusontario.pressbooks.pub/financemath/chapter/5-3-discounted-cash-flow-dcf-formula-approach/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/John_Burr_Williams"^^xsd:anyURI,
+        "https://www.capital-flow-analysis.com/investment-theory/discounted-cash-flow.html"^^xsd:anyURI,
+        "https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/free-cash-flow-valuation"^^xsd:anyURI,
+        "https://www.wallstreetprep.com/knowledge/terminal-value/"^^xsd:anyURI ;
+    qf:claimText "The core Discounted Cash Flow (DCF) equation states that value equals the sum, over each future period, of that period's expected free cash flow divided by (one plus the discount rate) raised to the number of periods until it arrives, with a discounted terminal value appended for cash flows beyond the explicit forecast horizon: Value = Σ CF_t/(1+r)^t + TV/(1+r)^n. This generalized asset/firm-level free-cash-flow formulation (Williams, 1938) is what distinguishes DCF from the more specific, similarly-named Dividend Discount Model / Gordon Growth Model, whose governing equation, Value = D1/(r−g), restricts the discounted cash-flow stream specifically to a perpetually growing dividend rather than general free cash flow to firm or equity; the DDM is thus a narrower special case nested within the broader DCF framework rather than a distinct model. Bond discounting is a similarly narrower special case (fixed coupon/principal cash flows) of the same present-value logic, but no source found here explicitly displayed its formula, so it is described only qualitatively. All results found describe the same generalized DCF method matching the Williams/Fisher lineage in the question, with no evidence of a differently-named or differently-authored model being confused with it. [AI Overview consensus: 4 of 10 independently phrased questions agreed; pages cited: https://www.capital-flow-analysis.com/investment-theory/discounted-cash-flow.html, https://en.wikipedia.org/wiki/John_Burr_Williams, https://corporatefinanceinstitute.com/resources/financial-modeling/dcf-terminal-value-formula/, https://www.wallstreetprep.com/knowledge/terminal-value/]" ;
+    qf:retrievalDate "2026-09-16"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://online.hbs.edu/blog/post/discounted-cash-flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Discounted Cash Flow (DCF) Model" .
+

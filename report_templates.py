@@ -46,7 +46,12 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
     is_irs = snapshot["template"] == "cash_flow_discount"
     headings = list(HEADINGS)
     if is_irs: headings[1] = "1 Introduction"
-    title = "Cash Flow Discount Model" if is_irs else "Black Scholes Merton Model"
+    # The generic template belongs to any family without a bespoke layout: the
+    # knowledge-driven sections render whatever the card establishes, under the
+    # model's own name rather than another family's title.
+    title = ("Cash Flow Discount Model" if is_irs
+             else "Black Scholes Merton Model" if snapshot["template"] == "black_scholes"
+             else card.get("label") or "Model Validation Report")
     toc_pages = toc_pages or {}
     # Captions are numbered in READING order, which is not the order the
     # sections happen to be built in: section 8's comparison tables are
@@ -259,38 +264,48 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
 
 
 def export_pdf(snapshot, target, logo_uri=None):
+    import os
+    import uuid
     from playwright.sync_api import sync_playwright
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        try:
-            page = browser.new_page()
-            page.set_content(render_report(snapshot,logo_uri=logo_uri), wait_until="load")
-            page.emulate_media(media="print")
-            options = dict(path=str(target), format="Letter", print_background=True, prefer_css_page_size=True,
-                display_header_footer=True, header_template="<span></span>",
-                footer_template='<div style="font:9pt Calibri;width:100%;text-align:right;margin-right:54pt"><span class="pageNumber"></span></div>')
-            page.pdf(**options)
-            reader = PdfReader(target)
-            headings = list(HEADINGS)
-            if snapshot['template'] == 'model_validation':
-                from analysis_report import HEADINGS as analysis_headings
-                headings=list(analysis_headings)
-            if snapshot["template"] == "cash_flow_discount": headings[1] = "1 Introduction"
-            # Whitespace is normalised on both sides: PDF text extraction puts
-            # tabs between the words of a justified heading, so "1 Background
-            # and Introduction to the Model" came back as "1\tBackground\tand
-            # \tIntroduction..." and matched nothing. Every contents entry was
-            # printed as "-".
-            def flatten(text): return " ".join(str(text).split())
-            pages = [flatten(p.extract_text() or "") for p in reader.pages]
-            locations = {}
-            for i, heading in enumerate(headings):
-                wanted = flatten(heading)
-                for n, text in enumerate(pages):
-                    if text.startswith(wanted): locations[i] = n+1; break
-            page.set_content(render_report(snapshot,toc_pages=locations,logo_uri=logo_uri), wait_until="load")
-            page.pdf(**options)
-        finally: browser.close()
+    # Rendered to a staging name and moved into place atomically: a crash or a
+    # concurrent export never leaves a half-written PDF at the served path.
+    staging = target.with_name(f"{target.stem}.{uuid.uuid4().hex}.tmp")
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel="msedge", headless=True)
+            try:
+                page = browser.new_page()
+                page.set_default_timeout(120_000)
+                page.set_content(render_report(snapshot,logo_uri=logo_uri), wait_until="load")
+                page.emulate_media(media="print")
+                options = dict(path=str(staging), format="Letter", print_background=True, prefer_css_page_size=True,
+                    display_header_footer=True, header_template="<span></span>",
+                    footer_template='<div style="font:9pt Calibri;width:100%;text-align:right;margin-right:54pt"><span class="pageNumber"></span></div>')
+                page.pdf(**options)
+                reader = PdfReader(staging)
+                headings = list(HEADINGS)
+                if snapshot['template'] == 'model_validation':
+                    from analysis_report import HEADINGS as analysis_headings
+                    headings=list(analysis_headings)
+                if snapshot["template"] == "cash_flow_discount": headings[1] = "1 Introduction"
+                # Whitespace is normalised on both sides: PDF text extraction puts
+                # tabs between the words of a justified heading, so "1 Background
+                # and Introduction to the Model" came back as "1\tBackground\tand
+                # \tIntroduction..." and matched nothing. Every contents entry was
+                # printed as "-".
+                def flatten(text): return " ".join(str(text).split())
+                pages = [flatten(p.extract_text() or "") for p in reader.pages]
+                locations = {}
+                for i, heading in enumerate(headings):
+                    wanted = flatten(heading)
+                    for n, text in enumerate(pages):
+                        if text.startswith(wanted): locations[i] = n+1; break
+                page.set_content(render_report(snapshot,toc_pages=locations,logo_uri=logo_uri), wait_until="load")
+                page.pdf(**options)
+            finally: browser.close()
+        os.replace(staging, target)
+    finally:
+        staging.unlink(missing_ok=True)
     return target

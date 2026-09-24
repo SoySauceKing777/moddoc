@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from pathlib import Path
 import model_cards
 import model_schema as ms
+from workbench_store import MissingRecord
 from workflow_service import Workflow
 from pricing_engine import ADAPTERS
 from report_templates import render_report, export_pdf
@@ -15,9 +16,21 @@ _service = None
 def service():
     global _service
     if _service is None:
-        _service = Workflow()
-        _service.recover_interrupted()
+        import sqlite3
+        from workbench_store import DEFAULT_DATABASE
+        try:
+            _service = Workflow()
+            _service.recover_interrupted()
+        except sqlite3.DatabaseError as exc:
+            raise RuntimeError(f"Store unavailable ({exc}); move {DEFAULT_DATABASE} aside and restart") from exc
     return _service
+
+
+def need(payload, key):
+    """A missing request field is the caller's 422, never a 404 or a 500."""
+    if not isinstance(payload, dict) or key not in payload:
+        raise ValueError(f"Missing field: {key}")
+    return payload[key]
 
 
 def handle(handler, method):
@@ -38,9 +51,13 @@ def handle(handler, method):
                 if parts[2]=="preview":
                     content, mime = render_report(snapshot).encode("utf-8"), "text/html; charset=utf-8"
                 elif parts[2]=="pdf":
+                    # Reports are immutable, so an existing artifact is the
+                    # same bytes a re-render would produce - serve it instead
+                    # of re-driving a browser on the HTTP thread every time.
                     target = workflow.artifacts / (snapshot["id"] + ".pdf")
-                    content, mime = export_pdf(snapshot,target).read_bytes(), "application/pdf"
-                else: raise KeyError("Unknown export format")
+                    if not target.exists(): export_pdf(snapshot,target)
+                    content, mime = target.read_bytes(), "application/pdf"
+                else: raise MissingRecord("Unknown export format")
                 handler.send_response(200)
                 handler.send_header("Content-Type",mime)
                 handler.send_header("Content-Length",str(len(content)))
@@ -58,18 +75,20 @@ def handle(handler, method):
                                                      "identity_basis","inferred_model_name")}
             elif resource in ("submission","binding","job","report","benchmark","card_snapshot","pricing_run"):
                 result = workflow.store.get(resource,identifier) if identifier else workflow.store.list(resource)
-            else: raise KeyError("Unknown resource")
+            else: raise MissingRecord("Unknown resource")
         else:
             length = int(handler.headers.get("Content-Length","0"))
             if length<=0 or length>70*1024*1024: raise ValueError("Invalid request size")
             payload = json.loads(handler.rfile.read(length))
             if resource=="submission" and identifier is None:
-                result = workflow.upload(payload["name"],payload["content"])
+                # The agent decision runs off this thread; the submission
+                # returns immediately in state `inferring` and settles itself.
+                result = workflow.upload(need(payload,"name"),need(payload,"content"),defer_inference=True)
             elif resource=="submission" and identifier and parts[-1]=="reinspect":
-                result = workflow.reinspect(identifier)
+                result = workflow.reinspect(identifier,defer_inference=True)
             elif resource=="submission" and identifier and parts[-1]=="analyse":
                 result = workflow.analyse(identifier,reviewed_by=payload.get('reviewed_by'))
-            elif resource=="binding": result = workflow.bind(payload["submission_id"],payload)
+            elif resource=="binding": result = workflow.bind(need(payload,"submission_id"),payload)
             elif resource=="benchmark": result = workflow.save_benchmark(payload)
             elif resource=="job" and identifier and parts[-1]=="cancel": result=workflow.cancel(identifier)
             elif resource=="job":
@@ -78,17 +97,23 @@ def handle(handler, method):
                 # twenty ids by hand.
                 identifiers = payload.get("benchmark_ids")
                 if payload.get("cases") == "workbook":
-                    bound = workflow.store.get("submission", payload["submission_id"])
+                    bound = workflow.store.get("submission", need(payload,"submission_id"))
+                    if not bound.get("binding_id"): raise ValueError("Submission is not bound")
                     identifiers = workflow.store.get("binding", bound["binding_id"]).get("case_benchmark_ids")
                     if not identifiers: raise ValueError("This submission carries no case table")
-                result=workflow.start(payload["submission_id"], identifiers or payload["benchmark_id"])
+                result=workflow.start(need(payload,"submission_id"), identifiers or need(payload,"benchmark_id"))
             elif resource=="cards" and identifier and parts[-1]=="approve":
-                result=model_cards.approve_card(identifier,payload["reviewer"],workflow.store)
+                result=model_cards.approve_card(identifier,need(payload,"reviewer"),workflow.store)
             elif resource=="cards":
-                result=model_cards.save_card(payload["card"],reviewer=payload["reviewer"],store=workflow.store,expected_revision=payload.get("expected_revision"))
-            else: raise KeyError("Unknown action")
+                result=model_cards.save_card(need(payload,"card"),reviewer=need(payload,"reviewer"),store=workflow.store,expected_revision=payload.get("expected_revision"))
+            else: raise MissingRecord("Unknown action")
         handler._json(200,{"ok":True,"result":result})
-    except KeyError as exc: handler._json(404,{"ok":False,"error":str(exc)})
-    except (ValueError,TypeError) as exc: handler._json(422,{"ok":False,"error":str(exc)})
-    except Exception as exc: handler._json(500,{"ok":False,"error":str(exc)})
+    except MissingRecord as exc: handler._json(404,{"ok":False,"error":str(exc) or "Not found"})
+    except (ValueError,TypeError) as exc: handler._json(422,{"ok":False,"error":str(exc) or type(exc).__name__})
+    except Exception as exc:
+        # A bare KeyError here is a code fault, not a missing record: say so
+        # honestly, keep the traceback on the server's stderr.
+        import sys, traceback
+        traceback.print_exc(file=sys.stderr)
+        handler._json(500,{"ok":False,"error":f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__})
     return True

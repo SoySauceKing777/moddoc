@@ -44,6 +44,17 @@
   button.act.ghost { background: none; color: var(--accent);
            border: 1px solid var(--line); }
   button.act:disabled { opacity: .45; cursor: not-allowed; }
+  button.act.danger { background: none; color: var(--gap);
+           border: 1px solid var(--gap); }
+  button.act.danger-solid { background: var(--gap); color: #fff; }
+  .confirm-delete { margin-top: 10px; }
+  /* Pinned, so the outcome of a click is visible wherever the click was.
+     At the top of the page it scrolled away, and a refused delete looked
+     like a button that did nothing. */
+  #notice { position: fixed; left: 50%; transform: translateX(-50%);
+            bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 50;
+            width: min(720px, calc(100% - 32px)); pointer-events: none; }
+  #notice .banner { pointer-events: auto; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
   .chip { display: inline-block; padding: 1px 8px; border-radius: 20px;
           background: var(--chip); font-size: 11px; font-weight: 600;
           letter-spacing: .02em; }
@@ -152,9 +163,14 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
 const title = s => String(s).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 const $ = id => document.getElementById(id);
 
+let NOTICE_TIMER = null;
 function notice(text, kind = "") {
+  clearTimeout(NOTICE_TIMER);
   $("notice").innerHTML = text
     ? `<div class="banner ${kind}">${esc(text)}</div>` : "";
+  // A success clears itself; an error stays until the next action, because
+  // it is the one message the reviewer has to read.
+  if (text && kind === "ok") NOTICE_TIMER = setTimeout(() => notice(""), 5000);
 }
 
 async function load() {
@@ -207,11 +223,13 @@ async function loadWorkflow() {
     const [submissions, benchmarks, jobs, reports, engines] = await Promise.all(
       ["submission", "benchmark", "job", "report", "engines"].map(r => workflow(r)));
     WORKFLOW = { submissions, benchmarks, jobs, reports, engines, offline: false };
-    if (jobs.some(j => ["queued","running"].includes(j.state)) && !WORKFLOW_POLL) {
+    const busy = () => (WORKFLOW.jobs || []).some(j => ["queued","running"].includes(j.state))
+      || (WORKFLOW.submissions || []).some(s => s.state === "inferring");
+    if (busy() && !WORKFLOW_POLL) {
       WORKFLOW_POLL = setInterval(async () => {
         await loadWorkflow();
         if (ACTIVE === "reports") renderReports();
-        if (!(WORKFLOW.jobs || []).some(j => ["queued","running"].includes(j.state))) {
+        if (!busy()) {
           clearInterval(WORKFLOW_POLL); WORKFLOW_POLL = null;
         }
       }, 2500);
@@ -522,9 +540,14 @@ async function uploadWorkbook(file) {
     for (let i = 0; i < bytes.length; i += 0x8000) {
       binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     }
-    const result = await workflow("submission", { method: "POST",
+    let result = await workflow("submission", { method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: file.name, content: btoa(binary) }) });
+    while (result.state === "inferring") {
+      notice("Inferring the model from workbook evidence…", "");
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      result = await workflow(`submission/${encodeURIComponent(result.id)}`);
+    }
     await workflow(`submission/${encodeURIComponent(result.id)}/analyse`, {
       method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
     notice(result.state === "identified"
@@ -558,6 +581,8 @@ function provenanceLine(m, field) {
       ? `<b>${p.agreement} of ${p.rounds_run}</b> named this — short of quorum`
       : tier === "best_round"
       ? `<b>one round</b>, best cited — the questions never converged`
+      : tier === "not_applicable"
+      ? `<b>${p.agreement} of ${p.rounds_run}</b> cited rounds found none — not applicable`
       : `consensus <b>${p.agreement} of ${p.rounds_run}</b> independently `
         + `phrased questions agreed`;
     bits.push(`<span>${basis}</span>`);
@@ -573,6 +598,11 @@ function provenanceLine(m, field) {
     const good = p.verdict === "supported";
     bits.push(`<span>cross-examined → <b style="color:${
       good ? "var(--ok)" : "var(--gap)"}">${esc(p.verdict)}</b></span>`);
+  } else if (p.method !== "human" && p.agreement
+             && p.consensus_tier !== "not_applicable") {
+    // A value the rounds agreed on but nobody checked against the web reads
+    // exactly like one that was, unless the record says so.
+    bits.push(`<span style="color:var(--gap)">not cross-examined</span>`);
   }
   const byUri = new Map((m.sources || []).map(source => [source.uri, source]));
   const evidence = [...new Set((p.evidence || []).map(uri => byUri.get(uri)).filter(Boolean))];
@@ -742,6 +772,7 @@ function renderCards() {
           <button class="act ghost" data-refine="${esc(m.label)}|">research gaps</button>
           <button class="act" data-approve="${esc(m.label)}"
             ${approvalIssues.length ? "disabled" : ""}>approve</button>` : ""}
+        <button class="act danger" data-delete="${esc(m.label)}">delete</button>
       </div>
       ${approvalIssues.length && m.partition === "draft" ? `<div class="prov">
         <span>blocked from approval: ${esc(approvalIssues.join("; "))}</span></div>` : ""}
@@ -775,6 +806,40 @@ function wireRecordButtons() {
     const who = prompt("Approve as (your name):", "");
     if (!who) return;
     await act({ action: "approve", query: b.dataset.approve, approver: who });
+  });
+  document.querySelectorAll("[data-delete]").forEach(b => b.onclick = () => {
+    const model = b.dataset.delete;
+    const panel = b.closest(".panel");
+    if (panel.querySelector(".confirm-delete")) return;
+    // A model promoted and then re-researched is two cards under one name.
+    // Deleting it removes both, so the confirmation says so.
+    const partitions = [...new Set(DATA.models
+      .filter(m => m.label === model).map(m => m.partition))];
+    const where = partitions.length > 1
+      ? `<b>both</b> the ${partitions.join(" and ")} graphs` : `the ${partitions[0]} graph`;
+    // Inline rather than a browser dialog: prompt() and confirm() return at
+    // once in some embedded browsers, which is a button that does nothing.
+    const box = document.createElement("div");
+    box.className = "banner err confirm-delete";
+    box.innerHTML = `<div class="row">
+        <div class="grow">Delete <b>${esc(model)}</b> from ${where}? Every field,
+          source and provenance record goes. A copy is archived to
+          <code>quant_model_sources/deleted_models/</code> and the deletion is logged.</div>
+        <button class="act danger-solid" data-yes>Yes, delete</button>
+        <button class="act ghost" data-no>Cancel</button>
+      </div>`;
+    panel.querySelector(".row").after(box);
+    box.querySelector("[data-no]").onclick = () => box.remove();
+    const yes = box.querySelector("[data-yes]");
+    yes.focus();
+    yes.onclick = async () => {
+      yes.disabled = true;
+      yes.textContent = "Deleting…";
+      const done = await act({ action: "delete", query: model },
+                             `Deleted ${model}. A copy was archived.`);
+      if (!done) { box.remove(); return; }
+      if (CARD_FOCUS === model) { CARD_FOCUS = null; render(); }
+    };
   });
   document.querySelectorAll("[data-gap]").forEach(b => b.onclick = async () => {
     const [model, field] = b.dataset.gap.split("|");
@@ -993,15 +1058,18 @@ async function startRun(body) {
   }, 1500);
 }
 
-async function act(body) {
+async function act(body, okText = "Done.") {
   notice("working…");
   try {
     const res = await (await fetch("./api/action", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
-    if (!res.ok) { notice(res.error || "Action refused.", "err"); return; }
-    notice("Done.", "ok");
+    // A graph command that ran and refused puts its reason in `report`.
+    if (!res.ok) { notice(res.error || (res.report || {}).error
+                          || "Action refused.", "err"); return false; }
+    notice(okText, "ok");
     await load();
-  } catch (e) { notice("The workbench server is not running.", "err"); }
+    return true;
+  } catch (e) { notice("The workbench server is not running.", "err"); return false; }
 }
 
 // ------------------------------------------------------------ graph

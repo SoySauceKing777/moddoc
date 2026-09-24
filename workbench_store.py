@@ -24,6 +24,14 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+class MissingRecord(KeyError):
+    """A record that genuinely is not in the store. Distinct from a bare
+    KeyError so the API can say 404 for this and 500 for a code fault."""
+
+    def __str__(self):  # KeyError repr()s its argument; a message wants str().
+        return self.args[0] if self.args else ""
+
+
 class Store:
     def __init__(self, path=None):
         self.path = Path(path or DEFAULT_DATABASE)
@@ -43,11 +51,18 @@ class Store:
                 CREATE INDEX IF NOT EXISTS workflow_kind ON workflow_records(kind,created_at);
             ''')
             db.execute("INSERT OR IGNORE INTO workflow_migrations VALUES(?,?)", (1, now()))
+            # WAL lets the workers' writes coexist with the API's reads instead
+            # of trading 30-second lock timeouts. Persistent, hence migration 2.
+            # The mode switch is refused inside a transaction, so commit first.
+            db.commit()
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("INSERT OR IGNORE INTO workflow_migrations VALUES(?,?)", (2, now()))
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA synchronous=NORMAL")
         return db
 
     def put(self, kind, payload, identifier=None):
@@ -67,8 +82,27 @@ class Store:
     def get(self, kind, identifier):
         with self.connect() as db:
             row = db.execute("SELECT payload FROM workflow_records WHERE kind=? AND id=?", (kind, identifier)).fetchone()
-        if row is None: raise KeyError(f"Unknown {kind}: {identifier}")
+        if row is None: raise MissingRecord(f"Unknown {kind}: {identifier}")
         return json.loads(row[0])
+
+    def transact(self, kind, identifier, mutate):
+        """One atomic read-mutate-write under BEGIN IMMEDIATE.
+
+        `mutate` receives the current record and returns its replacement, or
+        raises to refuse the write - which rolls the transaction back. This is
+        the primitive that stops two writers resurrecting each other's state:
+        a plain get-then-put loses whichever write lands first.
+        """
+        if kind not in KINDS: raise ValueError("Unknown record kind")
+        if kind in IMMUTABLE: raise ValueError(f"{kind} is immutable; create a new revision")
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT payload FROM workflow_records WHERE kind=? AND id=?", (kind, identifier)).fetchone()
+            if row is None: raise MissingRecord(f"Unknown {kind}: {identifier}")
+            data = {**mutate(json.loads(row[0])), "id": identifier}
+            db.execute("UPDATE workflow_records SET payload=?, sha256=?, updated_at=? WHERE kind=? AND id=?",
+                       (canonical(data), digest(data), now(), kind, identifier))
+        return data
 
     def list(self, kind):
         with self.connect() as db:

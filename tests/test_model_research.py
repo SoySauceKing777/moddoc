@@ -840,6 +840,32 @@ def test_a_field_that_is_genuinely_empty_is_still_declared():
     assert "limitations" in result["gaps"]
 
 
+def test_a_researched_gap_says_what_the_agent_found():
+    """"Not determined" alone cannot tell a reader whether the question was
+    never asked or was asked and came back empty. The record says which."""
+    run(rs.research_model(
+        "derman kani", coordinator_runner=_coordinator,
+        field_runner=_field_runner([], gap=("limitations",))))
+    mr.reset_cache()
+    card = ms.migrate_card(mr.get_model("Derman-Kani implied binomial tree",
+                                        visibility="any"))
+    reason = card["field_status"]["limitations"]["reason"]
+    assert "AI research agent" in reason and "limitations" in reason
+
+
+def test_gap_reasons_distinguish_absence_from_failure():
+    none_answered = {"field_status": "not_found", "error": "no_consensus:no_round_answered",
+                     "consensus": {"rounds_run": 10, "rounds_answered": 0}}
+    one_answered = {"field_status": "not_found", "error": "no_consensus:no_item_reached_quorum",
+                    "consensus": {"rounds_run": 10, "rounds_answered": 1}}
+    all_failed = {"field_status": "temporary_failure", "failure_reason": "timeout",
+                  "consensus": {"rounds_run": 10, "rounds_answered": 0}}
+    assert "found no known calibration methodology" in rs.gap_reason(
+        "calibration_methodology", none_answered)
+    assert "1 of 10" in rs.gap_reason("calibration_methodology", one_answered)
+    assert "unresearched" in rs.gap_reason("calibration_methodology", all_failed)
+
+
 # ---------------------------------------------------------------------------
 # Completing a field rather than abandoning it. Every test below defends one
 # of the three defects the research log caught: rounds spent where they could

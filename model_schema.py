@@ -157,10 +157,12 @@ FIELD_GLOSS = {
         "distinguishing it from the wider family it belongs to."
     ),
     "instruments": (
-        "The contracts and products this model is normally applied to, worded "
-        "as the sources word them - equity options, caps and floors, swaptions, "
-        "credit default swaps, a whole company. Free text on purpose: the "
-        "previous closed vocabulary could not name most of these."
+        "The contracts, securities and products this model is normally applied "
+        "to, worded as the sources word them - equity options, caps and floors, "
+        "swaptions, credit default swaps, a whole company, a stock portfolio. "
+        "Things that are priced or explained, never a use case or a computation "
+        "such as a cost-of-capital estimate. Free text on purpose: the previous "
+        "closed vocabulary could not name most of these."
     ),
     "equations": (
         "The governing mathematical equations of the model, as LaTeX where a "
@@ -170,7 +172,11 @@ FIELD_GLOSS = {
         "What must be supplied to run the model - market data, curves, contract "
         "terms - as distinct from the parameters fitted to market data."
     ),
-    "outputs": "The quantities the model computes or prices.",
+    "outputs": (
+        "The quantities the model computes or prices for its user, as distinct "
+        "from the parameters fitted to data on the way (those are calibration "
+        "parameters) and from the inputs it was given."
+    ),
     "calibration_parameters": (
         "The parameters FITTED to market data, as distinct from directly "
         "observed inputs (spot, strike, maturity) and from outputs."
@@ -271,10 +277,10 @@ MAX_ITEMS = {
 SCHEMA_VERSION = 2
 CARD_DISPOSITIONS = ("complete", "partial", "not_determined", "not_applicable", "conflicted")
 for _field, _class, _infix, _gloss in (
-    ("applicability", "Applicability", "Ap", "Supported variants, payoff/exercise characteristics and boundaries of use."),
+    ("applicability", "Applicability", "Ap", "Supported variants of THIS model, payoff/exercise characteristics and boundaries of use - markets, regions, frequencies, product types it is and is not valid for. A separately published extension is a different model, not a variant."),
     ("methodology", "MethodologyStep", "Step", "Ordered calculation steps. Reference canonical input, equation and output local_names; never executable code."),
-    ("conventions", "Convention", "Cv", "Required date, day-count, calendar, settlement, compounding and curve conventions. Do not guess defaults."),
-    ("calibration_methodology", "CalibrationStep", "Cal", "Calibration steps, market-data requirements and convergence criteria; explicitly inapplicable when no calibration is performed."),
+    ("conventions", "Convention", "Cv", "Required conventions the inputs and outputs depend on: date, day-count, calendar, settlement, compounding and curve conventions for pricing models; data frequency, weighting, rebalancing, universe, lag and benchmark conventions for statistical or factor models. Do not guess defaults."),
+    ("calibration_methodology", "CalibrationStep", "Cal", "How the calibration parameters are obtained from data: the fitting, estimation or inversion procedure, the market or historical data it requires, and its convergence or acceptance criteria. A regression or a closed-form inversion is a procedure and belongs here; explicitly inapplicable only when the model has no parameter fitted to data."),
     ("validation_specification", "ValidationSpecification", "Vs", "Comparable measures, benchmark requirements, invariants and acceptance-policy references. Never invent approved tolerances."),
 ):
     FIELD_GLOSS[_field] = _gloss
@@ -285,6 +291,7 @@ for _field, _class, _infix, _gloss in (
     MAX_ITEMS[_field] = 100
 FIELD_VALUE_SHAPES["methodology"] += ' Each step requires integer order and input_refs, equation_refs, output_refs arrays.'
 FIELD_VALUE_SHAPES["calibration_methodology"] += ' Each step requires integer order.'
+ORDERED_FIELDS = frozenset({"methodology", "calibration_methodology"})
 FIELD_VALUE_SHAPES["inputs"] += ' Include data_type, shape, unit, role, constraints, required_when and evidence_refs where established.'
 FIELD_VALUE_SHAPES["outputs"] += ' Include data_type, unit, currency, quotation_basis, sign_convention and evidence_refs where established.'
 FIELD_VALUE_SHAPES["sources"] += ' Local evidence may instead use source_type PDF, document_sha256, page, table and document_path; never fabricate a URL.'
@@ -327,7 +334,8 @@ def migrate_card(record: dict) -> dict:
             na = field in out.get("not_applicable", [])
             gap = field in out.get("not_determined", [])
             state = "not_applicable" if na else "partial" if gap and out[field] else "complete" if out[field] else "not_determined"
-            statuses[field] = {"status": state, "reason": "Carried forward from legacy evidence; new requirements not yet reviewed." if legacy else "Not yet established." if state != "complete" else ""}
+            stated = ((out.get("field_provenance") or {}).get(field) or {}).get("reason")
+            statuses[field] = {"status": state, "reason": stated if stated and state != "complete" else "Carried forward from legacy evidence; new requirements not yet reviewed." if legacy else "" if state == "complete" else "Not yet established."}
     out["not_determined"] = [f for f, m in statuses.items() if m["status"] == "not_determined"]
     out["not_applicable"] = [f for f, m in statuses.items() if m["status"] == "not_applicable"]
     return out
@@ -339,6 +347,8 @@ def validate_card(record: dict, *, approval: bool = False) -> list[str]:
     if record.get("schema_version") != SCHEMA_VERSION:
         issues.append("schema_version: expected 2")
     source_keys = {str(s.get(k)) for s in record.get("sources", []) for k in ("id", "uri", "url") if s.get(k)}
+    # A page an overview cited is a page a reviewer can open.
+    source_keys |= {str(u) for s in record.get("sources", []) for u in (s.get("cited_urls") or [])}
     for field in CORE_FIELDS:
         meta = record.get("field_status", {}).get(field, {})
         status = meta.get("status")
@@ -378,7 +388,12 @@ def validate_card(record: dict, *, approval: bool = False) -> list[str]:
             refs = item.get("evidence_refs") or item.get("evidence") or [item.get("evidence_ref")]
             if isinstance(refs, str): refs = [refs]
             refs = [r for r in refs if r]
-            refs += record.get("field_provenance", {}).get(field, {}).get("evidence_refs", [])
+            # A fresh record names field evidence by id (evidence_refs); one
+            # read back from the graph names it by URI (evidence). Reading only
+            # the first spelling flagged every shared-node field - instruments
+            # - as evidence-less the moment the record was stored.
+            provenance = record.get("field_provenance", {}).get(field, {})
+            refs += list(provenance.get("evidence_refs") or []) + list(provenance.get("evidence") or [])
             if status == "complete" and not refs:
                 issues.append(f"{path}: complete claim requires evidence")
             if any(ref not in source_keys for ref in refs):
@@ -449,17 +464,28 @@ def jaccard(left: Iterable[str], right: Iterable[str]) -> float:
 _SAFE_LOCAL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 
 
+def _safe_local_name(candidate: str) -> str:
+    # A name that starts with a digit - "2Y swap rate", "10Y yield", "3-factor
+    # model" - is a real name in this domain, and refusing it silently dropped
+    # the item (or, for a model label, raised at assembly after the research
+    # had been paid for). It is prefixed rather than refused.
+    if candidate and candidate[0].isdigit():
+        candidate = "N" + candidate
+    return candidate if _SAFE_LOCAL_NAME.fullmatch(candidate) else ""
+
+
 def local_name(raw: Any, *, fallback: str = "") -> str:
     """A URI-safe local name, or "" if `raw` cannot honestly become one.
 
     Returning "" rather than raising is deliberate: one unusable item must cost
     that item, not the whole record.
     """
-    candidate = pascal(raw)[:64]
-    if _SAFE_LOCAL_NAME.fullmatch(candidate):
+    # str(None) is "None", which passes every check and minted items literally
+    # named None. Absence has to stay absence here.
+    candidate = _safe_local_name(pascal(raw)[:64]) if raw is not None else ""
+    if candidate:
         return candidate
-    candidate = pascal(fallback)[:64]
-    return candidate if _SAFE_LOCAL_NAME.fullmatch(candidate) else ""
+    return _safe_local_name(pascal(fallback)[:64]) if fallback else ""
 
 
 # ---------------------------------------------------------------------------
@@ -494,6 +520,90 @@ def _is_name(text: str) -> bool:
             and not _LOOKS_LIKE_PROSE.search(text))
 
 
+# What an agent writes when it has nothing to list. Coerced as names these
+# became list items - a run recorded a calibration step called NotApplicable,
+# and three rounds saying "N/A" reached quorum on it as a fact - so a null-ish
+# name is refused as an item here, and the research layer reads the same words
+# as a not-applicable verdict instead (see model_research.run_overview).
+_NULLISH = frozenset({
+    "", "none", "null", "nil", "na", "n/a", "n.a", "not applicable",
+    "notapplicable", "not-applicable", "inapplicable", "does not apply",
+    "not relevant", "unknown", "not established", "not determined",
+    "not specified", "unspecified", "not found", "nothing", "no", "tbd", "-",
+})
+
+
+def is_nullish(text: Any) -> bool:
+    """Is this the absence of an answer written as if it were one?"""
+    if text is None:
+        return True
+    words = " ".join(str(text).casefold().replace("_", " ").split())
+    return words.strip(" .,;:!?()[]{}\"'") in _NULLISH
+
+
+def nullish_value(value: Any) -> bool:
+    """Is the WHOLE value a statement that there is nothing to list?
+
+    A null value is "not established" and an empty list is no answer; neither
+    is a verdict. A string saying "not applicable", or a list whose every item
+    says so, is one.
+    """
+    def stated(text: Any) -> bool:
+        # A blank is garbage, not a statement; only words make a verdict.
+        return text is not None and str(text).strip() != "" and is_nullish(text)
+
+    if isinstance(value, str):
+        return stated(value)
+    if isinstance(value, dict):
+        value = [value]
+    if isinstance(value, (list, tuple)) and value:
+        return all(
+            stated(one) if isinstance(one, str)
+            else isinstance(one, dict) and stated(
+                one.get("local_name") or one.get("name") or one.get("label")
+                or one.get("value"))
+            for one in value
+        )
+    return False
+
+
+# The keys an agent wraps a list in when it ignores the contract. One round
+# answering {"items": [...]} carried a complete, correct list and counted as
+# no answer at all, because nothing unwrapped it.
+_WRAPPER_KEYS = ("items", "values", "list", "entries", "results", "data")
+
+
+def unwrap_value(field: str, value: Any) -> Any:
+    """A list an agent wrapped in an object, unwrapped; anything else as is."""
+    if not isinstance(value, dict) or field in IDENTITY_FIELDS:
+        return value
+    for key in (field, *_WRAPPER_KEYS):
+        if isinstance(value.get(key), list):
+            return value[key]
+    lists = [inner for inner in value.values() if isinstance(inner, list)]
+    if len(value) == 1 and len(lists) == 1:
+        return lists[0]
+    return value
+
+
+def _as_order(value: Any) -> Optional[int]:
+    """A step order as the positive integer the schema wants, or None.
+
+    Agents write "1", 1.0 and true. Stored as written, a string order beside an
+    integer one made the record unreadable: the item sort compared them and
+    the whole workbench export died on one model's one step.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    try:
+        number = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return int(number) if number.is_integer() and number >= 1 else None
+
+
 def _coerce_item(field: str, item: Any) -> Optional[dict]:
     """One list entry -> {local_name, label, definition, ...}, or None.
 
@@ -503,7 +613,7 @@ def _coerce_item(field: str, item: Any) -> Optional[dict]:
     """
     if isinstance(item, str):
         label = _clean_text(item, limit=200)
-        if not _is_name(label):
+        if not _is_name(label) or is_nullish(label):
             return None
         name = local_name(label)
         return {"local_name": name, "label": label, "definition": ""} if name else None
@@ -511,9 +621,12 @@ def _coerce_item(field: str, item: Any) -> Optional[dict]:
     if not isinstance(item, dict):
         return None
 
-    raw_name = (item.get("local_name") or item.get("name") or item.get("symbol")
-                or item.get("parameter") or item.get("label") or item.get("value"))
+    raw_name = next((item.get(key) for key in
+                     ("local_name", "name", "symbol", "parameter", "label", "value")
+                     if item.get(key) and not is_nullish(item.get(key))), None)
     label = _clean_text(item.get("label") or raw_name, limit=200)
+    if is_nullish(label):
+        label = _clean_text(raw_name, limit=200)
     name = local_name(raw_name, fallback=label)
     if not name or not label:
         return None
@@ -547,6 +660,12 @@ def _coerce_item(field: str, item: Any) -> Optional[dict]:
     for key in STRUCTURED_KEYS:
         if key in item:
             out[key] = copy.deepcopy(item[key])
+    if "order" in out:
+        order = _as_order(out["order"])
+        if order is None:
+            del out["order"]
+        else:
+            out["order"] = order
     return out
 
 
@@ -616,6 +735,7 @@ def coerce_value(field: str, value: Any) -> Any:
         text = _clean_text(value, limit=_MAX_DEFINITION if field == "definition" else 200)
         return text or None
 
+    value = unwrap_value(field, value)
     if isinstance(value, (str, dict)):
         value = [value]
     if not isinstance(value, (list, tuple)):
@@ -637,6 +757,12 @@ def coerce_value(field: str, value: Any) -> Any:
         out.append(coerced)
     if len(out) > MAX_ITEMS.get(field, 100):
         raise ValueError(f"{field}: exceeds supported item count; split the request, nothing was saved")
+    # Steps are ordered by the list the agent wrote. When any step arrived
+    # without a usable order, the list position is the only order there is,
+    # and numbering by it is reading the answer, not inventing one.
+    if field in ORDERED_FIELDS and out and any("order" not in item for item in out):
+        for index, item in enumerate(out, start=1):
+            item["order"] = index
     return out or None
 
 

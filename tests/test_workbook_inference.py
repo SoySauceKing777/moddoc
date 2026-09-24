@@ -313,3 +313,60 @@ def test_a_failed_inference_still_returns_a_usable_record_shape(inspected, tmp_p
     assert result["inferred_model_name"] is None
     assert result["state"] == "needs_review"
     assert "refusal" in result["inference"]["error"]
+
+
+# ---------------------------------------------------------------------------
+# Cache integrity: a tightened decision contract must never permanently fail
+# the workbooks whose records it now refuses, and distinct workbooks must not
+# queue behind each other's provider calls.
+# ---------------------------------------------------------------------------
+
+def test_validator_version_is_part_of_the_cache_key(inspected, tmp_path, monkeypatch):
+    calls = provide(monkeypatch)
+    store = Store(tmp_path / "s.sqlite")
+    first = wi.infer(inspected, store)
+    monkeypatch.setattr(wi, "VALIDATOR_VERSION", wi.VALIDATOR_VERSION + ".tightened")
+    second = wi.infer(inspected, store)
+    assert len(calls) == 2
+    assert second["id"] != first["id"]
+
+
+def test_a_poisoned_cached_decision_is_a_miss_not_a_permanent_failure(inspected, tmp_path, monkeypatch):
+    """A cached record the current validator refuses must trigger a fresh
+    provider call. The immutable store may refuse to overwrite the record;
+    the fresh decision still answers, uncached."""
+    calls = provide(monkeypatch)
+    store = Store(tmp_path / "s.sqlite")
+    first = wi.infer(inspected, store)
+    poisoned = {**first, "decision": {**first["decision"], "status": "nonsense"}}
+    store.get = lambda kind, identifier: dict(poisoned)
+    second = wi.infer(inspected, store)
+    assert len(calls) == 2
+    assert "error" not in second
+    assert second["decision"]["status"] == "identified"
+    assert second["cached"] is False
+
+
+def test_distinct_workbooks_do_not_queue_behind_each_others_agent_calls(inspected, tmp_path, monkeypatch):
+    import threading
+
+    overlap = threading.Barrier(2, timeout=10)
+
+    def provider(request, config):
+        # Both provider calls must be in flight at once; a global lock would
+        # deadlock this barrier and fail the inference with its timeout.
+        overlap.wait()
+        return {"decision": decision(), "cost_usd": .01, "turns": 1}
+    monkeypatch.setattr(wi, "call_agent", provider)
+    store = Store(tmp_path / "s.sqlite")
+    other = copy.deepcopy(inspected)
+    other["workbook_sha256"] = "f" * 64
+    results = [None, None]
+
+    def run(slot, inspection):
+        results[slot] = wi.infer(inspection, store)
+    threads = [threading.Thread(target=run, args=(i, s)) for i, s in enumerate((inspected, other))]
+    for t in threads: t.start()
+    for t in threads: t.join(timeout=30)
+    assert all(r is not None and "error" not in r for r in results)
+    assert results[0]["id"] != results[1]["id"]

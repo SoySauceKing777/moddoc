@@ -175,3 +175,21 @@ def test_listing_covers_both_partitions_without_duplicating_a_model():
     cards = mc.list_cards()
     assert len({c["card_id"] for c in cards}) == len(cards)
     assert {c["partition"] for c in cards} <= {"draft", "approved"}
+
+
+def test_an_adapter_finds_its_card_under_the_researched_canonical_name():
+    """A short adapter label and the canonical model name research resolves are
+    the same theory. Matching stays exact - registered names only, never a
+    substring."""
+    import model_graph as mg
+    import model_schema as ms
+    from model_cards import adapter_card_names, ensure_adapter_card
+    canonical = "Hazard-Rate (Reduced-Form Intensity) Model for CDS Pricing"
+    assert canonical.casefold() in adapter_card_names("cds_hazard_rate")
+    assert "hazard-rate cds" in adapter_card_names("cds_hazard_rate")
+    assert "black" not in adapter_card_names("cds_hazard_rate")
+    mg.write_record(ms.migrate_card({"label": canonical,
+                                     "definition": "Reduced-form default intensity CDS valuation.",
+                                     "review_status": "Draft"}))
+    card = ensure_adapter_card("cds_hazard_rate")
+    assert card["label"] == canonical

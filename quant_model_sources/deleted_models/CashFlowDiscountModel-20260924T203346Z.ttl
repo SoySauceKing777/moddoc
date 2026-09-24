@@ -1,0 +1,237 @@
+# Deleted model: Cash flow discount model
+# Deleted by:    TafaraKanyemba
+# Deleted at:    2026-09-24T20:33:46.668092+00:00
+# Partitions:    draft
+#
+# Every triple the model owned, as it stood. To restore it, parse this
+# file into the partition it came from.
+
+@prefix dct: <http://purl.org/dc/terms/> .
+@prefix qf: <http://learning.local/quantmodel#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+qf:CashFlowDiscountModel a qf:QuantitativeModel ;
+    rdfs:label "Cash flow discount model" ;
+    qf:draftedBy "model_research/claude-sonnet-5" ;
+    qf:fieldNotDetermined "assumptions",
+        "calibration_parameters",
+        "limitations",
+        "outputs" ;
+    qf:fieldProvenance qf:CashFlowDiscountModel_Prov_Equations,
+        qf:CashFlowDiscountModel_Prov_Inputs,
+        qf:CashFlowDiscountModel_Prov_Instruments ;
+    qf:hasEquation qf:CashFlowDiscountModel_Eq_CashFlowDiscountFormula,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlow,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlowStream,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlows,
+        qf:CashFlowDiscountModel_Eq_PresentValueOfSingleCashFlow ;
+    qf:hasInput qf:CashFlowDiscountModel_In_EurFundingCurve,
+        qf:CashFlowDiscountModel_In_Euribor3mCurve,
+        qf:CashFlowDiscountModel_In_Euribor6mCurve,
+        qf:CashFlowDiscountModel_In_HkdSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_JpySwapZeroCurve,
+        qf:CashFlowDiscountModel_In_NokSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_PrimeSwapZeroCurve,
+        qf:CashFlowDiscountModel_In_RmbZeroFundingCurve,
+        qf:CashFlowDiscountModel_In_UsdFundingCurve,
+        qf:CashFlowDiscountModel_In_UsdFvaCurve,
+        qf:CashFlowDiscountModel_In_UsdLibor3mCurve,
+        qf:CashFlowDiscountModel_In_UsdLibor6mCurve ;
+    qf:hasSource qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f,
+        qf:CashFlowDiscountModel_Ev_Local1 ;
+    qf:pricesInstrument qf:Instrument_Depo,
+        qf:Instrument_FRA,
+        qf:Instrument_Guarantee,
+        qf:Instrument_IRS,
+        qf:Instrument_InterestRateFuturesIRF,
+        qf:Instrument_RepoBD ;
+    qf:reviewStatus qf:NeedsReview ;
+    skos:definition "The Cash flow discount model, extracted from a bounded set of local source documents." .
+
+qf:CashFlowDiscountModel_Eq_CashFlowDiscountFormula a qf:Equation ;
+    rdfs:label "cash flow discount formula" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The value of an asset is the sum over all forecast periods of each period's cash flow divided by (1 + discount rate) raised to the power of the number of periods until that cash flow occurs." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlow a qf:Equation ;
+    rdfs:label "present value of cash flow" ;
+    qf:latex "PV = \\dfrac{CF}{(1+r)^n}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The present value of a single future cash flow equals that cash flow divided by one plus the discount rate raised to the power of the number of periods until it is received." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlowStream a qf:Equation ;
+    rdfs:label "present value of a cash flow stream" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\dfrac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The total present value of a series of future cash flows is the sum of each individual cash flow discounted back to the present at rate r over its respective number of periods." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfCashFlows a qf:Equation ;
+    rdfs:label "present value of cash flows" ;
+    qf:latex "PV = \\sum_{t=1}^{n} \\frac{CF_t}{(1+r)^t}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The intrinsic value of an asset or company is the sum of its expected future cash flows, each discounted back to the present using a discount rate that accounts for the time value of money and risk." .
+
+qf:CashFlowDiscountModel_Eq_PresentValueOfSingleCashFlow a qf:Equation ;
+    rdfs:label "present value of a single cash flow" ;
+    qf:latex "PV = \\dfrac{CF}{(1+r)^n}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f ;
+    skos:definition "The value today of one future cash flow, found by dividing that cash flow by one plus the discount rate raised to the number of periods until it is received." .
+
+qf:CashFlowDiscountModel_Ev_Local1 a qf:Evidence ;
+    qf:claimText "Local source document retained for review." ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "supporting" ;
+    qf:sourceType qf:LocalSourceDocument ;
+    qf:sourceURL "https://learning.local/quantmodel/source/52e5d67cbd-2.-Cash-Flow-Discount-Model.pdf"^^xsd:anyURI ;
+    dct:title "52e5d67cbd-2.-Cash-Flow-Discount-Model.pdf" .
+
+qf:CashFlowDiscountModel_In_EurFundingCurve a qf:ModelInput ;
+    rdfs:label "EUR funding curve" ;
+    qf:concept qf:Concept_EurFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_Euribor3mCurve a qf:ModelInput ;
+    rdfs:label "EURIBOR 3M curve" ;
+    qf:concept qf:Concept_Euribor3mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_Euribor6mCurve a qf:ModelInput ;
+    rdfs:label "EURIBOR 6M curve" ;
+    qf:concept qf:Concept_Euribor6mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_HkdSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "HKD swap zero curve" ;
+    qf:concept qf:Concept_HkdSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_JpySwapZeroCurve a qf:ModelInput ;
+    rdfs:label "JPY swap zero curve" ;
+    qf:concept qf:Concept_JpySwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_NokSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "NOK swap zero curve" ;
+    qf:concept qf:Concept_NokSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2014." .
+
+qf:CashFlowDiscountModel_In_PrimeSwapZeroCurve a qf:ModelInput ;
+    rdfs:label "Prime swap zero curve" ;
+    qf:concept qf:Concept_PrimeSwapZeroCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2017." .
+
+qf:CashFlowDiscountModel_In_RmbZeroFundingCurve a qf:ModelInput ;
+    rdfs:label "RMB zero funding curve" ;
+    qf:concept qf:Concept_RmbZeroFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_UsdFundingCurve a qf:ModelInput ;
+    rdfs:label "USD funding curve" ;
+    qf:concept qf:Concept_UsdFundingCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, noted as low risk and validated in 2015." .
+
+qf:CashFlowDiscountModel_In_UsdFvaCurve a qf:ModelInput ;
+    rdfs:label "USD FVA curve" ;
+    qf:concept qf:Concept_UsdFvaCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_UsdLibor3mCurve a qf:ModelInput ;
+    rdfs:label "USD LIBOR 3M curve" ;
+    qf:concept qf:Concept_UsdLibor3mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_In_UsdLibor6mCurve a qf:ModelInput ;
+    rdfs:label "USD LIBOR 6M curve" ;
+    qf:concept qf:Concept_UsdLibor6mCurve ;
+    skos:definition "A curve listed in the document as a model used as an input to the Cash Flow Discount Model, with model risk and validation status marked as not applicable (NA)." .
+
+qf:CashFlowDiscountModel_Prov_Equations a qf:FieldProvenance ;
+    qf:consensusAgreement 2 ;
+    qf:consensusRounds 10 ;
+    qf:crossExaminationStatus "supported" ;
+    qf:field "equations" ;
+    qf:method "agent" ;
+    qf:provenanceDiagnostics "{\"agreement\": 2, \"citation_domains\": [\"biz.libretexts.org\", \"corporatefinanceinstitute.com\", \"ecampusontario.pressbooks.pub\", \"en.wikipedia.org\", \"openstax.org\", \"www.coursera.org\", \"www.wallstreetmojo.com\"], \"cross_examination_calls\": 2, \"cross_examination_cost_usd\": 0.2253808, \"cross_examination_status\": \"supported\", \"error\": null, \"item_evidence\": [{\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"CFI's DCF guide explicitly shows the single-period term CF1/(1+r)^1, the n=1 special case of PV = CF/(1+r)^n, matching this claim.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://www.wallstreetprep.com/knowledge/present-value-pv/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"The single-cash-flow present value formula PV = CF/(1+r)^n is confirmed as the standard time-value-of-money building block by multiple educational finance sources.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/present-value-pv/\"}], \"item\": {\"definition\": \"The value today of one future cash flow, found by dividing that cash flow by one plus the discount rate raised to the number of periods until it is received.\", \"label\": \"present value of a single cash flow\", \"latex\": \"PV = \\\\dfrac{CF}{(1+r)^n}\", \"local_name\": \"PresentValueOfSingleCashFlow\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://en.wikipedia.org/wiki/Discounted_cash_flow\"], \"reason\": \"CFI's DCF guide states the formula as DCF = \\u03a3 [CF_t/(1+r)^t], which is identical to the claimed stream present-value equation.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"], \"reason\": \"NYU Stern's Damodaran valuation notes explicitly compute firm value as CF1/(1+r)^1 + CF2/(1+r)^2 + ..., matching the summation formula PV = \\u03a3 CF_t/(1+r)^t.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"}], \"item\": {\"definition\": \"The total present value of a series of future cash flows is the sum of each individual cash flow discounted back to the present at rate r over its respective number of periods.\", \"label\": \"present value of a cash flow stream\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\dfrac{CF_t}{(1+r)^t}\", \"local_name\": \"PresentValueOfCashFlowStream\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"], \"reason\": \"The same \\u03a3 CF_t/(1+r)^t formula given by CFI and echoed in Damodaran's valuation notes is used generically as 'the' cash flow discount formula for valuing an asset over its life.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}, {\"citations\": [\"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\", \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"], \"reason\": \"Corporate Finance Institute's DCF guide states the identical summation formula PV = \\u03a3 CF_t/(1+r)^t as the core DCF valuation equation.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"}], \"item\": {\"definition\": \"The value of an asset is the sum over all forecast periods of each period's cash flow divided by (1 + discount rate) raised to the power of the number of periods until that cash flow occurs.\", \"label\": \"cash flow discount formula\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\frac{CF_t}{(1+r)^t}\", \"local_name\": \"CashFlowDiscountFormula\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"], \"reason\": \"Damodaran's notes describe present value of a single expected cash flow via discounting by (1+r) to the relevant power, consistent with PV = CF/(1+r)^n.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/dcfallA2pg.pdf\"}, {\"citations\": [\"https://www.wallstreetprep.com/knowledge/present-value-pv/\", \"https://www.pearson.com/channels/financial-accounting/asset/24004615/calculating-the-present-value-of-a-future-cas\"], \"reason\": \"This is the same single-period present value equation confirmed across finance references as PV = CF/(1+r)^n.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://www.wallstreetprep.com/knowledge/present-value-pv/\"}], \"item\": {\"definition\": \"The present value of a single future cash flow equals that cash flow divided by one plus the discount rate raised to the power of the number of periods until it is received.\", \"label\": \"present value of cash flow\", \"latex\": \"PV = \\\\dfrac{CF}{(1+r)^n}\", \"local_name\": \"PresentValueOfCashFlow\"}, \"status\": \"supported\"}, {\"checks\": [{\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"], \"reason\": \"Damodaran states that 'the value of an asset is the present value of its expected future cash flows,' discounted at a risk-adjusted rate, matching PV = \\u03a3 CF_t/(1+r)^t as the intrinsic-value formula.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/cf2E/val.pdf\"}, {\"citations\": [\"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\", \"https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/\"], \"reason\": \"The intrinsic-value framing (sum of discounted expected future cash flows) matches Damodaran's DCF valuation notes and CFI's summation formula, with no source disputing this characterization.\", \"value\": \"supported\", \"verdict\": \"supported\", \"verified_url\": \"https://pages.stern.nyu.edu/~adamodar/pdfiles/eqnotes/dcfallOld.pdf\"}], \"item\": {\"definition\": \"The intrinsic value of an asset or company is the sum of its expected future cash flows, each discounted back to the present using a discount rate that accounts for the time value of money and risk.\", \"label\": \"present value of cash flows\", \"latex\": \"PV = \\\\sum_{t=1}^{n} \\\\frac{CF_t}{(1+r)^t}\", \"local_name\": \"PresentValueOfCashFlows\"}, \"status\": \"supported\"}], \"item_statuses\": {\"supported\": 5}, \"quorum\": 6, \"rounds_answered\": 4, \"rounds_completed\": 10, \"rounds_requested\": 10}" ;
+    qf:sourceEvidence qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f .
+
+qf:CashFlowDiscountModel_Prov_Inputs a qf:FieldProvenance ;
+    qf:field "inputs" ;
+    qf:method "agent" .
+
+qf:CashFlowDiscountModel_Prov_Instruments a qf:FieldProvenance ;
+    qf:field "instruments" ;
+    qf:method "agent" .
+
+qf:Concept_EurFundingCurve a qf:Concept ;
+    rdfs:label "EurFundingCurve" .
+
+qf:Concept_Euribor3mCurve a qf:Concept ;
+    rdfs:label "Euribor3mCurve" .
+
+qf:Concept_Euribor6mCurve a qf:Concept ;
+    rdfs:label "Euribor6mCurve" .
+
+qf:Concept_HkdSwapZeroCurve a qf:Concept ;
+    rdfs:label "HkdSwapZeroCurve" .
+
+qf:Concept_JpySwapZeroCurve a qf:Concept ;
+    rdfs:label "JpySwapZeroCurve" .
+
+qf:Concept_NokSwapZeroCurve a qf:Concept ;
+    rdfs:label "NokSwapZeroCurve" .
+
+qf:Concept_PrimeSwapZeroCurve a qf:Concept ;
+    rdfs:label "PrimeSwapZeroCurve" .
+
+qf:Concept_RmbZeroFundingCurve a qf:Concept ;
+    rdfs:label "RmbZeroFundingCurve" .
+
+qf:Concept_UsdFundingCurve a qf:Concept ;
+    rdfs:label "UsdFundingCurve" .
+
+qf:Concept_UsdFvaCurve a qf:Concept ;
+    rdfs:label "UsdFvaCurve" .
+
+qf:Concept_UsdLibor3mCurve a qf:Concept ;
+    rdfs:label "UsdLibor3mCurve" .
+
+qf:Concept_UsdLibor6mCurve a qf:Concept ;
+    rdfs:label "UsdLibor6mCurve" .
+
+qf:Instrument_Depo a qf:Instrument ;
+    rdfs:label "Depo" .
+
+qf:Instrument_FRA a qf:Instrument ;
+    rdfs:label "FRA" .
+
+qf:Instrument_Guarantee a qf:Instrument ;
+    rdfs:label "Guarantee" .
+
+qf:Instrument_IRS a qf:Instrument ;
+    rdfs:label "IRS" .
+
+qf:Instrument_InterestRateFuturesIRF a qf:Instrument ;
+    rdfs:label "Interest Rate Futures (IRF)" .
+
+qf:Instrument_RepoBD a qf:Instrument ;
+    rdfs:label "Repo BD" .
+
+qf:CashFlowDiscountModel_Ev_AioE4c074d99b3f a qf:Evidence ;
+    qf:citedPage "https://biz.libretexts.org/Bookshelves/Finance/Introduction_to_Investments_(Paiano)/02:_Chapter_2/04:_Fundamental_Analysis-_Valuation_Models/4.03:_New_Page"^^xsd:anyURI,
+        "https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/"^^xsd:anyURI,
+        "https://ecampusontario.pressbooks.pub/financemath/chapter/5-3-discounted-cash-flow-dcf-formula-approach/"^^xsd:anyURI,
+        "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI,
+        "https://openstax.org/books/principles-finance/pages/11-3-discounted-cash-flow-dcf-model"^^xsd:anyURI,
+        "https://www.coursera.org/articles/discounted-cash-flow"^^xsd:anyURI,
+        "https://www.wallstreetmojo.com/dcf-discounted-cash-flow-formula/"^^xsd:anyURI ;
+    qf:claimText "The Cash Flow Discount Model (i.e., the discounted cash flow / DCF valuation model) is governed by the rule that the present value of an asset equals the sum, over all future periods, of each period's expected cash flow divided by one plus a discount rate raised to the power of the number of periods elapsed. In other words: today's value of a future cash flow shrinks geometrically the further out in time it occurs and the higher the discount rate applied, and the total value of a stream of cash flows is the sum of these individually discounted amounts. For a single cash flow CF occurring n periods from now at discount rate r, PV = CF/(1+r)^n; for a series of cash flows CF_1, CF_2, ..., CF_n received at the end of each period, the total present value is the sum PV = CF_1/(1+r)^1 + CF_2/(1+r)^2 + ... + CF_n/(1+r)^n. All web results describing a 'cash flow discount model' in a finance context point to this same standard discounted-cash-flow (DCF) valuation formula (present value of future cash flows discounted at a rate reflecting risk/cost of capital); no distinct, differently-named 'Cash flow discount model' with separate stochastic dynamics (e.g., an SDE-based model) was found in the search results, so this is presented as the general DCF present-value relation rather than a model-specific stochastic process. [AI Overview consensus: 2 of 10 independently phrased questions agreed; pages cited: https://en.wikipedia.org/wiki/Discounted_cash_flow, https://biz.libretexts.org/Bookshelves/Finance/Introduction_to_Investments_(Paiano)/02:_Chapter_2/04:_Fundamental_Analysis-_Valuation_Models/4.03:_New_Page, https://corporatefinanceinstitute.com/resources/valuation/dcf-formula-guide/, https://www.wallstreetmojo.com/dcf-discounted-cash-flow-formula/]" ;
+    qf:retrievalDate "2026-09-21"^^xsd:date ;
+    qf:sourceRole "discovery" ;
+    qf:sourceType qf:AIOverview ;
+    qf:sourceURL "https://en.wikipedia.org/wiki/Discounted_cash_flow"^^xsd:anyURI ;
+    dct:creator "Search AI Overview (web-grounded synthesis)" ;
+    dct:title "AI Overview consensus: equations of the Cash flow discount model" .
+

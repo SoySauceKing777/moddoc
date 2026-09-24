@@ -122,3 +122,62 @@ def test_the_store_leaves_an_existing_database_and_its_tables_alone(tmp_path):
 def test_every_declared_kind_can_actually_be_written(store):
     for kind in sorted(KINDS):
         assert store.put(kind, {"probe": True}, f"probe-{kind}")["id"] == f"probe-{kind}"
+
+
+# ---------------------------------------------------------------------------
+# transact: the primitive that stops two writers resurrecting each other.
+# ---------------------------------------------------------------------------
+
+def test_transact_is_atomic_under_concurrent_writers(tmp_path):
+    import threading
+
+    from workbench_store import Store
+    store = Store(tmp_path / "s.sqlite")
+    store.put("job", {"state": "running", "count": 0}, "job-1")
+
+    def bump():
+        for _ in range(25):
+            store.transact("job", "job-1", lambda r: {**r, "count": r["count"] + 1})
+    threads = [threading.Thread(target=bump) for _ in range(4)]
+    for t in threads: t.start()
+    for t in threads: t.join(timeout=60)
+    assert store.get("job", "job-1")["count"] == 100
+
+
+def test_transact_refuses_immutable_kinds_and_rolls_back_refusals(tmp_path):
+    import pytest
+
+    from workbench_store import Store
+    store = Store(tmp_path / "s.sqlite")
+    store.put("report", {"body": "frozen"}, "r-1")
+    with pytest.raises(ValueError):
+        store.transact("report", "r-1", lambda r: {**r, "body": "changed"})
+    store.put("job", {"state": "running"}, "j-1")
+
+    def refuse(record):
+        raise ValueError("no")
+    with pytest.raises(ValueError):
+        store.transact("job", "j-1", refuse)
+    assert store.get("job", "j-1")["state"] == "running"
+
+
+def test_a_terminal_job_cannot_be_resurrected(tmp_path):
+    import pytest
+
+    from workbench_store import Store
+    from workflow_service import update_job
+    store = Store(tmp_path / "s.sqlite")
+    store.put("job", {"state": "interrupted", "events": []}, "j-1")
+    with pytest.raises(ValueError):
+        update_job(store, "j-1", {"state": "running"})
+    with pytest.raises(ValueError):
+        update_job(store, "j-1", {"state": "completed", "run_id": "r"})
+    assert store.get("job", "j-1")["state"] == "interrupted"
+
+
+def test_the_store_runs_in_wal_mode_persistently(tmp_path):
+    from workbench_store import Store
+    Store(tmp_path / "s.sqlite")
+    reopened = Store(tmp_path / "s.sqlite")
+    with reopened.connect() as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"

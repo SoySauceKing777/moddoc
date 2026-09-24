@@ -3,6 +3,7 @@ from __future__ import annotations
 import gc
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -43,6 +44,11 @@ OUTPUT_ALIASES = {"declared_value": ["value", "price", "model value", "model pri
                                      "computed value", "calculated value", "declared value",
                                      "npv", "present value", "fair value", "premium", "result"]}
 MAX_CASES = 500
+
+
+class ExcelUnavailable(RuntimeError):
+    """The Excel environment failed, not the workbook: a rerunnable blocked
+    check, never a verdict on the model's implementation."""
 MAX_HEADER_SCAN_ROWS = 200
 MAX_EVIDENCE_CELLS = 1200
 MAX_EVIDENCE_CHARS = 140000
@@ -143,12 +149,12 @@ def plausible_input(parameter, value):
     return numeric(value)
 
 
-def dependency_cells(reference, sheet, named_ranges=None):
+def dependency_cells(reference, sheet, named_ranges=None, dropped=None):
     """Resolve bounded ranges/names as well as scalar references for provenance tracing."""
     from openpyxl.utils.cell import range_boundaries, get_column_letter
     if reference in (named_ranges or {}):
         result = []
-        for item in named_ranges[reference]: result += dependency_cells(item['range'], item['sheet'])
+        for item in named_ranges[reference]: result += dependency_cells(item['range'], item['sheet'], dropped=dropped)
         return result
     if '!' in reference:
         sheet, reference = reference.rsplit('!', 1)
@@ -156,22 +162,76 @@ def dependency_cells(reference, sheet, named_ranges=None):
     reference = reference.replace('$', '').upper()
     if not re.fullmatch(r'[A-Z]{1,3}[1-9]\d*(?::[A-Z]{1,3}[1-9]\d*)?', reference): return []
     left, top, right, bottom = range_boundaries(reference)
-    if (right-left+1)*(bottom-top+1) > 10000: return []
+    if (right-left+1)*(bottom-top+1) > 10000:
+        if dropped is not None: dropped.append(f'{sheet}!{reference}')
+        return []
     return [(sheet, f'{get_column_letter(c)}{r}') for r in range(top,bottom+1) for c in range(left,right+1)]
 
 
-def trace_output(inspection, output):
+def trace_output(inspection, output, notes=None):
+    """Walk the output's dependency closure. Limits that CUT the walk are not
+    silent: `notes`, when given, records exactly what provenance was lost."""
     formulas = {(f['sheet'], f['cell']): f for f in inspection['formulas']}
     pending, visited = [(output['sheet'], output['cell'])], set()
-    while pending and len(visited) < 20000:
+    dropped = [] if notes is not None else None
+    while pending:
+        if len(visited) >= 20000:
+            if notes is not None:
+                notes.append('Output dependency trace stopped at 20000 cells; provenance beyond that point is not established')
+            break
         key = pending.pop()
         if key in visited: continue
         visited.add(key)
         formula = formulas.get(key)
         if formula:
             for reference in formula['dependencies']:
-                pending.extend(dependency_cells(reference, key[0], inspection.get('named_ranges')))
+                pending.extend(dependency_cells(reference, key[0], inspection.get('named_ranges'), dropped))
+    if dropped:
+        shown = sorted(set(dropped))[:5]
+        notes.append('Dependency ranges above 10000 cells were not traced: ' + ', '.join(shown)
+                     + ('' if len(set(dropped)) <= 5 else f' and {len(set(dropped))-5} more'))
     return visited
+
+
+def detect_cycles(formulas, named_ranges, budget=50000, report=5):
+    """Static circular-reference detection over the formula dependency graph.
+
+    Excel with DisplayAlerts off resolves a cycle to whatever iteration left
+    behind, and that number passes every downstream numeric check - so a cycle
+    must be found here, before anything trusts a recalculated value.
+    """
+    keys = {(f['sheet'], f['cell']) for f in formulas}
+    graph = {}
+    for f in formulas:
+        edges = []
+        for reference in f['dependencies']:
+            edges += [k for k in dependency_cells(reference, f['sheet'], named_ranges) if k in keys]
+        graph[(f['sheet'], f['cell'])] = edges
+    color, cycles = {}, []
+    for start in graph:
+        if start in color or len(cycles) >= report: continue
+        stack, path = [(start, iter(graph[start]))], [start]
+        color[start] = 'active'
+        while stack:
+            node, edges = stack[-1]
+            advanced = False
+            for child in edges:
+                budget -= 1
+                if budget <= 0: return cycles
+                if color.get(child) == 'active':
+                    loop = path[path.index(child):] + [child]
+                    cycles.append(loop)
+                elif child not in color:
+                    color[child] = 'active'
+                    path.append(child)
+                    stack.append((child, iter(graph[child])))
+                    advanced = True
+                    break
+            if not advanced:
+                stack.pop()
+                color[node] = 'done'
+                if path and path[-1] == node: path.pop()
+    return cycles
 
 
 def infer_option_model(formulas, inputs, axis):
@@ -264,13 +324,25 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
     path = Path(path)
     if path.suffix.lower() != ".xlsx": raise ValueError("Only formula-based .xlsx workbooks are supported")
     if path.stat().st_size > 50*1024*1024: raise ValueError("Workbook exceeds 50 MB")
-    with zipfile.ZipFile(path) as archive:
-        names = archive.namelist()
-        if sum(i.file_size for i in archive.infolist()) > 200*1024*1024: raise ValueError("Expanded workbook exceeds limit")
-        if any(any(x in n.lower() for x in ("externallinks/", "vbaproject", "connections.xml", "macrosheets/", "embeddings/")) for n in names):
-            raise ValueError("Macros, embedded objects, external links and connections are unsupported")
-    wb = load_workbook(path, data_only=False, keep_links=False)
+    # An encrypted .xlsx is an OLE compound file, not a zip: BadZipFile here
+    # is a submission fault the uploader can act on, never a server fault.
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [n.lower() for n in archive.namelist()]
+            if sum(i.file_size for i in archive.infolist()) > 200*1024*1024: raise ValueError("Expanded workbook exceeds limit")
+        if any(any(x in n for x in ("externallinks/", "vbaproject", "connections.xml", "macrosheets/",
+                                    "embeddings/", "activex", "customui", "querytables/", ".xlbin")) for n in names):
+            raise ValueError("Macros, ActiveX, custom UI, query tables, embedded objects, external links and connections are unsupported")
+        wb = load_workbook(path, data_only=False, keep_links=False)
+    except ValueError: raise
+    except Exception as exc:
+        raise ValueError("Not a readable .xlsx workbook (corrupt, password-protected, or not an xlsx)") from exc
     formulas, blocked, inputs = [], [], {}
+    # Passive content Excel cannot execute under forced macro-disable, but a
+    # reviewer should still see it named rather than discover it later.
+    for part, label in (("pivotcache", "pivot-cache"), ("customxml", "custom XML")):
+        if any(part in n for n in names):
+            blocked.append(f"Workbook carries {label} content; inert under AutomationSecurity=3 but requires review")
     evidence_cells, evidence_chars, omitted_cells = [], 0, 0
     evidence_truncated = False
     try:
@@ -347,6 +419,10 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
                 bucket = inputs.setdefault(parameter, [])
                 candidate = {'sheet': cell.parent.title, 'cell': cell.coordinate, 'value': value, 'scale': 1, 'number_format': cell.number_format}
                 if not any((v['sheet'],v['cell']) == (candidate['sheet'],candidate['cell']) for v in bucket): bucket.append(candidate)
+        for cycle in detect_cycles(formulas, named_ranges):
+            shown = [f"{s}!{c}" for s, c in cycle[:10]]
+            if len(cycle) > 10: shown.append("...")
+            blocked.append("Circular reference: " + " -> ".join(shown))
         # Structural ambiguity is kept apart from `ambiguous_inputs`, whose
         # meaning ("this parameter matched more than one cell") the workbench
         # renders as fixed prose.
@@ -481,35 +557,73 @@ def validate_binding(path, binding, inputs=None):
     return validate_binding_structure(path, binding) + validate_case_inputs(binding, inputs)
 
 
+# Every disposable Excel copy lives under one parent, beside a pid.json naming
+# the EXCEL.EXE it belongs to, so a killed worker's leftovers are findable and
+# the sweep never has to guess which Excel process is whose.
+EXCEL_TMP = Path(__file__).parent / "output" / "workbench" / "excel-tmp"
+
+
 def _remove_when_released(directory, timeout=30):
     """Delete the disposable copy once Excel has let go of it.
 
     A workbook copy is a copy of someone's model, so it is not left behind and
-    the failure to remove one is not swallowed. Excel exits asynchronously, so
-    this waits for it rather than deleting on the first attempt or passing
-    `ignore_cleanup_errors`.
+    a failure to remove one is reported. It is reported as a WARNING on the
+    result, though: a completed recalculation is not turned into a failure by
+    its own housekeeping.
     """
     deadline = time.monotonic() + timeout
     while True:
         try:
             shutil.rmtree(directory)
-            return
-        except OSError:
+            return None
+        except OSError as exc:
             if time.monotonic() >= deadline:
-                raise
+                return f"Disposable copy could not be removed ({directory}): {exc}"
             time.sleep(0.25)
 
 
+def sweep_excel_leftovers():
+    """Kill recorded stale EXCEL.EXE processes and remove their leftover copies.
+
+    Only PIDs this framework recorded, and only when the process is still an
+    EXCEL.EXE - never a scan of the process table. Directories younger than
+    ten minutes may belong to a live worker and are left alone.
+    """
+    if os.name != "nt" or not EXCEL_TMP.exists(): return []
+    removed = []
+    for directory in EXCEL_TMP.iterdir():
+        try:
+            if time.time() - directory.stat().st_mtime < 600: continue
+        except OSError: continue
+        pidfile = directory / "pid.json"
+        pid = None
+        try:
+            if pidfile.exists(): pid = json.loads(pidfile.read_text())["pid"]
+        except (OSError, ValueError, KeyError): pid = None
+        if pid:
+            listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                                    capture_output=True, text=True)
+            if "excel.exe" in (listed.stdout or "").lower():
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+                time.sleep(0.5)
+        try: shutil.rmtree(directory)
+        except OSError: continue
+        removed.append(str(directory))
+    return removed
+
+
 def _excel_worker(payload):
+    import threading
     import pythoncom
     import win32com.client
     pythoncom.CoInitialize()
-    excel, book = None, None
+    excel, book, excel_pid, watchdog, result = None, None, None, None, None
     # The disposable copy is cleaned up by hand rather than by
     # TemporaryDirectory. Excel's Quit() returns before EXCEL.EXE has released
     # the file, so removing the directory on the way out of the `with` raised
     # WinError 32 and reported a perfectly good recalculation as a failure.
-    tmp = tempfile.mkdtemp(prefix="moddoc-excel-")
+    EXCEL_TMP.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="moddoc-excel-", dir=EXCEL_TMP)
     try:
         target = Path(tmp) / "submission.xlsx"
         shutil.copy2(payload["path"], target)
@@ -518,7 +632,25 @@ def _excel_worker(payload):
         excel.DisplayAlerts = False
         excel.AutomationSecurity = 3
         excel.AskToUpdateLinks = False
+        # DispatchEx launches EXCEL.EXE as a COM server OUTSIDE this worker's
+        # process tree: a parent that kills the worker never reaches it. The
+        # recorded PID and the watchdog are what close that gap - the watchdog
+        # kills Excel just before the parent's timeout would orphan it, and
+        # the pid.json lets the startup sweep finish anything that escaped.
+        try:
+            import win32process
+            excel_pid = win32process.GetWindowThreadProcessId(excel.Hwnd)[1]
+        except Exception: excel_pid = None
+        (Path(tmp) / "pid.json").write_text(json.dumps({"pid": excel_pid, "started_at": time.time()}))
+        budget = payload.get("timeout")
+        if excel_pid and budget and budget > 10:
+            def kill_excel():
+                subprocess.run(["taskkill", "/PID", str(excel_pid), "/T", "/F"], capture_output=True)
+            watchdog = threading.Timer(budget - 5, kill_excel)
+            watchdog.daemon = True
+            watchdog.start()
         book = excel.Workbooks.Open(str(target), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+        if excel.Iteration: raise ValueError("Workbook enables iterative calculation; circular results are not accepted")
         for key, mapping in payload["binding"]["input_cells"].items():
             value = payload["inputs"][key]
             if isinstance(value, (dict,list)): raise ValueError("Map structured data through explicit scalar bindings; automatic array writes unsupported")
@@ -571,26 +703,50 @@ def _excel_worker(payload):
         excel = None
         return result
     finally:
-        if book is not None: book.Close(SaveChanges=False)
-        if excel is not None: excel.Quit()
+        if watchdog is not None: watchdog.cancel()
+        # A Close() that raises must not skip Quit(), and a Quit() that raises
+        # must not leave EXCEL.EXE alive: the recorded PID is the backstop.
+        try:
+            if book is not None: book.Close(SaveChanges=False)
+        except Exception: pass
+        try:
+            if excel is not None: excel.Quit()
+        except Exception:
+            if excel_pid: subprocess.run(["taskkill", "/PID", str(excel_pid), "/T", "/F"], capture_output=True)
         book = excel = None
         # Drop our COM pointers before waiting, or EXCEL.EXE never exits.
         gc.collect()
         pythoncom.CoUninitialize()
-        _remove_when_released(tmp)
+        warning = _remove_when_released(tmp)
+        if warning and isinstance(result, dict): result["cleanup_warning"] = warning
 
 
 def execute_workbook(path, binding, inputs, timeout=120):
     issues = validate_binding(path, binding, inputs)
     if issues: raise ValueError("; ".join(issues))
-    p = subprocess.run([sys.executable, __file__, "--worker"], input=json.dumps({"path": str(Path(path).resolve()), "binding": binding, "inputs": inputs}),
-                       text=True, encoding="utf-8", capture_output=True, timeout=timeout)
-    result = json.loads(p.stdout or "{}")
-    if p.returncode: raise ValueError(result.get("error") or p.stderr)
+    try:
+        p = subprocess.run([sys.executable, __file__, "--worker"],
+                           input=json.dumps({"path": str(Path(path).resolve()), "binding": binding,
+                                             "inputs": inputs, "timeout": timeout}),
+                           text=True, encoding="utf-8", capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ExcelUnavailable(f"Excel recalculation timed out after {timeout:.0f} seconds") from None
+    try:
+        result = json.loads(p.stdout or "{}")
+    except json.JSONDecodeError:
+        tail = (p.stderr or p.stdout or "").strip()[-2000:]
+        raise ExcelUnavailable("Excel worker produced unreadable output: " + (tail or "no output")) from None
+    if p.returncode:
+        message = result.get("error") or p.stderr or "Excel worker failed without a reason"
+        # The worker separates its own workbook checks from the machinery
+        # around them: only a model fault may be reported as one.
+        if result.get("category") == "model": raise ValueError(message)
+        raise ExcelUnavailable(message)
     return result
 
 
 if __name__ == "__main__":
     try: print(json.dumps(_excel_worker(json.load(sys.stdin))))
     except Exception as exc:
-        print(json.dumps({"error": str(exc)})); sys.exit(1)
+        category = "model" if isinstance(exc, ValueError) else "environment"
+        print(json.dumps({"error": str(exc) or type(exc).__name__, "category": category})); sys.exit(1)

@@ -17,6 +17,7 @@ its human-readable output, so the UI is not coupled to a print format.
 
 from __future__ import annotations
 
+import getpass
 import json
 import itertools
 import os
@@ -54,7 +55,58 @@ PROGRESS_MARKER = "@@PROGRESS@@ "
 LONG_ACTIONS = frozenset({"research", "refine", "ingest-pdfs"})
 MUTATING_ACTIONS = frozenset({
     "approve", "research", "refine", "ingest-pdfs", "flag-gap", "clear-gap", "set-field",
+    "delete",
 })
+
+
+def local_reviewer() -> str:
+    """Who is at this workbench, when the browser did not say.
+
+    The server binds to 127.0.0.1 only, so the account running it is the
+    person clicking. A one-click delete is still attributed to someone.
+    """
+    try:
+        return getpass.getuser() or "workbench user"
+    except Exception:  # noqa: BLE001 - no login name is not a reason to fail
+        return "workbench user"
+
+
+# ---------------------------------------------------------------------------
+# Stale-code detection. The page is read from disk on every load, but this
+# process keeps the code it started with. A server started before an edit
+# serves the NEW page against the OLD allow-list: the delete button appeared
+# and every click was refused with an error scrolled out of sight. Any POST
+# made while the server's own modules have changed on disk is refused with
+# the one instruction that fixes it.
+# ---------------------------------------------------------------------------
+
+_LOADED_CODE: dict[str, float] = {}
+
+
+def _project_modules() -> dict[str, float]:
+    found: dict[str, float] = {}
+    for module in list(sys.modules.values()):
+        path = getattr(module, "__file__", None)
+        if not path or not path.endswith(".py"):
+            continue
+        try:
+            resolved = Path(path).resolve()
+            if resolved.parent != ROOT:
+                continue
+            found[str(resolved)] = resolved.stat().st_mtime
+        except OSError:
+            continue
+    return found
+
+
+def stale_modules() -> list[str]:
+    """Project modules this process loaded that have since changed on disk."""
+    current = _project_modules()
+    for path, mtime in current.items():
+        # A module first seen now (a lazy import) is recorded as it is now.
+        _LOADED_CODE.setdefault(path, mtime)
+    return sorted(Path(path).name for path, mtime in current.items()
+                  if mtime != _LOADED_CODE[path])
 
 
 def build_command(action: str, *, query: str = "", approver: str = "",
@@ -67,8 +119,15 @@ def build_command(action: str, *, query: str = "", approver: str = "",
     action must be added to this table to exist at all.
     """
     if action in {"approve", "research", "refine", "ingest-pdfs", "flag-gap",
-                  "clear-gap", "set-field"} and not query:
+                  "clear-gap", "set-field", "delete"} and not query:
         raise ValueError("A model is required for this action.")
+    if action == "delete":
+        # The one action the graph cannot undo on its own. It is archived
+        # before anything is removed, and attributed: to the name given, or
+        # to the account running this local-only server.
+        approver = approver or local_reviewer()
+        if len(value) > 500 or "\n" in value or "\r" in value:
+            raise ValueError("The reason must be one line of at most 500 characters.")
     if action == "ingest-pdfs" and (len(query) > 160 or "\n" in query or "\r" in query):
         raise ValueError("The model label is too long or contains a line break.")
     if field and field not in ms.CORE_FIELDS:
@@ -104,6 +163,8 @@ def build_command(action: str, *, query: str = "", approver: str = "",
                       "--clear"],
         "set-field": [sys.executable, "model_graph.py", "set-field", query, field,
                       "--value", value, "--entered-by", approver],
+        "delete": [sys.executable, "model_graph.py", "delete", query,
+                   "--deleted-by", approver, "--reason", value],
         "research": [sys.executable, "model_research.py", "research", query,
                      "--progress-json", *(("--field", field) if field else ())],
         "refine": [sys.executable, "model_research.py", "refine", query,
@@ -291,6 +352,14 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib handler API
         from workflow_api import handle
+        changed = stale_modules()
+        if changed:
+            self._json(409, {"ok": False, "stale_server": changed, "error":
+                             "This workbench server is running older code than is on "
+                             f"disk ({', '.join(changed)} changed since it started). "
+                             "Restart it: stop the server and run "
+                             "`python workbench_server.py`, then reload this page."})
+            return
         if handle(self, "POST"):
             return
         try:
@@ -394,6 +463,11 @@ def main() -> None:
     if not mg.VIEW_JSON_PATH.exists():
         subprocess.run(build_command("export"), cwd=ROOT, env=_env(),
                        capture_output=True)
+    # The baseline every later request is compared against. workflow_api is
+    # imported here rather than on the first request, so an edit made before
+    # anyone clicks anything is still caught.
+    import workflow_api  # noqa: F401
+    stale_modules()
     print(f"Quant Model Workbench running at "
           f"http://{HOST}:{PORT}/quant_model_view.html")
     server.serve_forever()

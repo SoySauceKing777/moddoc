@@ -39,11 +39,12 @@ TWO THINGS THAT LOOK LIKE STYLE AND ARE NOT
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from rdflib import Graph, Literal, Namespace, RDF, RDFS, URIRef
 from rdflib.namespace import XSD
@@ -133,10 +134,20 @@ def write_draft(graph: Graph) -> None:
 # ---------------------------------------------------------------------------
 
 def model_local_name(label: str) -> str:
+    """The URI local name for a model label.
+
+    A label with no usable ASCII in it - a name in another script, or one
+    that is all punctuation - gets a deterministic hash-derived name rather
+    than an exception. Raising here fired at ASSEMBLY, after every field had
+    been researched and paid for, and the run died with nothing written.
+    """
     name = ms.local_name(label)
-    if not name:
-        raise ValueError(f"cannot build a model URI from label {label!r}")
-    return name
+    if name:
+        return name
+    text = " ".join(str(label or "").split()).casefold()
+    if not text:
+        raise ValueError("cannot build a model URI from an empty label")
+    return "Model" + hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
 
 
 def model_uri(label: str) -> URIRef:
@@ -169,8 +180,11 @@ def shared_uri(kind: str, item_local_name: str) -> URIRef:
 #   MeanReversionSpeed / MeanReversionLevel -> kept apart, neither contains the
 #       other. This is the pair a token-overlap matcher gets wrong.
 #   Rho / RhoPrime                       -> kept apart, "Rho" is below the floor
-_ALIAS_MIN_LENGTH = 6
-_ALIAS_QUALIFIERS = frozenset({"factor"})
+#   Stock / CommonStock                  -> merged (prefix, "common"): nine of
+#       ten rounds named the instrument and split their vote between the two
+#   Portfolio / DiversifiedPortfolio     -> merged, same reason
+_ALIAS_MIN_LENGTH = 5
+_ALIAS_QUALIFIERS = frozenset({"factor", "common", "diversified"})
 
 
 def alias_of(name: str, existing: Iterable[str]) -> Optional[str]:
@@ -437,6 +451,11 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
                        Literal(json.dumps(meta["diagnostics"], sort_keys=True))))
         if meta.get("entered_by"):
             graph.add((prov_uri, QF.enteredBy, Literal(meta["entered_by"])))
+        # Why a field is empty. A bare gap marker says only THAT research came
+        # back with nothing; a reader of the documentation needs to know
+        # whether that means "unresearched" or "searched, and none exists".
+        if meta.get("reason"):
+            graph.add((prov_uri, QF.statusReason, Literal(meta["reason"])))
         if meta.get("modified"):
             graph.add((prov_uri, DCT.modified, Literal(meta["modified"])))
         for ev_uri in _evidence_for(meta):
@@ -475,6 +494,21 @@ def _item_local_name(model_name: str, field: str, child) -> str:
     while local.startswith(prefix):
         local = local[len(prefix):]
     return local
+
+
+def _order_key(value: Any) -> float:
+    """A sort key that survives a step order stored as "1" beside a 2.
+
+    The coercer now writes integers, but the graph already holds records
+    written before it did, and one string order made a record unreadable and
+    took the whole workbench export down with it.
+    """
+    if isinstance(value, bool):
+        return float("inf")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("inf")
 
 
 def _read_evidence(graph: Graph, ev_uri) -> dict:
@@ -560,7 +594,7 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
                 str(ev) for ev in graph.objects(child, QF.sourceEvidence)
             )
             items.append(entry)
-        record[field] = sorted(items, key=lambda one: (one.get("order", 0), one["local_name"]))
+        record[field] = sorted(items, key=lambda one: (_order_key(one.get("order")), one["local_name"]))
 
     record["sources"] = sorted(
         (_read_evidence(graph, ev) for ev in graph.objects(uri, QF.hasSource)),
@@ -587,6 +621,7 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
             "consensus_tier": _one(graph, prov, QF.consensusTier),
             "salvaged": _one(graph, prov, QF.consensusSalvaged) == "true",
             "entered_by": _one(graph, prov, QF.enteredBy),
+            "reason": _one(graph, prov, QF.statusReason),
             "modified": _one(graph, prov, DCT.modified),
             "evidence": sorted(
                 str(ev) for ev in graph.objects(prov, QF.sourceEvidence)
@@ -796,6 +831,16 @@ def set_field(label: str, field: str, value: Any, *, entered_by: str) -> dict:
         return {"ok": False, "error": f"no draft named {label!r}"}
 
     record = read_record(drafts, uri)
+    if field == "label" and coerced != record.get("label"):
+        # Identity is stable across a rename, so the only thing a rename can
+        # break is uniqueness: two nodes answering to one name. The old check
+        # compared the URI with itself and never fired.
+        wanted = coerced.casefold()
+        for graph in (drafts, load_approved()):
+            for other in graph.subjects(RDF.type, QF.QuantitativeModel):
+                if other != uri and (_label_of(graph, other) or "").casefold() == wanted:
+                    return {"ok": False,
+                            "error": f"a model named {coerced!r} already exists"}
     if field == "sources":
         record[field] = _merge_edited_sources(coerced, record)
     else:
@@ -832,21 +877,27 @@ def set_field(label: str, field: str, value: Any, *, entered_by: str) -> dict:
 
 
 def set_gap(label: str, fields: Iterable[str], *, kind: str = "not_determined",
-            clear: bool = False) -> dict:
+            clear: bool = False, reason: str = "",
+            entered_by: str = "") -> dict:
     """Declare or clear a gap on an existing draft.
 
     The two gap kinds mean different things and only one of them is a task:
     not_determined is "research could not establish this", not_applicable is
-    "this is meaningless for this kind of model".
+    "this is meaningless for this kind of model". ``reason`` is the sentence
+    the card and the documentation print beside the gap.
     """
     if kind not in ("not_determined", "not_applicable"):
         raise ValueError(f"unknown gap kind {kind!r}")
+    if reason.strip() and not entered_by.strip():
+        return {"ok": False, "error": "a reviewer must be named for a stated reason"}
     drafts = load_draft()
     uri = find_model_uri(drafts, label)
     if (uri, RDF.type, QF.QuantitativeModel) not in drafts:
         return {"ok": False, "error": f"no draft named {label!r}"}
 
     changed = list(dict.fromkeys(fields))
+    if not changed:
+        return {"ok": False, "error": "no fields named"}
     for field in changed:
         if field not in ms.CORE_FIELDS:
             return {"ok": False, "error": f"unknown field {field!r}"}
@@ -877,6 +928,11 @@ def set_gap(label: str, fields: Iterable[str], *, kind: str = "not_determined",
         if field != "sources":
             record[field] = []
         provenance.pop(field, None)
+        if reason.strip():
+            provenance[field] = {
+                "method": "human", "entered_by": entered_by.strip(),
+                "reason": reason.strip(),
+                "modified": datetime.now(timezone.utc).isoformat()}
 
     record[kind] = selected
     record[other_kind] = opposite
@@ -887,6 +943,84 @@ def set_gap(label: str, fields: Iterable[str], *, kind: str = "not_determined",
     write_draft(drafts)
     return {"ok": True, "fields": changed,
             "review_status": result["review_status"], "issues": result["issues"]}
+
+
+DELETED_DIR_NAME = "deleted_models"
+
+
+def delete_model(label: str, *, deleted_by: str, reason: str = "") -> dict:
+    """Remove one model from BOTH partitions, keeping a copy of what went.
+
+    "Entirely" is the point: a model promoted and then re-researched lives in
+    the approved and the draft graph under one URI, and deleting only the card
+    the reviewer clicked would leave the other answering to the same name.
+
+    Deletion is the one edit the graph cannot undo on its own, so the removed
+    triples are written to ``quant_model_sources/deleted_models/`` first, as
+    Turtle that can be read straight back in, and the research log records who
+    removed what and why. Shared instrument and concept nodes are left alone
+    unless nothing else uses them.
+    """
+    label = " ".join(str(label or "").split())
+    if not label:
+        return {"ok": False, "error": "a model must be named"}
+    if not deleted_by or not deleted_by.strip():
+        return {"ok": False, "error": "a reviewer must be named"}
+
+    partitions = (("draft", load_draft(), write_draft),
+                  ("approved", load_approved(), write_approved))
+    found: list[tuple[str, Graph, Callable, URIRef]] = []
+    for partition, graph, writer in partitions:
+        uri = next((subject for subject in graph.subjects(RDFS.label, Literal(label))
+                    if (subject, RDF.type, QF.QuantitativeModel) in graph), None)
+        if uri is not None:
+            found.append((partition, graph, writer, uri))
+    if not found:
+        return {"ok": False, "error": f"no model named {label!r}"}
+
+    stamped = datetime.now(timezone.utc)
+    archive = Graph()
+    archive.bind("qf", QF)
+    archive.bind("skos", SKOS)
+    archive.bind("dct", DCT)
+    for _, graph, _, uri in found:
+        for triple in extract_model_subgraph(graph, uri):
+            archive.add(triple)
+    archive_dir = SOURCES_DIR / DELETED_DIR_NAME
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = archive_dir / (
+        f"{str(found[0][3]).rsplit('#', 1)[-1]}-{stamped.strftime('%Y%m%dT%H%M%SZ')}.ttl")
+    header = (
+        f"# Deleted model: {label}\n"
+        f"# Deleted by:    {deleted_by.strip()}\n"
+        f"# Deleted at:    {stamped.isoformat()}\n"
+        f"# Partitions:    {', '.join(partition for partition, *_ in found)}\n"
+        + (f"# Reason:        {' '.join(reason.split())}\n" if reason.strip() else "")
+        + "#\n# Every triple the model owned, as it stood. To restore it, parse this\n"
+          "# file into the partition it came from.\n"
+    )
+    archive_path.write_text(header + "\n" + archive.serialize(format="turtle"),
+                            encoding="utf-8")
+
+    # The archive is on disk before either partition is touched: a failure
+    # between here and the last write leaves a copy, never a silent loss.
+    for _, graph, writer, uri in found:
+        remove_model(graph, uri)
+        prune_shared_nodes(graph)
+        writer(graph)
+
+    append_research_log({
+        "action": "delete", "model": label,
+        "model_uri": str(found[0][3]),
+        "partitions": [partition for partition, *_ in found],
+        "deleted_by": deleted_by.strip(),
+        "reason": " ".join(reason.split()) or None,
+        "archive": str(archive_path),
+        "triples_removed": len(archive),
+    })
+    return {"ok": True, "model": label,
+            "partitions": [partition for partition, *_ in found],
+            "triples_removed": len(archive), "archive": str(archive_path)}
 
 
 # ---------------------------------------------------------------------------
@@ -1054,6 +1188,15 @@ def build_parser():
     gap.add_argument("--applicable", action="store_true",
                      help="mark not_applicable instead of not_determined")
     gap.add_argument("--clear", action="store_true")
+    gap.add_argument("--reason", default="",
+                     help="why the field is empty, printed beside the gap")
+    gap.add_argument("--entered-by", default="",
+                     help="reviewer declaring the gap; required with --reason")
+    delete = sub.add_parser(
+        "delete", help="remove a model from both partitions (archived first)")
+    delete.add_argument("model")
+    delete.add_argument("--deleted-by", required=True)
+    delete.add_argument("--reason", default="")
     return parser
 
 
@@ -1097,8 +1240,14 @@ def main() -> None:
         result = set_gap(
             args.model, args.fields,
             kind="not_applicable" if args.applicable else "not_determined",
-            clear=args.clear,
+            clear=args.clear, reason=args.reason, entered_by=args.entered_by,
         )
+        print(json.dumps(result, indent=2))
+        raise SystemExit(0 if result.get("ok") else 1)
+
+    if args.command == "delete":
+        result = delete_model(args.model, deleted_by=args.deleted_by,
+                              reason=args.reason)
         print(json.dumps(result, indent=2))
         raise SystemExit(0 if result.get("ok") else 1)
 
