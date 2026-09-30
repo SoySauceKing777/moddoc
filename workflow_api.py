@@ -46,6 +46,7 @@ def handle(handler, method):
         if method == "GET":
             if resource == "cards": result = model_cards.get_card(identifier) if identifier else model_cards.list_cards()
             elif resource == "engines": result = ADAPTERS
+            elif resource == "documents": result = workflow.documents()
             elif resource == "report" and len(parts)>2:
                 snapshot = workflow.store.get("report",identifier)
                 if parts[2]=="preview":
@@ -54,7 +55,7 @@ def handle(handler, method):
                     # Reports are immutable, so an existing artifact is the
                     # same bytes a re-render would produce - serve it instead
                     # of re-driving a browser on the HTTP thread every time.
-                    target = workflow.artifacts / (snapshot["id"] + ".pdf")
+                    target = workflow.pdf_path(snapshot["id"])
                     if not target.exists(): export_pdf(snapshot,target)
                     content, mime = target.read_bytes(), "application/pdf"
                 else: raise MissingRecord("Unknown export format")
@@ -73,7 +74,18 @@ def handle(handler, method):
                                                      "overrides","suggested_inputs","adapter_candidates",
                                                      "inference","inference_evidence","pricing_blockers","pricing_readiness",
                                                      "identity_basis","inferred_model_name")}
-            elif resource in ("submission","binding","job","report","benchmark","card_snapshot","pricing_run"):
+            elif resource == "catalogue":
+                # What the pricer-search agent may compose. Built on first use
+                # in a subprocess; a build that fails is reported, not raised.
+                import quantlib_catalogue
+                try: result = quantlib_catalogue.summary(quantlib_catalogue.load())
+                except quantlib_catalogue.CatalogueUnavailable as exc:
+                    result = {"available": [], "unavailable": 0, "error": str(exc)}
+            elif resource == "lessons":
+                import agent_lessons
+                result = agent_lessons.overview(workflow.store)
+            elif resource in ("submission","binding","job","report","benchmark","card_snapshot","pricing_run","recipe_candidate",
+                              "lesson_proposal","agent_run"):
                 result = workflow.store.get(resource,identifier) if identifier else workflow.store.list(resource)
             else: raise MissingRecord("Unknown resource")
         else:
@@ -88,9 +100,31 @@ def handle(handler, method):
                 result = workflow.reinspect(identifier,defer_inference=True)
             elif resource=="submission" and identifier and parts[-1]=="analyse":
                 result = workflow.analyse(identifier,reviewed_by=payload.get('reviewed_by'))
+            elif resource=="submission" and identifier and parts[-1]=="search-pricer":
+                result = workflow.search_pricer(identifier, requested_by=need(payload,"requested_by"),
+                                                feedback=payload.get("feedback"))
+            elif resource=="recipe_candidate" and identifier and parts[-1]=="approve":
+                result = workflow.approve_recipe(identifier, reviewer=need(payload,"reviewer"))
+            elif resource=="recipe_candidate" and identifier and parts[-1]=="reject":
+                result = workflow.reject_recipe(identifier, reviewer=need(payload,"reviewer"), reason=payload.get("reason",""))
+            elif resource=="lessons" and len(parts)==3 and parts[2]=="propose":
+                result = workflow.propose_lessons(identifier, requested_by=need(payload,"requested_by"))
+            elif resource=="lessons" and len(parts)==3 and parts[2]=="draft":
+                result = workflow.draft_lesson(identifier, author=need(payload,"author"), title=need(payload,"title"),
+                                               text=need(payload,"text"), evidence=need(payload,"evidence"),
+                                               category=payload.get("category","agent_contract"), note=payload.get("note",""))
+            elif resource=="lessons" and len(parts)==4 and parts[3]=="retire":
+                result = workflow.retire_lesson(identifier, parts[2], reviewer=need(payload,"reviewer"),
+                                                reason=payload.get("reason",""))
+            elif resource=="lesson_proposal" and identifier and parts[-1]=="approve":
+                result = workflow.approve_lesson(identifier, reviewer=need(payload,"reviewer"),
+                                                 title=payload.get("title"), text=payload.get("text"))
+            elif resource=="lesson_proposal" and identifier and parts[-1]=="reject":
+                result = workflow.reject_lesson(identifier, reviewer=need(payload,"reviewer"), reason=payload.get("reason",""))
             elif resource=="binding": result = workflow.bind(need(payload,"submission_id"),payload)
             elif resource=="benchmark": result = workflow.save_benchmark(payload)
             elif resource=="job" and identifier and parts[-1]=="cancel": result=workflow.cancel(identifier)
+            elif resource=="report" and identifier and parts[-1]=="reveal": result=workflow.reveal(identifier)
             elif resource=="job":
                 # `cases: "workbook"` runs everything the submission itself
                 # carries, so a client with twenty cases does not enumerate

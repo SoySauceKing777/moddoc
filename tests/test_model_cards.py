@@ -142,8 +142,24 @@ def test_a_provisional_card_is_kept_distinct_from_its_neighbouring_variant():
     """A report titled "Black Scholes" must not collapse Garman-Kohlhagen and
     Black-76 into vanilla equity Black-Scholes."""
     labels = {mc.ensure_adapter_card(a)["label"]
-              for a in ("black_scholes_merton", "garman_kohlhagen", "black_forward")}
-    assert len(labels) == 3
+              for a in ("black_scholes_merton", "garman_kohlhagen", "black_forward", "crr_american_futures")}
+    assert len(labels) == 4
+
+
+def test_the_futures_lattice_finds_the_researched_crr_card_by_its_canonical_name():
+    """The graph already holds a researched Cox-Ross-Rubinstein card; the
+    adapter must land on it, not mint a provisional twin beside it."""
+    import model_graph as mg
+    import model_schema as ms
+    from model_cards import adapter_card_names, card_for_adapter
+    canonical = "Cox-Ross-Rubinstein (CRR) Binomial Options Pricing Model"
+    assert canonical.casefold() in adapter_card_names("crr_american_futures")
+    mg.write_record(ms.migrate_card({"label": canonical,
+                                     "definition": "Recombining binomial lattice option valuation.",
+                                     "review_status": "Draft"}))
+    card, basis = card_for_adapter("crr_american_futures")
+    assert card["label"] == canonical
+    assert basis == "name_match"
 
 
 # ---------------------------------------------------------------------------
@@ -193,3 +209,34 @@ def test_an_adapter_finds_its_card_under_the_researched_canonical_name():
                                      "review_status": "Draft"}))
     card = ensure_adapter_card("cds_hazard_rate")
     assert card["label"] == canonical
+
+
+def test_a_researched_card_under_the_registered_name_wins_over_the_placeholder():
+    """An upload creates the empty placeholder first; research written later
+    under the same registered name must document the pricer from then on,
+    whichever order the graph happens to iterate the two in. The placeholder
+    is then inert, which is what makes deleting it safe."""
+    placeholder = mc.ensure_adapter_card("black_scholes_merton")
+    assert mc.is_placeholder(placeholder)
+    mg.write_record(make_card("Black-Scholes-Merton model"))
+    card, basis = mc.card_for_adapter("black_scholes_merton", create=False)
+    assert basis == "name_match" and card["label"] == "Black-Scholes-Merton model"
+    assert not mc.is_placeholder(card)
+    # The reverse order: the researched card exists before any placeholder is minted.
+    mg.write_record(make_card("Garman-Kohlhagen FX model"))
+    card, basis = mc.card_for_adapter("garman_kohlhagen")
+    assert basis == "name_match" and card["label"] == "Garman-Kohlhagen FX model"
+    assert not any(mc.is_placeholder(c) and c["label"] == "Garman-Kohlhagen FX" for c in mc.list_cards()), \
+        "no placeholder is minted when a researched card already carries the name"
+
+
+def test_a_researched_card_with_a_provisional_definition_is_not_a_placeholder():
+    """Research fills a placeholder's fields in place; until the coordinator
+    rewrote its definition the card still carried the upload's sentence, and
+    judging it by that sentence called a fifteen-field card empty."""
+    from conftest import make_record
+    mg.write_record(make_record("Garman-Kohlhagen FX",
+                                definition=mc.PLACEHOLDER_DEFINITION + " for the registered Garman-Kohlhagen FX pricing adapter."))
+    card = mc.get_card("Garman-Kohlhagen FX")
+    assert mc.provisional_definition(card) and not mc.is_placeholder(card)
+    assert mc.is_placeholder(mc.ensure_adapter_card("black_forward"))

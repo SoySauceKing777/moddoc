@@ -1,0 +1,33 @@
+-- 02_vanilla_contract.xlsx
+   ??  fixed_float_irs            established base=passed   value=93416.766822     excel=passed   failed=0 $0.13 50.1s
+
+0/0 met expectations; 1 unjudged; agent spend $0.13; results in outputs\workbook-tests-20260925\base-valuation\results.json
+-- k06_receive_fixed_semiannual_swap.xlsx
+   OK  fixed_float_irs            established base=passed   value=-20905.352987    excel=passed   failed=0 $0.10 (cached) 10.4s
+-- k07_floating_leg_with_past_fixing.xlsx
+   OK  floating_leg_pv            established base=passed   value=1459664.441506   excel=passed   failed=0 $0.11 (cached) 16.4s
+-- k21_three_vs_six_month_basis_swap.xlsx
+   OK  term_basis_swap            established base=passed   value=24435.321913     excel=passed   failed=0 $0.12 (cached) 14.3s
+
+3/3 met expectations; 0 unjudged; agent spend $0.00; results in outputs\workbook-tests-20260925\knowledge-base-stress\results.json
+-- k27_amortising_swap.xlsx
+   OK  fixed_float_irs            established base=passed   value=21849.535402     excel=passed   failed=0 $0.10 (cached) 14.2s
+-- k28_fixed_leg_following_south_africa.xlsx
+   OK  fixed_leg_pv               established base=passed   value=314549.299853    excel=passed   failed=0 $0.09 (cached) 14.2s
+-- k29_floating_leg_gearing_half.xlsx
+   OK  floating_leg_pv            established base=passed   value=354896.74846     excel=passed   failed=0 $0.09 (cached) 14.2s
+-- k30_coupon_on_settlement_date.xlsx
+   OK  fixed_leg_pv               established base=passed   value=140264.79832     excel=passed   failed=0 $0.08 (cached) 12.2s
+
+4/4 met expectations; 0 unjudged; agent spend $0.00; results in outputs\workbook-tests-20260925\knowledge-base-stress-2\results.json
+-- k46_fixed_leg_thirty_360.xlsx
+   OK  fixed_leg_pv               established base=passed   value=604279.476242    excel=passed   failed=0 $0.08 (cached) 10.2s
+-- k47_calendar_claimed_not_applied.xlsx
+   OK  fixed_leg_pv               established base=passed   value=461001.670566    excel=failed   failed=1 $0.09 (cached) 10.2s
+-- k48_floating_leg_missing_past_fixing.xlsx
+   OK  floating_leg_pv            established base=failed   value=None             excel=-        failed=10 $0.11 (cached) 6.2s
+-- k60_ten_year_quarterly_swap.xlsx
+   OK  fixed_float_irs            established base=passed   value=60356.376939     excel=passed   failed=0 $0.19 (cached) 14.2s
+
+4/4 met expectations; 0 unjudged; agent spend $0.00; results in outputs\workbook-tests-20260925\knowledge-base-stress-3\results.json
+REGRESSION-DONE

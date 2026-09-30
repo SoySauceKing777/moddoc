@@ -22,10 +22,15 @@ from __future__ import annotations
 
 import pytest
 
+import agent_lessons as al
 import model_graph as mg
 import model_research as rs
 import model_retrieval as mr
 import model_schema as ms
+import pricer_search
+import pricing_engine as pe
+import pricing_recipes as pr
+import quantlib_catalogue as qc
 import workbook_inference as wi
 
 
@@ -34,6 +39,8 @@ def _no_inference_spend(monkeypatch):
     def denied(*args, **kwargs):
         raise AssertionError("Offline tests must replace the inference provider explicitly")
     monkeypatch.setattr(wi, "call_agent", denied)
+    monkeypatch.setattr(pricer_search, "call_agent", denied)
+    monkeypatch.setattr(al, "call_agent", denied)
 
 
 def offline_inference(inspection, store):
@@ -65,6 +72,17 @@ def _no_repo_writes(tmp_path, monkeypatch):
     monkeypatch.setattr(mg, "RESEARCH_LOG_PATH", sink / "research_log.jsonl")
     monkeypatch.setattr(mg, "VIEW_JSON_PATH", sink / "view.json")
     monkeypatch.setattr(rs, "CACHE_DIR", sink / "research_cache")
+    # Approved recipes and the QuantLib catalogue: redirected both in this
+    # process and, through the environment, in the worker subprocesses a test
+    # spawns, so the registry a test builds is the one its workers read.
+    monkeypatch.setattr(pr, "RECIPES_DIR", sink / "pricing_recipes")
+    monkeypatch.setenv("QM_RECIPES_DIR", str(sink / "pricing_recipes"))
+    monkeypatch.setattr(qc, "CATALOGUE_DIR", sink / "quantlib_catalogue")
+    monkeypatch.setenv("QM_CATALOGUE_DIR", str(sink / "quantlib_catalogue"))
+    pe.refresh_recipes()
+    # Approved agent lessons change every prompt; a test starts with none.
+    monkeypatch.setattr(al, "LESSONS_DIR", sink / "agent_lessons")
+    monkeypatch.setenv("QM_LESSONS_DIR", str(sink / "agent_lessons"))
 
     # The retrieval snapshot is keyed on file mtime, and a tmp file written
     # twice in the same millisecond can look unchanged. Clearing it around each
@@ -72,6 +90,9 @@ def _no_repo_writes(tmp_path, monkeypatch):
     mr.reset_cache()
     yield
     mr.reset_cache()
+    # Whatever recipes a test approved leave the registry with the test.
+    for name in [k for k, v in pe.ADAPTERS.items() if v.get("recipe")]:
+        del pe.ADAPTERS[name]
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +178,105 @@ def make_unpriced_inputs():
             "premium_spread": 0.02, "recovery_rate": 0.4,
             "credit_curve": {"dates": ["2026-09-23", "2027-09-23"], "hazard_rates": [0.02, 0.025]},
             "discount_curve": {"type": "flat_continuous", "rate": 0.07, "day_count": "Actual365Fixed"}}
+
+
+# ---------------------------------------------------------------------------
+# The listed-futures option an independent validation report prices in Murex
+# (deal 24789173): an American call on an equity future, thirty CRR steps, a
+# futures-style premium and Black-76 in place of the last induction step.
+# Murex quotes 0.8189 and the Black-76 closed form 0.8178; the framework's
+# exact lattice gives the value below, and the independent arithmetic agrees
+# with it to machine precision.
+# ---------------------------------------------------------------------------
+
+TREE_EXPECTED_VALUE = 0.8187416759
+TREE_MUREX_PREMIUM = 0.8189
+
+
+def make_tree_inputs(**overrides):
+    return {"valuation_date": "2018-10-19", "currency": "ZAR", "expiry_date": "2018-12-20",
+            "day_count": "Actual365Fixed", "forward": 61.774, "strike": 69.0, "volatility": 0.30,
+            "risk_free_rate": 0.06867, "option_type": "call", "exercise_style": "american",
+            "steps": 30, "premium_style": "futures_style",
+            "terminal_smoothing": "black76_step_n_minus_1", **overrides}
+
+
+def make_tree_submission(**overrides):
+    inputs = overrides.pop("inputs", None) or make_tree_inputs()
+    specification = {"adapter": "crr_american_futures",
+                     "outputs": {"value": {"sheet": "Inputs", "cell": "B22", "scale": 1}},
+                     "output_measure": {"currency": "ZAR", "unit": "currency",
+                                        "quotation_basis": "per_unit_futures_style", "sign_convention": "long"},
+                     "provenance": {}, **overrides.pop("specification", {})}
+    return make_swap_submission(inputs=inputs, specification=specification,
+                                original_name="futures_option_tree.xlsx",
+                                inferred_model_name="CRR binomial option on futures", **overrides)
+
+
+# ---------------------------------------------------------------------------
+# The worked pricing recipe: an American equity option on QuantLib's CRR
+# lattice, cross-checked by finite differences. What the pricer-search agent
+# is expected to propose, stated once in the interpreter's own shape.
+# ---------------------------------------------------------------------------
+
+def make_recipe(**overrides):
+    recipe = {
+        "recipe_version": "pricing-recipe.v1", "adapter": "crr_equity_american",
+        "label": "CRR binomial American equity option (recipe)",
+        "card_label": "Cox-Ross-Rubinstein (CRR) Binomial Options Pricing Model", "model_family_label": "binomial_tree",
+        "inputs": {"expiry_date": {"kind": "date"}, "day_count": {"kind": "day_count"}, "spot": {"kind": "price"},
+                   "strike": {"kind": "price"}, "volatility": {"kind": "volatility"}, "risk_free_rate": {"kind": "rate"},
+                   "dividend_yield": {"kind": "rate"}, "option_type": {"kind": "option_type"}, "steps": {"kind": "steps"}},
+        "objects": [{"id": "spot_q", "shape": "SimpleQuote", "args": [{"input": "spot"}]},
+                    {"id": "q_ts", "shape": "FlatForward", "args": [{"input": "dividend_yield"}, {"input": "day_count"}]},
+                    {"id": "r_ts", "shape": "FlatForward", "args": [{"input": "risk_free_rate"}, {"input": "day_count"}]},
+                    {"id": "vol_ts", "shape": "BlackConstantVol", "args": [{"input": "volatility"}, {"input": "day_count"}]},
+                    {"id": "process", "shape": "BlackScholesMertonProcess",
+                     "args": [{"ref": "spot_q"}, {"ref": "q_ts"}, {"ref": "r_ts"}, {"ref": "vol_ts"}]},
+                    {"id": "payoff", "shape": "PlainVanillaPayoff", "args": [{"input": "option_type"}, {"input": "strike"}]},
+                    {"id": "exercise", "shape": "AmericanExercise", "args": [{"input": "expiry_date"}]},
+                    {"id": "instrument", "shape": "VanillaOption", "args": [{"ref": "payoff"}, {"ref": "exercise"}]},
+                    {"id": "engine", "shape": "BinomialVanillaEngine", "args": [{"ref": "process"}, "crr", {"input": "steps"}]}],
+        "price": {"instrument": "instrument", "engine": "engine", "result": "NPV"},
+        "cross_check": {"object": {"id": "xengine", "shape": "FdBlackScholesVanillaEngine", "args": [{"ref": "process"}, 200, 200]},
+                        "numerical_class": "finite_difference"},
+        "pure_python": None,
+        "quotation": {"unit": "currency", "quotation_basis": "per_unit", "sign_convention": "long"},
+        "limitations": ["No discrete dividends; fold them into the spot upstream."],
+        "rationale": "A recombining lattice with early exercise on a lognormal spot is QuantLib's binomial vanilla engine.",
+    }
+    recipe.update(overrides)
+    return recipe
+
+
+def make_recipe_inputs(**overrides):
+    return {"valuation_date": "2020-04-20", "currency": "ZAR", "expiry_date": "2021-04-20", "day_count": "Actual365Fixed",
+            "spot": 100.0, "strike": 100.0, "volatility": 0.2, "risk_free_rate": 0.05, "dividend_yield": 0.0,
+            "option_type": "put", "steps": 200, **overrides}
+
+
+def proposal_from_recipe(recipe, **extra):
+    """The agent-facing shape of a recipe: inputs as a list, each argument as
+    exactly one of input, ref or literal - what the structured-output schema
+    can express - which `pricer_search` folds back into the interpreter's shape."""
+    def arg(a):
+        if isinstance(a, dict) and "input" in a: return {"input": a["input"], "ref": None, "literal": None}
+        if isinstance(a, dict) and "ref" in a: return {"input": None, "ref": a["ref"], "literal": None}
+        return {"input": None, "ref": None, "literal": a}
+    def obj(o): return {"id": o["id"], "shape": o["shape"], "args": [arg(a) for a in o["args"]]}
+    raw = {**recipe,
+           "inputs": [{"name": n, "kind": s["kind"], "description": s.get("description", "")} for n, s in recipe["inputs"].items()],
+           "objects": [obj(o) for o in recipe["objects"]],
+           "cross_check": {"object": obj(recipe["cross_check"]["object"]), "numerical_class": recipe["cross_check"]["numerical_class"]},
+           "card_label": recipe.get("card_label"), "model_family_label": recipe.get("model_family_label")}
+    return {"status": "proposed", "recipe": raw, "rationale": recipe["rationale"], "unsupported_features": [],
+            "missing_information": [], "catalogue_lookups": ["search_quantlib:binomial"], **extra}
+
+
+def build_catalogue():
+    """Build the QuantLib catalogue in this process into the redirected directory."""
+    qc.build()
+    return qc.load(build_if_missing=False)
 
 
 # ---------------------------------------------------------------------------

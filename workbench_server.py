@@ -55,7 +55,7 @@ PROGRESS_MARKER = "@@PROGRESS@@ "
 LONG_ACTIONS = frozenset({"research", "refine", "ingest-pdfs"})
 MUTATING_ACTIONS = frozenset({
     "approve", "research", "refine", "ingest-pdfs", "flag-gap", "clear-gap", "set-field",
-    "delete",
+    "delete", "link-adapter", "unlink-adapter",
 })
 
 
@@ -99,14 +99,34 @@ def _project_modules() -> dict[str, float]:
     return found
 
 
+_LOADED_RECIPES: dict[str, float] | None = None
+
+
+def _recipe_files() -> dict[str, float]:
+    """Approved recipe files, which the registry reads once per process
+    exactly as it reads its own modules."""
+    from pricing_recipes import RECIPES_DIR
+    try:
+        return {path.name: path.stat().st_mtime for path in RECIPES_DIR.glob("*.json")}
+    except OSError:
+        return {}
+
+
 def stale_modules() -> list[str]:
-    """Project modules this process loaded that have since changed on disk."""
+    """Project modules this process loaded, and approved recipes it registered,
+    that have since changed on disk."""
+    global _LOADED_RECIPES
     current = _project_modules()
     for path, mtime in current.items():
         # A module first seen now (a lazy import) is recorded as it is now.
         _LOADED_CODE.setdefault(path, mtime)
-    return sorted(Path(path).name for path, mtime in current.items()
-                  if mtime != _LOADED_CODE[path])
+    stale = [Path(path).name for path, mtime in current.items() if mtime != _LOADED_CODE[path]]
+    files = _recipe_files()
+    if _LOADED_RECIPES is None:
+        _LOADED_RECIPES = files
+    stale += [f"pricing_recipes/{name}" for name in set(files) | set(_LOADED_RECIPES)
+              if files.get(name) != _LOADED_RECIPES.get(name)]
+    return sorted(stale)
 
 
 def build_command(action: str, *, query: str = "", approver: str = "",
@@ -119,8 +139,13 @@ def build_command(action: str, *, query: str = "", approver: str = "",
     action must be added to this table to exist at all.
     """
     if action in {"approve", "research", "refine", "ingest-pdfs", "flag-gap",
-                  "clear-gap", "set-field", "delete"} and not query:
+                  "clear-gap", "set-field", "delete", "link-adapter", "unlink-adapter"} and not query:
         raise ValueError("A model is required for this action.")
+    if action in ("link-adapter", "unlink-adapter"):
+        from pricing_engine import ADAPTERS
+        if value not in ADAPTERS:
+            raise ValueError(f"Not a registered pricing adapter: {value!r}")
+        approver = approver or local_reviewer()
     if action == "delete":
         # The one action the graph cannot undo on its own. It is archived
         # before anything is removed, and attributed: to the name given, or
@@ -165,6 +190,10 @@ def build_command(action: str, *, query: str = "", approver: str = "",
                       "--value", value, "--entered-by", approver],
         "delete": [sys.executable, "model_graph.py", "delete", query,
                    "--deleted-by", approver, "--reason", value],
+        "link-adapter": [sys.executable, "model_graph.py", "link-adapter", query, value,
+                         "--linked-by", approver],
+        "unlink-adapter": [sys.executable, "model_graph.py", "link-adapter", query, value,
+                           "--linked-by", approver, "--unlink"],
         "research": [sys.executable, "model_research.py", "research", query,
                      "--progress-json", *(("--field", field) if field else ())],
         "refine": [sys.executable, "model_research.py", "refine", query,
@@ -298,6 +327,34 @@ class WorkbenchServer(ThreadingHTTPServer):
     allow_reuse_address = False
 
 
+# The page renders the graph from quant_model_view.json. Graph actions and
+# research runs re-export it, but a workbook upload also writes the graph (a
+# provisional card for the pricer it identified), and the research CLI and
+# hand edits never go through this server at all. Exporting was therefore
+# missed whenever the graph changed by another route, and the Model cards and
+# Placeholders tabs showed five cards while the graph held thirteen. The
+# export is now refreshed whenever the files it is built from are newer.
+_EXPORT_LOCK = threading.Lock()
+_EXPORT_SOURCES = (mg.DRAFT_PATH, mg.APPROVED_PATH, mg.RESEARCH_LOG_PATH)
+
+
+def view_export_stale() -> bool:
+    if not mg.VIEW_JSON_PATH.exists():
+        return True
+    exported = mg.VIEW_JSON_PATH.stat().st_mtime
+    return any(path.exists() and path.stat().st_mtime > exported for path in _EXPORT_SOURCES)
+
+
+def ensure_view_export() -> bool:
+    """Re-export the view JSON if the graph is newer than it; True if it ran."""
+    with _EXPORT_LOCK:
+        if not view_export_stale():
+            return False
+        subprocess.run(build_command("export"), cwd=ROOT, env=_env(),
+                       capture_output=True, timeout=ACTION_TIMEOUT_SECONDS)
+        return True
+
+
 class WorkbenchHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -426,6 +483,8 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
         from workflow_api import handle
         if handle(self, "GET"):
             return
+        if self.path.split("?", 1)[0] == "/quant_model_view.json":
+            ensure_view_export()
         if self.path == "/api/document-ingest":
             INGEST_DIR.mkdir(parents=True, exist_ok=True)
             files = [{"name": path.name, "bytes": path.stat().st_size}
@@ -452,6 +511,50 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
 
+# ---------------------------------------------------------------------------
+# Automatic lesson drafting. On a timer, every agent that has built up enough
+# new faults gets lessons drafted for it. Drafts only: each one waits on the
+# Agent lessons tab for a named reviewer, exactly like a requested draft.
+# ---------------------------------------------------------------------------
+
+AUTO_FIRST_CHECK_SECONDS = 60
+
+
+def auto_drafting_tick() -> dict:
+    """One check. Never raises: the timer outlives any one bad tick."""
+    import workflow_api
+    try:
+        decisions = workflow_api.service().auto_draft_lessons()
+    except Exception as exc:  # noqa: BLE001 - logged, and the next tick tries again
+        print(f"automatic lesson drafting skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return {}
+    for agent, decision in decisions.items():
+        if decision.startswith("drafting"):
+            print(f"automatic lesson drafting: {agent} agent - {decision}", file=sys.stderr)
+    return decisions
+
+
+def start_auto_drafting(sleep=None) -> threading.Thread | None:
+    """Start the drafting timer, unless QM_LESSONS_AUTO turns it off."""
+    import time
+
+    import agent_lessons
+    settings = agent_lessons.auto_settings()
+    if not settings["enabled"]:
+        return None
+    sleep = sleep or time.sleep
+
+    def loop() -> None:
+        sleep(AUTO_FIRST_CHECK_SECONDS)
+        while True:
+            auto_drafting_tick()
+            sleep(agent_lessons.auto_settings()["interval_seconds"])
+
+    thread = threading.Thread(target=loop, name="auto-lesson-drafting", daemon=True)
+    thread.start()
+    return thread
+
+
 def main() -> None:
     mg.harden_stdio()
     try:
@@ -460,16 +563,16 @@ def main() -> None:
         print(f"Port {PORT} is already in use: {exc}. Another workbench is still "
               f"running - stop it first, or set QM_WORKBENCH_PORT.", file=sys.stderr)
         raise SystemExit(1) from exc
-    if not mg.VIEW_JSON_PATH.exists():
-        subprocess.run(build_command("export"), cwd=ROOT, env=_env(),
-                       capture_output=True)
+    ensure_view_export()
     # The baseline every later request is compared against. workflow_api is
     # imported here rather than on the first request, so an edit made before
     # anyone clicks anything is still caught.
     import workflow_api  # noqa: F401
     stale_modules()
+    drafting = start_auto_drafting()
     print(f"Quant Model Workbench running at "
-          f"http://{HOST}:{PORT}/quant_model_view.html")
+          f"http://{HOST}:{PORT}/quant_model_view.html"
+          + ("" if drafting else " (automatic lesson drafting is off)"))
     server.serve_forever()
 
 

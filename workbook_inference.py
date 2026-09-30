@@ -14,16 +14,17 @@ import re
 import threading
 import time
 
+import agent_lessons
 from pricing_engine import ADAPTERS, family_of, requirements
 from workbench_store import digest, now
-from workbook_specification import (DAY_COUNTS, extract_structured, make_specification,
-                                    missing, structured_path_documentation)
+from workbook_specification import (DAY_COUNTS, case_inputs, extract_structured, make_specification,
+                                    missing, structured_path_documentation, validate_inputs)
 
 PROTOCOL = "workbook-inference.v3"
 # Part of the cache key. Bump on ANY change to `validate_decision`: cached
 # decisions are immutable, so tightened rules must make old records
 # unreachable rather than permanently failing the workbooks they belong to.
-VALIDATOR_VERSION = "decision-contract.v2"
+VALIDATOR_VERSION = "decision-contract.v4"
 STATUSES = ("identified", "presumed", "unsupported", "unknown")
 # How far the workbook's own mathematics carries the identity. `presumed` still
 # prices and reports; it never passes for `established` anywhere it is shown.
@@ -83,15 +84,38 @@ Do not force overnight-compounded, optional, exotic or unsupported products into
 neighbouring term-swap or option adapter; that is what unsupported is for.
 A normal/log function alone is not enough to identify a particular option model;
 inspect the payoff and discounting structure.
+A recombining lattice of node prices with a backward induction of max(continuation,
+exercise) is crr_american_futures ONLY when the futures or forward price is itself a
+stored input and the tree carries no drift; map its steps, exercise style, premium
+style (futures_style or upfront) and terminal smoothing where the workbook states them.
+A tree built on a spot price with a drift term, or any dividend, ex-dividend or cash
+distribution cells that feed the valuation, is not that adapter: name the model, list
+those cells in missing_information, and use unsupported where nothing registered fits.
 
-Cite specific nonempty cells in evidence using separate sheet and cell fields (A1
-addresses, no ranges). Explain what each contributes. Decisions that name an adapter
+Cite specific cells listed in the evidence using separate sheet and cell fields (A1
+addresses, no ranges). Explain what each contributes. A listed cell of type blank is
+empty (the value slot beside an input label, or a case-table cell); cite it only to
+show that a value is missing. Decisions that name an adapter
 must cite at least two distinct cells, including a formula. If the evidence is
 truncated, do not return identified: return presumed and request the omitted evidence.
+workbook.repeated_formulas summarises formula shapes copied across many cells (a
+lattice, a cash-flow column): each lists its sheet, its shape with references made
+relative to the cell (R[1]C[0] is the cell below) and numbers shown as #, how many
+cells carry it, the range they lie in and the example cells that are listed
+individually. Every counted cell is present in the workbook with that shape: this is
+complete evidence, not truncation. Cite only the listed example cells.
+workbook.unreferenced_sheets names large sheets that no formula reads; only their
+first cells are listed. workbook.case_rows names case tables whose rows repeat the
+same columns; only the rows it names are listed cell by cell. Both are complete
+evidence, not truncation. Cite only listed cells.
 
 Propose input_mappings only for directly stored scalar values in the workbook. Use
 registered parameter names; never invent values, code, dates, currency codes, unit
 conversions, curve nodes or conventions. Leave derived/calculated inputs unmapped.
+For an unsupported model, still map every stored scalar the calculation reads, using
+the registered name where one fits and otherwise a short snake_case name of your own
+(payout, barrier, rebate, cash_amount): a later pricer search prices the model from
+exactly those cells, under exactly those names.
 Do NOT map a case table's declared-result column as an output: those are the
 developer's stored claims, which the case table already carries, not live formulas.
 An input_mappings entry must point at its VALUE cell, not its label. For day_count,
@@ -100,6 +124,12 @@ not a numeric denominator. Never map a table's first row as a workbook-wide cons
 case-table columns are per-case inputs. output_mappings point at formula cells:
 value means the selected base valuation, not an intermediate, a Greek or one leg's
 PV when identifying a two-legged contract. Mapping proposals do not approve a binding.
+
+The four output-measure fields - currency, unit, quotation_basis and sign_convention -
+say how the mapped output is quoted, and the native Excel recalculation can only be
+compared with the framework's price when all four are mapped. Map each one whenever
+the workbook stores it, whatever its label ('Ccy', 'Quoted', 'Position' and 'Unit'
+all count): they are inputs to the comparison, not optional metadata.
 
 Extract ALL available structured pricing data in structured_mappings. Each entry
 contains path, sheet and range, identifying stored scalar cells or bounded ranges.
@@ -139,8 +169,10 @@ RESPONSE_SCHEMA = _object({
     "explanation": _STRING,
     "evidence": {"type": "array", "items": _object({"sheet": _STRING, "cell": _STRING, "observation": _STRING})},
     "missing_information": _STRINGS,
+    # Not an enum: an unsupported model's inputs have no registered names, and
+    # `validate_decision` holds identified and presumed models to the registry.
     "input_mappings": {"type": "array", "items": _object({
-        "parameter": {"type": "string", "enum": SCALAR_PARAMETERS}, "sheet": _STRING, "cell": _STRING})},
+        "parameter": _STRING, "sheet": _STRING, "cell": _STRING})},
     "output_mappings": {"type": "array", "items": _object({
         "measure": {"type": "string", "enum": ["value", "delta", "gamma", "vega"]}, "sheet": _STRING, "cell": _STRING})},
     "structured_mappings": {"type": "array", "items": _object({"path": _STRING, "sheet": _STRING, "range": _STRING})},
@@ -186,7 +218,9 @@ async def _ask(request, config):
     options = ClaudeAgentOptions(
         model=config["model"], tools=[], allowed_tools=[], mcp_servers={},
         strict_mcp_config=True, setting_sources=[], skills=[],
-        system_prompt=SYSTEM_PROMPT, max_turns=3, max_budget_usd=config["budget_usd"],
+        # `infer` puts the fixed rules plus the approved lessons here, the
+        # same text its cache key was computed from.
+        system_prompt=config.get("system_prompt", SYSTEM_PROMPT), max_turns=3, max_budget_usd=config["budget_usd"],
         output_format={"type": "json_schema", "schema": RESPONSE_SCHEMA},
     )
     prompt = "Infer the model from this workbook evidence:\n" + json.dumps(request, ensure_ascii=False)
@@ -220,6 +254,40 @@ async def _ask(request, config):
 def call_agent(request, config):
     """Single replaceable provider boundary; tests must replace this before calling."""
     return asyncio.run(_ask(request, config))
+
+
+# One retry for a failure that says nothing about the workbook. A Black-76
+# submission lost its whole identity - and every downstream test - because
+# the agent ran out of turns once; the second ask would have answered.
+INFERENCE_RETRIES = max(0, int(os.environ.get("QM_INFERENCE_RETRIES", "1")))
+_TRANSIENT_MARKERS = ("maximum number of turns", "max_turns", "did not complete",
+                      "no structured decision", "no terminal result", "timed out",
+                      "overloaded", "api 5", "api 408", "api 429")
+
+
+def transient(exc):
+    """A timeout, a turn limit or an API fault is bad luck, not a finding."""
+    if isinstance(exc, TimeoutError):
+        return True
+    text = str(exc).casefold()
+    return any(marker in text for marker in _TRANSIENT_MARKERS)
+
+
+def summarised(workbook, sheet, cell):
+    """Is this cell inside a region the evidence describes instead of listing
+    (a repeated formula shape, a sheet no formula reads, case-table rows)?"""
+    from openpyxl.utils.cell import coordinate_from_string, column_index_from_string, range_boundaries
+    try:
+        letters, row = coordinate_from_string(cell)
+    except ValueError:
+        return False
+    column = column_index_from_string(letters)
+    for key in ("repeated_formulas", "unreferenced_sheets", "case_rows"):
+        for region in workbook.get(key) or []:
+            if region.get("sheet") != sheet or not region.get("range"): continue
+            left, top, right, bottom = range_boundaries(region["range"])
+            if left <= column <= right and top <= row <= bottom: return True
+    return False
 
 
 def validate_decision(decision, request):
@@ -264,7 +332,7 @@ def validate_decision(decision, request):
     # the identity over a rejected proposal discards sound work.
     rejected = []
     for field, key in (("evidence", "observation"), ("input_mappings", "parameter"), ("output_mappings", "measure")):
-        entries, names, kept = decision[field], set(), []
+        entries, chosen, conflicted, kept = decision[field], {}, set(), []
         if not isinstance(entries, list) or len(entries) > 80: raise InferenceError(f"Invalid {field}")
         for entry in entries:
             if not isinstance(entry, dict) or set(entry) != {key, "sheet", "cell"}:
@@ -272,13 +340,22 @@ def validate_decision(decision, request):
             if any(not isinstance(v, str) or not v.strip() or len(v)>2000 for v in entry.values()):
                 raise InferenceError(f"Invalid {field} text")
             source = cells.get((entry["sheet"], entry["cell"]))
+            if source is None and summarised(request["workbook"], entry["sheet"], entry["cell"]):
+                # The evidence told the agent this region exists without
+                # listing it: citing it is not fabrication, but its value was
+                # never shown, so the citation cannot ground anything.
+                rejected.append(f"{entry['sheet']}!{entry['cell']} as {entry[key]}: "
+                                "summarised in the evidence, not listed; not used")
+                continue
             if source is None: raise InferenceError(f"{field} cites a cell absent from the evidence")
-            if field != "evidence":
-                if entry[key] in names: raise InferenceError(f"Duplicate {field} parameter")
-                names.add(entry[key])
             reason = None
             if field == "input_mappings":
-                if entry[key] not in SCALAR_PARAMETERS or source["type"] in ("f", "e"):
+                # A registered model maps registered names only. An unsupported
+                # one has no registry to name its inputs by, so any short
+                # snake_case name is kept for the pricer search to use.
+                named = (entry[key] in SCALAR_PARAMETERS
+                         or (status == "unsupported" and re.fullmatch(r"[a-z][a-z0-9_]{0,40}", entry[key]) is not None))
+                if not named or source["type"] in ("f", "e"):
                     reason = "not a stored scalar input"
                 elif missing(source['value']): reason = 'input explicitly missing'
                 elif entry[key] == 'include_settlement_date_flows' and type(source['value']) is not bool:
@@ -294,9 +371,33 @@ def validate_decision(decision, request):
             elif field == "output_mappings":
                 if source['type'] != 'f': reason = "an output must be a live formula cell, not a stored value"
                 elif re.match(r'^=\s*"', str(source['value'])): reason = 'a text placeholder is not a valuation output'
+            if reason is None and field != "evidence":
+                # The same parameter proposed twice. This used to discard the
+                # whole identification - an unnamed vanilla swap failed twice
+                # in a row on it, because its two legs each carry a notional
+                # and a day count in cells holding the same value. A duplicate
+                # is a mapping question, so it is settled like one: the same
+                # value is one proposal, differing values are for a reviewer.
+                first = chosen.get(entry[key])
+                if first is not None:
+                    if (first["sheet"], first["cell"]) == (entry["sheet"], entry["cell"]):
+                        continue
+                    if cells[(first["sheet"], first["cell"])]["value"] == source["value"]:
+                        reason = f"duplicate of {first['sheet']}!{first['cell']}, which holds the same value and is kept"
+                    else:
+                        conflicted.add(entry[key])
+                        reason = (f"conflicts with {first['sheet']}!{first['cell']}; neither is kept, "
+                                  "a reviewer maps this one")
+                else:
+                    chosen[entry[key]] = entry
             if reason is None: kept.append(entry)
             else: rejected.append(f"{entry['sheet']}!{entry['cell']} as {entry[key]}: {reason}")
-        if field != "evidence": decision[field] = kept
+        for name in sorted(conflicted):
+            first = chosen[name]
+            kept = [e for e in kept if e is not first]
+            rejected.append(f"{first['sheet']}!{first['cell']} as {name}: conflicting proposals for {name}; "
+                            "neither is kept, a reviewer maps this one")
+        decision[field] = kept
     mappings = decision.get('structured_mappings', [])
     if not isinstance(mappings, list) or len(mappings) > 100 or any(not isinstance(m, dict) or set(m) != {'path','sheet','range'} for m in mappings):
         raise InferenceError('Invalid structured_mappings')
@@ -324,11 +425,17 @@ def infer(inspection, store):
     One lock bounds concurrent provider spend and coalesces identical requests.
     """
     started = time.monotonic()
+    errors, key, version = [], None, None
     try:
         config = configuration()
+        # The fixed rules plus this agent's approved lessons. Both the call and
+        # the cache key use this text, so an approved lesson reaches the next
+        # workbook, and a saved decision made under older lessons is re-asked.
+        prompt, version = agent_lessons.system_prompt("identification", SYSTEM_PROMPT)
+        config = {**config, "system_prompt": prompt}
         request = make_request(inspection)
         key = digest({"request": request, "model": config["model"],
-                      "prompt": SYSTEM_PROMPT, "schema": RESPONSE_SCHEMA,
+                      "prompt": prompt, "schema": RESPONSE_SCHEMA,
                       "validator": VALIDATOR_VERSION})
         with _request_lock(key):
             try:
@@ -337,9 +444,22 @@ def infer(inspection, store):
                 return {**cached, "cached": True}
             except KeyError: pass
             except InferenceError: pass  # A record this validator refuses is a cache miss, not the answer.
-            outcome = call_agent(request, config)
-            decision = validate_decision(outcome["decision"], request)
+            attempts = 0
+            while True:
+                try:
+                    outcome = call_agent(request, config)
+                    # Validated inside the retry: a decision that breaks the
+                    # contract is as much bad luck as a timeout, and the same
+                    # question asked again usually gets a sound answer.
+                    decision = validate_decision(outcome["decision"], request)
+                    break
+                except Exception as exc:
+                    attempts += 1
+                    errors.append(exc)
+                    if attempts > INFERENCE_RETRIES or not (transient(exc) or isinstance(exc, InferenceError)):
+                        raise
             payload = {"method": "agent", "provider": "claude-agent-sdk",
+                       "attempts": attempts + 1, "lessons_version": version,
                 "protocol": PROTOCOL, "model": config["model"], "workbook_sha256": inspection["workbook_sha256"],
                 "decision": decision, "cost_usd": outcome.get("cost_usd"), "turns": outcome.get("turns"),
                 "created_at": now(), "elapsed_seconds": round(time.monotonic()-started, 2)}
@@ -350,13 +470,34 @@ def infer(inspection, store):
                 # key. The fresh, validated decision still answers this call;
                 # it is simply not cached.
                 record = {**payload, "id": key}
+            _record_run(store, inspection, key, version, errors, decision=decision,
+                        attempts=attempts + 1, cost=outcome.get("cost_usd"))
             return {**record, "cached": False}
     except Exception as exc:
         reason = ("Inference agent timed out" if isinstance(exc, TimeoutError) else
                   str(exc) if isinstance(exc, InferenceError) else
                   f"Inference agent unavailable ({type(exc).__name__}: {exc})"[:300])
+        _record_run(store, inspection, key, version, errors or [exc])
         return {"method": "agent", "provider": "claude-agent-sdk", "protocol": PROTOCOL,
-                "error": reason, "created_at": now()}
+                "error": reason, "created_at": now(), "lessons_version": version}
+
+
+def _record_run(store, inspection, key, version, errors, *, decision=None, attempts=None, cost=None):
+    """One ledger entry per identification the agent was actually asked for.
+
+    Every refused attempt is kept, not only the last: a contract fault the
+    retry recovered from is still a fault the next lesson can prevent.
+    """
+    faults = [{"kind": agent_lessons.fault_kind(e, contract=isinstance(e, InferenceError)),
+               "detail": str(e) or type(e).__name__} for e in errors]
+    if decision:
+        faults += [{"kind": kind, "detail": detail} for kind, detail in agent_lessons._decision_faults(decision)]
+        subject = f"{decision['model_name']} ({decision['status']}" + (f", {decision['adapter']})" if decision["adapter"] else ")")
+    else:
+        subject = "no decision"
+    agent_lessons.record_run(store, "identification", outcome="success" if decision else "failed",
+                             subject=f"workbook {inspection.get('workbook_sha256', '')[:12]}: {subject}", faults=faults,
+                             lessons_version=version, ref=key, attempts=attempts or len(errors), cost_usd=cost)
 
 
 def pending_inference(inspection):
@@ -389,8 +530,10 @@ def apply_inference(inspection, record):
                   inference_evidence=[], unresolved=[], state="needs_review",
                   identity_basis="none", inferred_model_name=None,
                   # Set on every path: a consumer that reads this key on a
-                  # failed inference should find it empty, not missing.
-                  suggested_outputs=result.get("suggested_outputs", {}))
+                  # failed inference should find it empty, not missing, and a
+                  # re-identified model must not keep an earlier decision's offer.
+                  suggested_outputs=result.get("suggested_outputs", {}),
+                  pricer_search_available=False)
     if record.get("error"):
         result.update(unresolved=[record["error"]], pricing_readiness="blocked",
                       pricing_blockers=[record["error"], "Model identity requires review"])
@@ -407,7 +550,17 @@ def apply_inference(inspection, record):
         result.update(unresolved=[decision["explanation"], *decision["missing_information"]],
                       pricing_readiness="blocked",
                       pricing_blockers=[f"No registered adapter implements {decision['model_name']}"
-                                        if status == "unsupported" else "Model identity requires review"])
+                                        if status == "unsupported" else "Model identity requires review"],
+                      # A named model nobody implements is what the pricer
+                      # search is for; an unknown one has nothing to search for.
+                      pricer_search_available=status == "unsupported")
+        # The cells the agent mapped are what that search will price from:
+        # kept as proposals (never as a specification, there is no adapter),
+        # beside whatever the label scan found on its own.
+        cells = {(c["sheet"], c["cell"]): c for c in result["workbook_evidence"]["cells"]}
+        result["suggested_inputs"] = {**{k: v for k, v in inspection["suggested_inputs"].items() if not v.get("derived")},
+                                      **{m["parameter"]: {**cells[(m["sheet"], m["cell"])], "scale": 1, "proposed_by": "agent"}
+                                         for m in decision["input_mappings"]}}
         return finish_specification(result, None)
     if status == "presumed":
         result["unresolved"] = [decision["explanation"], *decision["missing_information"]]
@@ -449,11 +602,14 @@ def apply_inference(inspection, record):
     rows = (result.get("case_table") or {}).get("rows") or [{"values": {}, "blockers": []}]
     for row in rows:
         blockers += row["blockers"] + requirements(decision["adapter"], {**constants, **row["values"]})
-    # For an established model these are genuinely outstanding pricing metadata.
-    # For a presumed one they are what would settle the identity, which is a
-    # question for the reviewer in `unresolved`, not a reason a number cannot be
-    # produced: real input gaps are found by `requirements` either way.
-    if status == "identified": blockers += decision["missing_information"]
+    # Real input gaps are found by `requirements` above, on every path. What
+    # an identified model lists in missing_information is the agent's own
+    # commentary - "no holiday calendar is stated, though none is needed for a
+    # closed form" - and promoting it to a pricing blocker marked complete,
+    # fully priced submissions as blocked. It is kept for the reviewer and the
+    # report as notes. For a presumed model the same list is what would settle
+    # the identity, and already sits in `unresolved`.
+    result["agent_notes"] = list(decision["missing_information"]) if status == "identified" else []
     result["pricing_blockers"] = list(dict.fromkeys(blockers))
     result["pricing_readiness"] = "blocked" if blockers else "ready"
     # Only mathematics that settles the model reaches `identified`, which is the
@@ -467,6 +623,14 @@ def apply_inference(inspection, record):
 def finish_specification(result, adapter):
     """Separate identity, input completeness and execution; retain one finding per cause."""
     spec = result.setdefault('specification', make_specification(result, adapter))
+    table = result.get('case_table') or {}
+    if adapter and table.get('rows'):
+        # A case table carries its inputs row by row. Judged on the workbook's
+        # constants alone, every per-case input read as missing and a clean
+        # ten-trade book was listed as needing spot, strike and volatility.
+        spec['input_issues'] = list(dict.fromkeys(
+            issue for row in table['rows']
+            for issue in validate_inputs(adapter, case_inputs(adapter, spec['inputs'], row['values']))))
     messages = list(dict.fromkeys(result.get('pricing_blockers', []) + spec['input_issues']))
     result['pricing_blockers'] = messages
     result['pricing_readiness'] = 'blocked' if messages else 'ready'

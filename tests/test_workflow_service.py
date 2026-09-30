@@ -590,6 +590,46 @@ def test_a_case_table_becomes_one_ready_benchmark_per_row(workflow, tmp_path):
         [row[-1] for row in CASE_ROWS]
 
 
+def test_a_clean_case_table_is_not_listed_as_missing_its_per_case_inputs(workflow, tmp_path):
+    """Judged on the constants alone, a clean book read as needing spot,
+    strike and volatility - inputs every row supplies."""
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    assert not any(b.startswith("Missing input") for b in submission["pricing_blockers"]), submission["pricing_blockers"]
+    assert submission["specification"]["input_issues"] == []
+
+
+def test_the_analysis_validates_a_case_table_instead_of_blocking_on_it(workflow, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import report_templates
+    import workflow_service as ws
+    from workbench_store import now
+    from workflow_service import execute_analysis_job
+    monkeypatch.setattr(report_templates, "export_pdf",
+                        lambda snapshot, target, logo_uri=None: Path(target).write_bytes(b"%PDF-1.7 stub") and target)
+    monkeypatch.setattr(ws, "execute_workbook", lambda *a, **k: {"value": BSM_PRICE})
+    submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))
+    job = workflow.store.put("job", {"state": "queued", "mode": "analysis", "submission_id": submission["id"],
+                                     "reviewed_by": None, "artifact_dir": str(tmp_path / "analysis"),
+                                     "created_at": now(), "events": [], "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+    finished = workflow.store.get("job", job["id"])
+    assert finished["state"] == "completed", finished.get("error")
+    assert any("carries 3 cases" in e["message"] for e in finished["events"])
+    report = workflow.store.get("report", finished["report_id"])
+    tests = {t["id"]: t for t in report["run"]["validation"]["tests"]}
+    assert tests["input_completeness"]["status"] == "passed"
+    assert tests["base_valuation"]["status"] == "passed"
+    assert [tests[f"case_row_{r}"]["status"] for r in (9, 10, 11)] == ["passed", "passed", "passed"]
+    case_table = report["documentation"]["case_table"]
+    assert case_table["cases"] == 3 and case_table["representative"] == "Cases row 9"
+    assert case_table["outcomes"] == {"passed": 3}
+    inputs = {row["parameter"]: row for row in report["documentation"]["inputs"]}
+    assert inputs["spot"]["value"] == 100.0 and inputs["spot"]["source"] == "Cases!A9"
+    from report_templates import render_report
+    assert "This workbook carries 3 cases" in render_report(report)
+
+
 def test_a_case_inherits_the_workbook_constants_it_does_not_carry(workflow, tmp_path):
     """The developer states the valuation date once, not on all twenty rows."""
     submission = workflow.upload("cases.xlsx", case_workbook_bytes(tmp_path))

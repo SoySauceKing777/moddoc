@@ -39,9 +39,12 @@
            border: 1px solid var(--line); background: var(--bg); color: var(--ink);
            width: 100%; }
   textarea { font-family: var(--mono); font-size: 12px; min-height: 90px; }
-  button.act { background: var(--accent); color: #fff; border: 0; padding: 7px 14px;
+  button.act, a.act { background: var(--accent); color: #fff; border: 0; padding: 7px 14px;
            border-radius: 6px; cursor: pointer; font: inherit; font-weight: 550; }
-  button.act.ghost { background: none; color: var(--accent);
+  /* Preview, PDF and Download are links (they open or save a file), styled as
+     the buttons beside them rather than as underlined text. */
+  a.act { display: inline-block; text-decoration: none; line-height: normal; }
+  button.act.ghost, a.act.ghost { background: none; color: var(--accent);
            border: 1px solid var(--line); }
   button.act:disabled { opacity: .45; cursor: not-allowed; }
   button.act.danger { background: none; color: var(--gap);
@@ -127,6 +130,46 @@
   .dropzone.over { border-color: var(--accent); background: var(--chip); color: var(--ink); }
   .file-list { margin: 9px 0 0; padding: 0; list-style: none; color: var(--muted); }
   .file-list li { padding: 3px 0; font-family: var(--mono); font-size: 11.5px; }
+  /* Scrolled to on Preview; the margin keeps its title and buttons clear of
+     the sticky header instead of sliding underneath it. */
+  #doc-preview-slot { scroll-margin-top: 130px; }
+  .doc-frame { width: 100%; height: 72vh; border: 1px solid var(--line);
+               border-radius: 6px; background: #fff; margin-top: 10px; }
+  .doc-row.focused { background: var(--chip); margin: 0 -10px; padding-left: 10px; padding-right: 10px;
+                     border-radius: 6px; }
+  .doc-path { font-family: var(--mono); font-size: 11px; color: var(--muted);
+              overflow-wrap: anywhere; margin: 2px 0 8px; }
+  .doc-filters { margin: 10px 0 4px; }
+  .doc-filters select { width: auto; }
+  select[data-link-select] { width: auto; flex: 1 1 220px; max-width: 100%; }
+  /* Navigation. Every tab has one search box; folds keep long panels short;
+     the quick-nav row jumps within a tab instead of scrolling it. */
+  .toolbar { margin: 8px 0 10px; }
+  .toolbar .chips { gap: 4px; }
+  .chip.pick { cursor: pointer; border: 1px solid transparent; font: inherit; font-size: 11px;
+               font-weight: 600; color: var(--muted); }
+  .chip.pick.on { color: var(--ink); border-color: var(--line); background: var(--panel); }
+  .quicknav { position: sticky; top: 92px; z-index: 5; background: var(--bg);
+              padding: 6px 0; margin: -6px 0 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .quicknav button { font: inherit; font-size: 12px; cursor: pointer; background: var(--panel);
+                     border: 1px solid var(--line); border-radius: 20px; padding: 3px 11px; color: var(--ink); }
+  .quicknav button b { font-weight: 700; }
+  details.fold > summary { cursor: pointer; list-style: none; display: flex; gap: 8px;
+                           align-items: center; flex-wrap: wrap; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; }
+  details.fold[open] > summary::before { content: "▾"; }
+  details.fold.inline > summary { font-size: 12px; color: var(--accent); margin-top: 4px; }
+  .rowline { border-top: 1px solid var(--line); padding: 8px 0 6px; }
+  .rowline:first-of-type { border-top: 0; }
+  .rowline .row { gap: 6px; }
+  .rowline .title { font-weight: 640; }
+  .rowline .meta { color: var(--muted); font-size: 12px; }
+  .count { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .more { font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer;
+          padding: 6px 0; font-family: inherit; }
+  .kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line);
+         border-radius: 4px; padding: 0 5px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -138,7 +181,10 @@
 <main>
   <div id="notice"></div>
   <section id="tab-reports"></section>
+  <section id="tab-documents" class="hidden"></section>
+  <section id="tab-lessons" class="hidden"></section>
   <section id="tab-cards" class="hidden"></section>
+  <section id="tab-placeholders" class="hidden"></section>
   <section id="tab-graph" class="hidden"></section>
   <section id="tab-tools" class="hidden"></section>
 </main>
@@ -150,13 +196,109 @@
 // any more, so they do not compete with the report for the first click.
 const TABS = [
   ["reports", "Reports"],
+  ["documents", "Documentation"],
+  ["lessons", "Agent lessons"],
   ["cards",   "Model cards"],
+  ["placeholders", "Placeholders"],
   ["graph",   "Knowledge graph"],
   ["tools",   "Internal tools"],
 ];
 let DATA = null, SCHEMA = null, ACTIVE = "reports", POLL = null;
 let WORKFLOW_POLL = null;
 let WORKFLOW = null, CARD_FOCUS = null;
+// The document shown in the Documentation tab's preview, and the list filter.
+let DOC_FOCUS = null;
+const DOC_FILTER = { q: "", kind: "all" };
+
+// ---------------------------------------------------------------- navigation
+//
+// Every tab gets one search box and a row of pick-chips; long panels fold to a
+// summary line with a count; a quick-nav row jumps within the tab. All of it
+// lives in state rather than in the DOM, because the Reports tab re-renders
+// every 2.5 s while a job runs and a search box that emptied itself on each
+// poll was unusable. `/` focuses the search box of the open tab.
+const FILTERS = {};
+const FOLDS = {};      // data-fold key -> open/closed, once the user has toggled it
+const PAGE = 8;        // rows shown before "show all"
+function filt(key) { return FILTERS[key] || (FILTERS[key] = { q: "", pick: "all", all: false }); }
+function matches(q, ...texts) {
+  const needle = String(q || "").trim().toLowerCase();
+  if (!needle) return true;
+  const hay = texts.map(t => typeof t === "string" ? t : JSON.stringify(t ?? "")).join(" ").toLowerCase();
+  return needle.split(/\s+/).every(w => hay.includes(w));
+}
+function filterBar(key, placeholder, chips = [], extra = "") {
+  const f = filt(key);
+  return `<div class="row toolbar">
+    <input class="grow tab-search" data-filter="${esc(key)}" placeholder="${esc(placeholder)}"
+           value="${esc(f.q)}" aria-label="${esc(placeholder)}">
+    ${chips.length ? `<div class="row chips">${[{ value: "all", label: "all" }, ...chips].map(c =>
+      `<button class="chip pick${f.pick === c.value ? " on" : ""}" data-pick="${esc(key)}"
+         data-value="${esc(c.value)}">${esc(c.label)}${c.count !== undefined ? ` · ${c.count}` : ""}</button>`).join("")}</div>` : ""}
+    ${extra}</div>`;
+}
+// The first PAGE rows unless the user searched (then every match) or asked for all.
+function page(key, rows) {
+  const f = filt(key);
+  const shown = f.q.trim() || f.all ? rows : rows.slice(0, PAGE);
+  const more = rows.length > shown.length
+    ? `<button class="more" data-more="${esc(key)}">show all ${rows.length}</button>`
+    : f.all && rows.length > PAGE ? `<button class="more" data-more="${esc(key)}">show fewer</button>` : "";
+  return { shown, more };
+}
+function foldOpen(key, byDefault) { return (key in FOLDS ? FOLDS[key] : byDefault) ? "open" : ""; }
+function fold(key, summary, body, byDefault = false, cls = "") {
+  return `<details class="fold ${cls}" data-fold="${esc(key)}" ${foldOpen(key, byDefault)}>
+    <summary>${summary}</summary>${body}</details>`;
+}
+function quickNav(items) {
+  return `<div class="quicknav">${items.map(([id, label, n]) =>
+    `<button data-jump="${esc(id)}">${esc(label)} <b>${esc(n)}</b></button>`).join("")}</div>`;
+}
+// Re-render the open tab without losing the search box's focus and caret.
+function keepFocus(fn) {
+  const el = document.activeElement;
+  const key = el && (el.dataset.filter || el.dataset.keep);
+  const pos = el && el.selectionStart;
+  fn();
+  if (!key) return;
+  const again = document.querySelector(`[data-filter="${key}"], [data-keep="${key}"]`);
+  if (!again) return;
+  again.focus();
+  try { again.setSelectionRange(pos, pos); } catch (e) { /* not a text control */ }
+}
+function rerender() { keepFocus(render); }
+document.addEventListener("input", e => {
+  const key = e.target.dataset && e.target.dataset.filter;
+  if (key) { filt(key).q = e.target.value; rerender(); }
+});
+document.addEventListener("click", e => {
+  const pick = e.target.closest("[data-pick]");
+  if (pick) { filt(pick.dataset.pick).pick = pick.dataset.value; rerender(); return; }
+  const more = e.target.closest("[data-more]");
+  if (more) { filt(more.dataset.more).all = !filt(more.dataset.more).all; rerender(); return; }
+  const jump = e.target.closest("[data-jump]");
+  if (jump) {
+    const target = $(jump.dataset.jump);
+    if (target) {
+      const details = target.querySelector(":scope > details.fold");
+      if (details && !details.open) { details.open = true; FOLDS[details.dataset.fold] = true; }
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+});
+// `toggle` does not bubble; capture it on the document instead.
+document.addEventListener("toggle", e => {
+  const key = e.target.dataset && e.target.dataset.fold;
+  if (key) FOLDS[key] = e.target.open;
+}, true);
+document.addEventListener("keydown", e => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  const box = document.querySelector(`#tab-${ACTIVE} .tab-search`);
+  if (box) { e.preventDefault(); box.focus(); box.select(); }
+});
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -189,21 +331,31 @@ async function load() {
     + `${(WORKFLOW.benchmarks || []).length} benchmark cases · `
     + `${(DATA.fields || []).length} card fields · schema v${
         (SCHEMA && SCHEMA.schema_version) || "?"} · project-local vocabulary`;
+  // A tab is a destination: #cards reopens the cards, #placeholders the placeholders.
+  const wanted = location.hash.replace(/^#(tab-)?/, "");
+  if (TABS.some(([id]) => id === wanted)) ACTIVE = wanted;
   render();
 }
 
 function renderTabs() {
+  const waiting = (WORKFLOW && WORKFLOW.pendingLessons) || 0;
+  const empty = placeholderRows().filter(r => r.kind === "placeholder" || r.kind === "none").length;
   $("tabs").innerHTML = TABS.map(([id, label]) =>
-    `<button data-tab="${id}" aria-selected="${ACTIVE === id}">${label}</button>`).join("");
+    `<button data-tab="${id}" aria-selected="${ACTIVE === id}">${label}${
+      id === "lessons" && waiting ? ` <span class="chip needsreview" title="lesson drafts awaiting review">${waiting}</span>` : ""}${
+      id === "placeholders" && empty ? ` <span class="chip gapchip" title="pricers whose documentation is an empty placeholder">${empty}</span>` : ""}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach(b =>
-    b.onclick = () => { ACTIVE = b.dataset.tab; render(); });
+    b.onclick = () => { ACTIVE = b.dataset.tab; history.replaceState(null, "", "#" + ACTIVE); render(); });
 }
 
 function render() {
   renderTabs();
   TABS.forEach(([id]) => $("tab-" + id).classList.toggle("hidden", id !== ACTIVE));
   if (ACTIVE === "reports") renderReports();
+  if (ACTIVE === "documents") renderDocuments();
+  if (ACTIVE === "lessons") renderLessons();
   if (ACTIVE === "cards") renderCards();
+  if (ACTIVE === "placeholders") renderPlaceholders();
   if (ACTIVE === "graph") renderGraph();
   if (ACTIVE === "tools") renderTools();
 }
@@ -222,13 +374,23 @@ async function loadWorkflow() {
   try {
     const [submissions, benchmarks, jobs, reports, engines] = await Promise.all(
       ["submission", "benchmark", "job", "report", "engines"].map(r => workflow(r)));
-    WORKFLOW = { submissions, benchmarks, jobs, reports, engines, offline: false };
+    // Fetched on its own: a server started before the Documentation tab
+    // existed has no such endpoint, and that must not take the whole
+    // workflow offline with it.
+    const documents = await workflow("documents").catch(() => null);
+    const candidates = await workflow("recipe_candidate").catch(() => []);
+    // Drafts can now arrive on their own; the tab label says when some wait.
+    const proposals = await workflow("lesson_proposal").catch(() => []);
+    const pendingLessons = proposals.filter(p => p.state === "proposed").length;
+    WORKFLOW = { submissions, benchmarks, jobs, reports, engines, documents, candidates, pendingLessons, offline: false };
     const busy = () => (WORKFLOW.jobs || []).some(j => ["queued","running"].includes(j.state))
       || (WORKFLOW.submissions || []).some(s => s.state === "inferring");
     if (busy() && !WORKFLOW_POLL) {
       WORKFLOW_POLL = setInterval(async () => {
         await loadWorkflow();
         if (ACTIVE === "reports") renderReports();
+        if (ACTIVE === "documents") renderDocuments();
+        if (ACTIVE === "lessons") renderLessons();
         if (!busy()) {
           clearInterval(WORKFLOW_POLL); WORKFLOW_POLL = null;
         }
@@ -236,7 +398,7 @@ async function loadWorkflow() {
     }
   } catch (e) {
     WORKFLOW = { submissions: [], benchmarks: [], jobs: [], reports: [],
-                 engines: {}, offline: true };
+                 engines: {}, documents: [], offline: true };
   }
 }
 
@@ -307,13 +469,14 @@ function comparisonTable(rows) {
     <th>Assessment</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function reportRows() {
-  return (WORKFLOW.reports || []).map(r => {
+function reportRows(reports = WORKFLOW.reports || []) {
+  return reports.map(r => {
     const run = r.run || {};
     if (r.template === "model_validation") {
       const v = run.validation || {}, d = r.documentation || {};
       return `<div class="field"><div class="row"><div class="grow"><b>${esc(d.title)}</b>
         ${stateChip(v.state)} <span class="chip">documentation: ${esc(d.completeness?.technical)}</span></div>
+        <button class="act ghost" data-open-doc="${esc(r.id)}">Open in Documentation</button>
         <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/preview" target="_blank" rel="noopener">Preview</a>
         <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/pdf" target="_blank" rel="noopener">PDF</a></div>
         <div class="gloss">${Object.entries(v.counts || {}).map(([s,n]) => `${n} ${esc(s)}`).join(" · ")}</div>
@@ -349,6 +512,7 @@ function reportRows() {
         <span class="chip">card rev ${esc((r.card_snapshot || {}).revision ?? "-")}</span>
         ${summary ? `<span class="chip">${summary.completed}/${summary.total} cases completed</span>` : ""}
       </div>
+      <button class="act ghost" data-open-doc="${esc(r.id)}">Open in Documentation</button>
       <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/preview"
          target="_blank" rel="noopener">preview</a>
       <a class="act ghost" href="./api/workflow/report/${esc(r.id)}/pdf"
@@ -367,7 +531,20 @@ function worstBand(one) {
   return bands[0];
 }
 
-function renderReports() {
+// What a submission is about, for the search box: name, model, adapter, state.
+function submissionText(s) {
+  return [s.original_name, s.state, s.identity_basis, s.inferred_model_name,
+          ...(s.adapter_candidates || []), (s.inference || {}).error].filter(Boolean).join(" ");
+}
+const SUBMISSION_PICKS = [["identified", s => s.state === "identified"],
+                          ["needs review", s => s.state === "needs_review"],
+                          ["blocked", s => s.pricing_readiness === "blocked"],
+                          ["unsupported", s => s.identity_basis === "none" && s.inferred_model_name],
+                          ["running", s => s.state === "inferring"]];
+
+function renderReports() { keepFocus(renderReportsInner); }
+
+function renderReportsInner() {
   if (!WORKFLOW) { $("tab-reports").innerHTML =
     `<div class="panel"><span class="gloss">loading&hellip;</span></div>`; return; }
   if (WORKFLOW.offline) {
@@ -379,6 +556,24 @@ function renderReports() {
     return;
   }
   const engines = Object.entries(WORKFLOW.engines || {});
+  // Newest first everywhere: the submission just made is the one being looked for.
+  const newest = list => list.slice().sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  const subFilter = filt("sub");
+  const subPick = (SUBMISSION_PICKS.find(([label]) => label === subFilter.pick) || [null, () => true])[1];
+  const submissions = newest(WORKFLOW.submissions || []).filter(s => subPick(s) && matches(subFilter.q, submissionText(s)));
+  const subsPage = page("sub", submissions);
+  const jobs = newest(WORKFLOW.jobs || []);
+  const activeJobs = jobs.filter(j => ["queued", "running"].includes(j.state));
+  const jobsPage = page("jobs", [...activeJobs, ...jobs.filter(j => !activeJobs.includes(j))]);
+  const candidates = WORKFLOW.candidates || [];
+  const pendingCandidates = candidates.filter(c => c.state === "candidate").length;
+  const repFilter = filt("rep");
+  const reports = newest(WORKFLOW.reports || []).filter(r => {
+    const state = (r.run || {}).validation ? r.run.validation.state : (r.run || {}).state;
+    const text = [r.id, state, (r.documentation || {}).title, (r.card_snapshot || {}).label, r.template].filter(Boolean).join(" ");
+    return (repFilter.pick === "all" || state === repFilter.pick) && matches(repFilter.q, text);
+  });
+  const repsPage = page("rep", reports);
   $("tab-reports").innerHTML = `<div class="panel">
     <b>Submit a model for validation</b>
     <div class="gloss">A formula-based <code>.xlsx</code>. It does not have to say
@@ -395,14 +590,29 @@ function renderReports() {
       Drop a workbook here or click to choose one
     </div>
   </div>
-  <div class="panel"><b>Submissions</b>
-    ${(WORKFLOW.submissions || []).length ? (WORKFLOW.submissions || []).map(s =>
-      `<div class="field"><div class="row"><div class="grow">
-        <b>${esc(s.original_name)}</b> ${stateChip(s.state)}
+  ${quickNav([["p-submissions", "Submissions", submissions.length],
+              ["p-runs", "Analysis runs", activeJobs.length ? `${activeJobs.length} active` : jobs.length],
+              ["p-candidates", "Candidate recipes", candidates.length],
+              ["p-benchmarks", "Benchmark cases", (WORKFLOW.benchmarks || []).length],
+              ["p-reports", "Validation reports", reports.length],
+              ["p-engines", "Pricing engines", engines.length]])}
+  <div class="panel" id="p-submissions"><b>Submissions</b> <span class="count">${submissions.length}, newest first</span>
+    ${filterBar("sub", "Search submissions by workbook, model, adapter or state",
+                SUBMISSION_PICKS.map(([label, test]) => ({ value: label, label, count: submissions.filter(test).length })))}
+    ${submissions.length ? subsPage.shown.map(s =>
+      `<div class="rowline"><div class="row"><div class="grow">
+        <span class="title">${esc(s.original_name)}</span> ${stateChip(s.state)}
         ${basisChip(s.identity_basis)}
         ${(s.adapter_candidates || []).map(a =>
           `<span class="chip">${esc((WORKFLOW.engines[a] || {}).label || a)}</span>`).join("")}
-      </div></div>
+        <div class="meta">${esc(s.inferred_model_name || (s.inference && s.inference.error) || "no model named")}
+          ${s.latest_report_id ? " &middot; documented" : ""}${s.pricing_readiness === "blocked" ? " &middot; pricing blocked" : ""}</div>
+      </div>
+      ${!s.binding_id ? `<button class="act ghost" data-reinspect="${esc(s.id)}">Recheck with agent</button>` : ""}
+      <button class="act" data-analyse="${esc(s.id)}">Generate documentation and validation PDF</button>
+      ${s.latest_report_id ? `<button class="act ghost" data-open-doc="${esc(s.latest_report_id)}">View documentation</button>` : ""}
+      </div>
+      ${fold("sub:" + s.id, "Details", `
       ${s.inference ? `<div class="gloss">Agent analysis${s.inference.cached ? " (saved decision)" : ""}:
         ${esc(s.inference.decision?.model_name || s.inference.error || "Not available")}</div>
         ${s.inference.decision ? `<div class="gloss">${esc(s.inference.decision.status)} &mdash;
@@ -412,14 +622,19 @@ function renderReports() {
         every figure is conditional on the identity being right.</div>` : ""}
       ${s.identity_basis === "none" && s.inferred_model_name ? `<div class="gapline">No registered
         adapter implements ${esc(s.inferred_model_name)}, so it cannot be priced here.</div>` : ""}
+      ${s.identity_basis === "none" && s.pricer_search_available ? `<div class="row">
+        <input data-search-requester="${esc(s.id)}" placeholder="Your name (required)">
+        <button data-search-pricer="${esc(s.id)}">Search QuantLib for a pricer</button></div>
+        <div class="gloss">An agent proposes a declarative QuantLib recipe from the catalogue of shapes the
+          framework can build (agent time, up to about $1 of your Claude allowance). It is dry-run once on this
+          workbook's own inputs and listed under <b>Candidate pricing recipes</b>; nothing is priced through it
+          until a named reviewer approves it.</div>` : ""}
       ${(s.inference_evidence || []).length ? `<details><summary>Why this model was inferred</summary>
         ${s.inference_evidence.map(e => `<div class="gloss">${esc(e)}</div>`).join("")}</details>` : ""}
       ${s.stages ? `<div class="gloss">${Object.entries(s.stages).map(([k,v]) => `${esc(k)}: ${esc(v)}`).join(" · ")}</div>` : ""}
       ${(s.pricing_blockers || []).length ? `<div class="gloss">Still needed before pricing:</div>
         ${blockerList([...new Set(s.pricing_blockers)])}` : ""}
-      ${!s.binding_id ? `<button data-reinspect="${esc(s.id)}">Recheck with agent</button>` : ""}
-      <button data-analyse="${esc(s.id)}">Generate documentation and validation PDF</button>
-      ${s.identity_basis === "presumed" ? `<label class="gloss">Mapping reviewer <input data-reviewer="${esc(s.id)}" placeholder="Name required to enable numerical tests"></label>` : ""}
+      ${s.identity_basis === "presumed" ? `<label class="gloss">Mapping reviewer <input data-keep="rev-${esc(s.id)}" data-reviewer="${esc(s.id)}" placeholder="Name required to enable numerical tests"></label>` : ""}
       ${s.case_table ? `<div class="gloss">${s.case_table.rows.length} case(s) at
         ${esc(s.case_table.sheet)} row ${esc(s.case_table.header_row)} &mdash; the workbook
         carries its own inputs and declared outputs</div>` : ""}
@@ -430,15 +645,66 @@ function renderReports() {
       ${!s.stages && (s.ambiguous_inputs || []).length ? `<div class="gapline">needs review:
         ${esc(s.ambiguous_inputs.join(", "))} matched more than one cell</div>` : ""}
       ${blockerList((s.unresolved || []).filter(x => !(s.pricing_blockers || []).includes(x)))}
-      ${!s.stages ? blockerList(s.ambiguous_structure) + blockerList(s.blocked) : ""}</div>`).join("")
+      ${!s.stages ? blockerList(s.ambiguous_structure) + blockerList(s.blocked) : ""}`, false, "inline")}</div>`).join("")
+      + subsPage.more
+      : (WORKFLOW.submissions || []).length ? `<div class="gloss">No submissions match this search.</div>`
       : `<div class="gloss">No workbooks submitted yet.</div>`}
   </div>
-  <div class="panel"><b>Analysis runs</b>${(WORKFLOW.jobs || []).map(j => `<div class="field">
-    ${stateChip(j.state)} <span class="gloss">${esc(j.events?.at(-1)?.message || j.mode || "Valuation run")}</span>
-    ${j.error ? `<div class="gapline">${esc(j.error)}</div>` : ""}
-    ${["queued","running"].includes(j.state) ? `<button data-cancel-analysis="${esc(j.id)}">Cancel</button>` : ""}
-    </div>`).join("") || `<div class="gloss">No runs yet.</div>`}</div>
-  <div class="panel"><b>Benchmark cases</b>
+  <div class="panel" id="p-runs">${fold("runs", `<b>Analysis runs</b> <span class="count">${
+      activeJobs.length ? `${activeJobs.length} active of ${jobs.length}` : jobs.length}</span>`,
+    jobsPage.shown.map(j => `<div class="rowline"><div class="row"><div class="grow">
+    ${stateChip(j.state)} <span class="chip">${esc(j.mode || "analysis")}</span>
+    <span class="meta">${esc(j.events?.at(-1)?.message || "Valuation run")}</span>
+    ${j.candidate_state ? `<span class="meta">&middot; candidate: ${esc(j.candidate_state)}</span>` : ""}
+    ${j.error ? `<div class="gapline">${esc(j.error)}</div>` : ""}</div>
+    ${["queued","running"].includes(j.state) ? `<button class="act ghost" data-cancel-analysis="${esc(j.id)}">Cancel</button>` : ""}
+    ${j.report_id ? `<button class="act ghost" data-open-doc="${esc(j.report_id)}">View documentation</button>` : ""}
+    </div></div>`).join("") + jobsPage.more || `<div class="gloss">No runs yet.</div>`, activeJobs.length > 0)}</div>
+  <div class="panel" id="p-candidates">${fold("candidates", `<b>Candidate pricing recipes</b> <span class="count">${
+      candidates.length}${pendingCandidates ? `, ${pendingCandidates} awaiting review` : ""}</span>`, `
+    <div class="gloss">Proposed by the pricer-search agent for models no adapter implements, checked by the
+      recipe interpreter against its allow-list of QuantLib shapes, and dry-run once on the submission's own
+      inputs. Approving one writes it to <code>quant_model_sources/pricing_recipes/</code>; the server must be
+      restarted to register it, and the report then says which reviewer approved which recipe.</div>
+    ${(WORKFLOW.candidates || []).length ? (WORKFLOW.candidates || []).map(c => `<div class="field">
+      ${stateChip(c.state)} <b>${esc(c.adapter || "no recipe")}</b>
+      <span class="gloss">${esc(c.model_name || "")}${c.requested_by ? ` · requested by ${esc(c.requested_by)}` : ""}</span>
+      ${c.recipe ? `<div class="gloss">${esc(c.recipe.label)} &mdash; priced with
+        ${esc((c.recipe.objects.find(o => o.id === c.recipe.price.engine) || {}).shape || c.recipe.price.engine)},
+        cross-checked by ${esc(c.recipe.cross_check.object.shape)} (${esc(c.recipe.cross_check.numerical_class)});
+        inputs: ${esc(Object.keys(c.recipe.inputs).join(", "))}; quoted ${esc(c.recipe.quotation.quotation_basis)}</div>
+        <details><summary>Recipe objects and rationale</summary>
+          ${c.recipe.objects.map(o => `<div class="gloss">${esc(o.id)} = ${esc(o.shape)}(${esc(o.args.map(a =>
+            a && a.input !== undefined ? "input " + a.input : a && a.ref !== undefined ? a.ref : JSON.stringify(a)).join(", "))})</div>`).join("")}
+          <div class="gloss">${esc(c.recipe.rationale)}</div>
+          ${(c.recipe.limitations || []).map(l => `<div class="gloss">limitation: ${esc(l)}</div>`).join("")}
+        </details>` : ""}
+      ${c.dry_run ? (c.dry_run.error
+        ? `<div class="gapline">Dry run: ${esc(c.dry_run.error)}${c.dry_run.fault ? ` (${esc(c.dry_run.fault)})` : ""}</div>`
+        : `<div class="gloss">Dry run on the workbook's inputs: <b>${esc(c.dry_run.value)}</b> via ${esc(c.dry_run.engine)};
+           cross-check ${esc(c.dry_run.cross_check?.value ?? c.dry_run.cross_check?.error ?? "none")}
+           (${esc(c.dry_run.cross_check?.numerical_class || "")})</div>`) : ""}
+      ${(c.unsupported_features || []).length ? `<div class="gapline">Not expressible with the available shapes:
+        ${esc(c.unsupported_features.join("; "))}</div>` : ""}
+      ${(c.rejections || []).length ? `<details><summary>${c.rejections.length} rejected attempt(s)</summary>
+        ${c.rejections.map(r => `<div class="gloss">attempt ${esc(r.attempt)} (${esc(r.stage)}): ${esc(r.reason)}</div>`).join("")}</details>` : ""}
+      ${c.review?.approved_by ? `<div class="gloss">Approved by ${esc(c.review.approved_by)} on
+        ${esc(String(c.review.approved_at || "").slice(0, 10))}. Restart the workbench server to register it.</div>` : ""}
+      ${c.review?.rejected_by ? `<div class="gloss">Rejected by ${esc(c.review.rejected_by)}${c.review.reason ? `: ${esc(c.review.reason)}` : ""}</div>` : ""}
+      ${c.state === "candidate" ? `<div class="row"><input data-approve-name="${esc(c.id)}" placeholder="Reviewer name">
+        <button data-approve-recipe="${esc(c.id)}">Approve recipe</button></div>` : ""}
+      ${["candidate", "dry_run_failed", "rejected_by_validator", "not_expressible"].includes(c.state) ? `<div class="row">
+        <input data-reject-name="${esc(c.id)}" placeholder="Reviewer name"><input data-reject-reason="${esc(c.id)}" placeholder="Reason">
+        <button data-reject-recipe="${esc(c.id)}">Reject</button></div>` : ""}
+      ${c.state !== "approved" && c.submission_id ? `<div class="row">
+        <input data-again-feedback="${esc(c.id)}" placeholder="Feedback for the agent (optional)">
+        <button data-search-again="${esc(c.id)}" data-submission="${esc(c.submission_id)}"
+                data-requester="${esc(c.requested_by || "")}">Search again</button></div>` : ""}
+      </div>`).join("") : `<div class="gloss">No candidates yet. The search is offered on a submission whose model
+        no registered adapter implements.</div>`}
+  `, pendingCandidates > 0)}</div>
+  <div class="panel" id="p-benchmarks">${fold("benchmarks", `<b>Benchmark cases</b> <span class="count">${
+      (WORKFLOW.benchmarks || []).length}</span>`, `
     <div class="gloss">Historical Murex valuations extracted from the source
       reports. A case is only executable once its valuation date, curves,
       fixings and quotation are established &mdash; until then it states what is
@@ -462,25 +728,30 @@ function renderReports() {
            ${blockerList(b.blockers)}</div>`).join("")}</details>`
       : `<div class="gloss">No benchmark cases imported. Run
          <code>python benchmark_extract.py --pdf-dir &lt;folder&gt;</code>.</div>`}
-  </div>
-  <div class="panel"><b>Validation reports</b>
+  `)}</div>
+  <div class="panel" id="p-reports"><b>Validation reports</b> <span class="count">${reports.length}, newest first</span>
     <div class="gloss">Each one reproduces its source report's structure from a
       frozen card revision and a frozen pricing run. What was never established
-      stays a marked placeholder.</div>
-    ${reportRows() || `<div class="gloss">No reports generated yet.</div>`}
+      stays a marked placeholder. The Documentation tab previews and downloads them.</div>
+    ${filterBar("rep", "Search reports by model, state or report id",
+                [{ value: "completed", label: "completed" }, { value: "failed", label: "failed" }, { value: "blocked", label: "blocked" }])}
+    ${reportRows(repsPage.shown) + repsPage.more || (reports.length || (WORKFLOW.reports || []).length
+      ? `<div class="gloss">No reports match this search.</div>` : `<div class="gloss">No reports generated yet.</div>`)}
   </div>
-  <div class="panel"><b>Registered pricing engines</b>
+  <div class="panel" id="p-engines">${fold("engines", `<b>Registered pricing engines</b> <span class="count">${engines.length}</span>`, `
     <div class="gloss">QuantLib adapters this release has been tested against.
       A product that is not here cannot be priced through a neighbouring one.</div>
     <div class="scroll"><table><thead><tr><th>Adapter</th><th>Family</th>
       <th>Required inputs</th></tr></thead><tbody>${engines.map(([key, a]) =>
-      `<tr><td><b>${esc(a.label)}</b><div class="gloss">${esc(key)}</div></td>
+      `<tr><td><b>${esc(a.label)}</b><div class="gloss">${esc(key)}</div>
+          ${a.recipe ? `<div class="gloss">recipe &middot; approved by ${esc(a.approved_by || "?")} &middot;
+            sha ${esc(String(a.recipe_sha256 || "").slice(0, 8))}</div>` : ""}</td>
         <td>${esc(a.family)}</td>
         <td class="gloss">${esc((a.required || []).join(", "))}
           ${a.alternative_inputs ? `<br>Alternatively, replace ${esc(a.alternative_inputs.replaces.join(", "))}
             with ${esc(a.alternative_inputs.with.join(", "))}. ${esc(a.alternative_inputs.condition)}` : ""}</td></tr>`).join("")}
     </tbody></table></div>
-  </div>`;
+  `)}</div>`;
   wireReportButtons();
 }
 
@@ -509,10 +780,58 @@ function wireReportButtons() {
       notice("Agent analysis refreshed.", "ok");
     } catch (e) { notice(e.message, "err"); b.disabled = false; }
   });
+  const post = (resource, body) => workflow(resource, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  document.querySelectorAll("[data-search-pricer]").forEach(b => b.onclick = async () => {
+    const requested_by = document.querySelector(`[data-search-requester="${b.dataset.searchPricer}"]`)?.value.trim();
+    if (!requested_by) { notice("Give your name first; the search spends your Claude allowance.", "err"); return; }
+    b.disabled = true;
+    try {
+      await post(`submission/${encodeURIComponent(b.dataset.searchPricer)}/search-pricer`, { requested_by });
+      await loadWorkflow(); renderReports();
+      notice("The pricer-search agent is working. This can take a few minutes; the candidate appears below the analysis runs.");
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-search-again]").forEach(b => b.onclick = async () => {
+    const requested_by = b.dataset.requester;
+    if (!requested_by) { notice("The original search carried no requester name; start a new search from the submission.", "err"); return; }
+    const feedback = document.querySelector(`[data-again-feedback="${b.dataset.searchAgain}"]`)?.value.trim() || null;
+    b.disabled = true;
+    try {
+      await post(`submission/${encodeURIComponent(b.dataset.submission)}/search-pricer`, { requested_by, feedback });
+      await loadWorkflow(); renderReports(); notice("A new search started with your feedback.");
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-approve-recipe]").forEach(b => b.onclick = async () => {
+    const reviewer = document.querySelector(`[data-approve-name="${b.dataset.approveRecipe}"]`)?.value.trim();
+    if (!reviewer) { notice("A named reviewer is required to approve a recipe.", "err"); return; }
+    b.disabled = true;
+    try {
+      const approved = await post(`recipe_candidate/${encodeURIComponent(b.dataset.approveRecipe)}/approve`, { reviewer });
+      await loadWorkflow(); renderReports();
+      notice(`Recipe approved and written to ${approved.path}. Restart the workbench server to register it.`, "ok");
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-reject-recipe]").forEach(b => b.onclick = async () => {
+    const reviewer = document.querySelector(`[data-reject-name="${b.dataset.rejectRecipe}"]`)?.value.trim();
+    if (!reviewer) { notice("A named reviewer is required to reject a candidate.", "err"); return; }
+    const reason = document.querySelector(`[data-reject-reason="${b.dataset.rejectRecipe}"]`)?.value.trim() || "";
+    b.disabled = true;
+    try {
+      await post(`recipe_candidate/${encodeURIComponent(b.dataset.rejectRecipe)}/reject`, { reviewer, reason });
+      await loadWorkflow(); renderReports(); notice("Candidate rejected.", "ok");
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
   document.querySelectorAll("[data-card-link]").forEach(b => b.onclick = () => {
     CARD_FOCUS = b.dataset.cardLink;
     ACTIVE = "cards";
     render();
+  });
+  document.querySelectorAll("[data-open-doc]").forEach(b => b.onclick = () => {
+    DOC_FOCUS = b.dataset.openDoc;
+    ACTIVE = "documents";
+    render();
+    window.scrollTo(0, 0);
   });
   const input = $("xlsx-input"), zone = $("xlsx-dropzone");
   if (!zone) return;
@@ -525,6 +844,153 @@ function wireReportButtons() {
     uploadWorkbook(e.dataTransfer.files[0]);
   };
   input.onchange = () => uploadWorkbook(input.files[0]);
+}
+
+// ------------------------------------------------------------ documentation
+//
+// Every finished report in one place: search it, preview it without leaving
+// the workbench, open or download the PDF, or open the folder it is saved in.
+// The preview frame survives list refreshes, so a document being read does not
+// reload every time a background job polls.
+
+const DOC_KINDS = { documentation: "Documentation & validation", valuation: "Base valuation" };
+
+function docDate(iso) {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  return isNaN(d) ? String(iso) : d.toLocaleString(undefined,
+    { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function docFileName(d) {
+  const stem = String(d.title || "report").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  return `${stem.slice(0, 80) || "report"}_${String(d.created_at || "").slice(0, 10)}.pdf`;
+}
+
+function renderDocuments() {
+  const box = $("tab-documents");
+  if (!WORKFLOW) { box.innerHTML = `<div class="panel"><span class="gloss">loading&hellip;</span></div>`; return; }
+  if (WORKFLOW.offline) {
+    box.innerHTML = `<div class="panel"><b>The workbench server is not running.</b>
+      <div class="gloss">Documentation lives in the local workflow database behind it. Start it
+      with <code>python workbench_server.py</code>.</div></div>`;
+    return;
+  }
+  if (WORKFLOW.documents === null) {
+    box.innerHTML = `<div class="panel"><b>This workbench server predates the Documentation tab.</b>
+      <div class="gloss">Restart it (<code>python workbench_server.py</code>) and reload this page.</div></div>`;
+    return;
+  }
+  if (!$("doc-list")) {
+    box.innerHTML = `<div id="doc-preview-slot"></div>
+      <div class="panel"><b>Completed documentation</b>
+        <div class="gloss" id="doc-where"></div>
+        <div class="row doc-filters">
+          <input id="doc-search" class="grow" placeholder="Search by model, workbook or report id">
+          <select id="doc-kind">
+            <option value="all">All documents</option>
+            ${Object.entries(DOC_KINDS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}
+          </select>
+        </div>
+        <div id="doc-list"></div>
+      </div>`;
+    $("doc-search").value = DOC_FILTER.q;
+    $("doc-kind").value = DOC_FILTER.kind;
+    $("doc-search").oninput = e => { DOC_FILTER.q = e.target.value; renderDocList(); };
+    $("doc-kind").onchange = e => { DOC_FILTER.kind = e.target.value; renderDocList(); };
+  }
+  renderDocPreview();
+  renderDocList();
+}
+
+function renderDocPreview() {
+  const slot = $("doc-preview-slot");
+  const d = (WORKFLOW.documents || []).find(one => one.id === DOC_FOCUS);
+  if (!d) { slot.innerHTML = ""; slot.dataset.id = ""; return; }
+  if (slot.dataset.id === d.id) return;
+  slot.dataset.id = d.id;
+  const base = `./api/workflow/report/${encodeURIComponent(d.id)}`;
+  slot.innerHTML = `<div class="panel">
+    <div class="row"><div class="grow"><b>${esc(d.title)}</b>
+        <span class="chip">${esc(DOC_KINDS[d.kind] || d.kind)}</span> ${stateChip(d.state)}
+        <div class="gloss">${esc(d.workbook || "no workbook recorded")} &middot; ${esc(docDate(d.created_at))}
+          &middot; report ${esc(d.id)}</div></div>
+      <a class="act ghost" href="${base}/preview" target="_blank" rel="noopener">Open in new tab</a>
+      <a class="act" href="${base}/pdf" target="_blank" rel="noopener">Open PDF</a>
+      <button class="act ghost" id="doc-close">Close preview</button></div>
+    <iframe class="doc-frame" src="${base}/preview" title="Preview of ${esc(d.title)}"></iframe>
+  </div>`;
+  $("doc-close").onclick = () => { DOC_FOCUS = null; renderDocPreview(); renderDocList(); };
+}
+
+function docRow(d) {
+  const base = `./api/workflow/report/${encodeURIComponent(d.id)}`;
+  const counts = Object.entries(d.counts || {}).map(([k, n]) => `${n} ${esc(k)}`).join(" · ");
+  const pdf = d.pdf || {};
+  const where = pdf.exists
+    ? `${esc(pdf.path)} &middot; ${Math.max(1, Math.round((pdf.bytes || 0) / 1024))} KB`
+    : `Not exported yet${pdf.error ? ` (${esc(pdf.error)})` : ""} &mdash; opening the PDF generates it`;
+  return `<div class="field doc-row${d.id === DOC_FOCUS ? " focused" : ""}">
+    <div class="row"><div class="grow"><b>${esc(d.title)}</b>
+        <span class="chip">${esc(DOC_KINDS[d.kind] || d.kind)}</span>
+        ${stateChip(d.state)} ${basisChip(d.identity_basis)}
+        ${d.completeness ? `<span class="chip ${d.completeness === "complete" ? "approved" : "bandwarn"}">documentation ${esc(d.completeness)}</span>` : ""}
+        <div class="gloss">${esc(d.workbook || "no workbook recorded")}${d.model ? ` &middot; ${esc(d.model)}` : ""}
+          &middot; ${esc(docDate(d.created_at))}${counts ? ` &middot; ${counts}` : ""}</div>
+        ${d.card ? `<div class="gloss">Knowledge-graph card: <b>${esc(d.card.label)}</b>${
+          d.card.basis ? ` (${esc({linked: "explicitly linked", name_match: "name match only",
+            provisional: "empty placeholder", model_name: "found by model name"}[d.card.basis] || d.card.basis)})` : ""}</div>` : ""}
+        <div class="doc-path">${where}</div></div>
+      <button class="act${d.id === DOC_FOCUS ? "" : " ghost"}" data-doc-preview="${esc(d.id)}">Preview</button>
+      <a class="act ghost" href="${base}/pdf" target="_blank" rel="noopener">PDF</a>
+      <a class="act ghost" href="${base}/pdf" download="${esc(docFileName(d))}">Download</a>
+      <button class="act ghost" data-doc-reveal="${esc(d.id)}">Show in folder</button>
+      <button class="act ghost" data-doc-copy="${esc(pdf.path || "")}">Copy path</button>
+    </div></div>`;
+}
+
+function renderDocList() {
+  const docs = WORKFLOW.documents || [];
+  const q = DOC_FILTER.q.trim().toLowerCase();
+  const shown = docs.filter(d => (DOC_FILTER.kind === "all" || d.kind === DOC_FILTER.kind)
+    && (!q || [d.title, d.workbook, d.model, d.id].some(v => String(v || "").toLowerCase().includes(q))));
+  const saved = docs.find(d => d.pdf && d.pdf.path);
+  $("doc-where").innerHTML = docs.length
+    ? `${docs.length} document${docs.length === 1 ? "" : "s"}, newest first. PDFs are saved in
+       <code>${esc(saved ? saved.pdf.path.replace(/[\\/][^\\/]+$/, "") : "output/workbench")}</code>,
+       one per report, named by report id.`
+    : "";
+  $("doc-list").innerHTML = !docs.length
+    ? `<div class="gloss">No documentation yet. Submit a workbook under <i>Reports</i> and click
+       <b>Generate documentation and validation PDF</b>.</div>`
+    : shown.length ? shown.map(docRow).join("")
+    : `<div class="gloss">No documents match this search.</div>`;
+  document.querySelectorAll("[data-doc-preview]").forEach(b => b.onclick = () => {
+    DOC_FOCUS = DOC_FOCUS === b.dataset.docPreview ? null : b.dataset.docPreview;
+    renderDocPreview(); renderDocList();
+    if (DOC_FOCUS) $("doc-preview-slot").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.querySelectorAll("[data-doc-reveal]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    notice("Opening the folder…");
+    try {
+      const shown = await workflow(`report/${encodeURIComponent(b.dataset.docReveal)}/reveal`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      notice(`Opened ${shown.folder}`, "ok");
+      await loadWorkflow(); renderDocList();
+    } catch (e) { notice(e.message, "err"); }
+    b.disabled = false;
+  });
+  document.querySelectorAll("[data-doc-copy]").forEach(b => b.onclick = async () => {
+    const path = b.dataset.docCopy;
+    try { await navigator.clipboard.writeText(path); }
+    catch (e) {
+      const scratch = document.createElement("textarea");
+      scratch.value = path; document.body.appendChild(scratch); scratch.select();
+      document.execCommand("copy"); scratch.remove();
+    }
+    notice(`Copied ${path}`, "ok");
+  });
 }
 
 async function uploadWorkbook(file) {
@@ -733,7 +1199,22 @@ function fieldBlock(m, field) {
     ${body}${provenanceLine(m, field)}</div>`;
 }
 
-function renderCards() {
+// How far a card has got: an empty placeholder, researched with gaps, or complete.
+function cardStatus(m) {
+  if (isPlaceholder(m)) return "placeholder";
+  const fs = m.field_status || {};
+  const open = (m.not_determined || []).length
+    || Object.values(fs).some(v => ["partial", "conflicted", "not_determined"].includes(v && v.status));
+  return open ? "gaps" : "complete";
+}
+function cardText(m) {
+  const fields = (DATA.fields || []).flatMap(f => (Array.isArray(m[f]) ? m[f] : []).map(i => i && (i.label || i.title || "")));
+  return [m.label, m.definition, m.partition, cardStatus(m), ...(m.pricing_links || []).map(l => l.adapter), ...fields].join(" ");
+}
+
+function renderCards() { keepFocus(renderCardsInner); }
+
+function renderCardsInner() {
   if (!DATA.models.length) {
     $("tab-cards").innerHTML = `<div class="panel">
       <b>No model cards yet.</b><div class="gloss">Research one under
@@ -745,23 +1226,42 @@ function renderCards() {
   }
   // A report's "open card" link lands here. Showing that one card alone is
   // what makes the link a destination rather than a scroll position.
+  const f = filt("cards");
+  const all = DATA.models.slice().sort((a, b) => a.label.localeCompare(b.label));
   const shown = CARD_FOCUS
-    ? DATA.models.filter(m => m.label === CARD_FOCUS) : DATA.models;
+    ? all.filter(m => m.label === CARD_FOCUS)
+    : all.filter(m => (f.pick === "all" || f.pick === m.partition || f.pick === cardStatus(m)) && matches(f.q, cardText(m)));
+  const links = CARD_FOCUS ? "" : pricingLinksPanel();
+  const counts = key => all.filter(m => m.partition === key || cardStatus(m) === key).length;
+  const toolbar = CARD_FOCUS ? "" : `<div class="panel"><b>Model cards</b> <span class="count">${all.length}</span>
+    ${filterBar("cards", "Search cards by name, definition, field contents or linked pricer",
+      [{ value: "approved", label: "approved", count: counts("approved") }, { value: "draft", label: "draft", count: counts("draft") },
+       { value: "complete", label: "complete", count: counts("complete") }, { value: "gaps", label: "has gaps", count: counts("gaps") },
+       { value: "placeholder", label: "placeholder", count: counts("placeholder") }])}
+    <div class="row" style="gap:4px">${shown.map(m => `<button class="chip pick" data-jump="card-${esc(m.card_id || m.label)}">${esc(m.label)}</button>`).join("")}</div>
+    <div class="gloss">Each card opens to its header; expand <b>Fields</b> to read or edit them. Press <span class="kbd">/</span> to search.</div>
+  </div>`;
   const banner = CARD_FOCUS ? `<div class="panel"><div class="row">
       <div class="grow"><b>Showing one card:</b> ${esc(CARD_FOCUS)}</div>
       <button class="act ghost" id="card-show-all">show all cards</button>
     </div></div>` : "";
-  $("tab-cards").innerHTML = banner + shown.map(m => {
+  $("tab-cards").innerHTML = banner + toolbar + links + (shown.length ? "" : `<div class="panel gloss">No cards match this search.</div>`) + shown.map(m => {
     const issues = (m.validation || {}).draft || [];
     const approvalIssues = (m.validation || {}).approval || [];
     const cardIssues = (m.card_validation || {}).approval || [];
-    return `<div class="panel">
+    const fs = m.field_status || {};
+    const filled = (DATA.fields || []).filter(fld => !["not_determined", "partial", "conflicted"].includes((fs[fld] || {}).status)
+                                                       && (Array.isArray(m[fld]) ? m[fld].length : m[fld])).length;
+    return `<div class="panel" id="card-${esc(m.card_id || m.label)}">
       <div class="row">
         <div class="grow"><b style="font-size:15px">${esc(m.label)}</b>
           ${statusChip(m)}
           <span class="chip">${esc(m.partition)}</span>
           <span class="chip">rev ${esc(m.revision ?? 1)}</span>
           <span class="chip">schema v${esc(m.schema_version ?? "?")}</span>
+          ${(m.pricing_links || []).map(l => `<span class="chip approved" title="linked by ${
+            esc(l.linked_by)} on ${esc(String(l.linked_at || "").slice(0, 10))}">priced by ${
+            esc(((WORKFLOW && WORKFLOW.engines) || {})[l.adapter]?.label || l.adapter)}</span>`).join("")}
           ${(m.not_determined || []).length
             ? `<span class="chip gapchip">${m.not_determined.length} open gap${
                 m.not_determined.length > 1 ? "s" : ""}</span>` : ""}
@@ -774,8 +1274,11 @@ function renderCards() {
             ${approvalIssues.length ? "disabled" : ""}>approve</button>` : ""}
         <button class="act danger" data-delete="${esc(m.label)}">delete</button>
       </div>
-      ${approvalIssues.length && m.partition === "draft" ? `<div class="prov">
-        <span>blocked from approval: ${esc(approvalIssues.join("; "))}</span></div>` : ""}
+      ${approvalIssues.length && m.partition === "draft" ? (approvalIssues.length > 2
+        ? `<details class="fold inline prov" data-fold="approval:${esc(m.card_id || m.label)}" ${foldOpen("approval:" + (m.card_id || m.label), false)}>
+             <summary>blocked from approval: ${approvalIssues.length} issues</summary>
+             <div class="claim">${approvalIssues.map(esc).join("<br>")}</div></details>`
+        : `<div class="prov"><span>blocked from approval: ${esc(approvalIssues.join("; "))}</span></div>`) : ""}
       ${issues.length ? `<div class="banner err" style="margin-top:10px">
         This record does not validate: ${esc(issues.join("; "))}</div>` : ""}
       ${cardIssues.length ? `<details class="prov"><summary>${cardIssues.length}
@@ -784,13 +1287,133 @@ function renderCards() {
         <div class="gloss">The promotion gate above is the one that governs;
           these are the newer requirements this card has not met yet.</div>
         </details>` : ""}
-      ${(DATA.fields || []).map(f => fieldBlock(m, f)).join("")}
+      <div class="gloss" style="margin-top:6px">${esc(String(m.definition || "").slice(0, 240))}</div>
+      ${fold("fields:" + (m.card_id || m.label), `Fields <span class="count">${filled} of ${(DATA.fields || []).length} filled</span>`,
+             (DATA.fields || []).map(fld => fieldBlock(m, fld)).join(""), !!CARD_FOCUS || shown.length === 1, "inline")}
     </div>`;
   }).join("");
   wireRecordButtons();
 }
 
+// ------------------------------------------------ pricing engine <-> card links
+//
+// Which researched card documents each registered pricer. The link is a
+// reviewer's recorded decision, stored in the graph; the picker only
+// suggests. Until a link exists the pricer falls back to a card carrying its
+// exact registered name, which for most pricers is an empty placeholder.
+
+const LINK_ALIASES = { irs: ["interest", "rate", "swap"], cds: ["credit", "default", "swap"],
+                       fx: ["currency", "exchange"], bsm: ["black", "scholes", "merton"] };
+const LINK_NOISE = new Set(["model", "models", "the", "of", "for", "and", "pricing", "stream"]);
+
+function linkTokens(text) {
+  const out = new Set();
+  for (const word of String(text || "").toLowerCase().split(/[^a-z0-9]+/)) {
+    if (!word || LINK_NOISE.has(word)) continue;
+    out.add(word);
+    (LINK_ALIASES[word] || []).forEach(w => out.add(w));
+  }
+  return out;
+}
+
+// Mirrors model_cards.provisional_definition / is_placeholder: a placeholder
+// is provisional AND empty. A card researched in place keeps the provisional
+// sentence until the coordinator replaces it; that is not a placeholder.
+function provisionalDefinition(card) {
+  return String(card.definition || "").startsWith("Provisional knowledge card");
+}
+function isPlaceholder(card) {
+  const filled = (DATA.fields || []).some(f => !["label", "definition"].includes(f)
+    && (Array.isArray(card[f]) ? card[f].length : card[f]));
+  return provisionalDefinition(card) && !filled;
+}
+
+function suggestCard(adapter, cards) {
+  // Researched cards only, and most of the CARD's name must be in the
+  // pricer's names. Counting shared words alone paired the CDS pricer with
+  // "Vanilla Interest Rate Swap" on "rate" and "swap". A name is still only
+  // a name: the card's own summary is shown under the picker before linking.
+  const wanted = new Set([...linkTokens(adapter.label), ...linkTokens(adapter.card_label)]);
+  let best = null, bestScore = 0;
+  for (const card of cards) {
+    if (isPlaceholder(card)) continue;
+    const words = [...linkTokens(card.label)];
+    const overlap = words.filter(w => wanted.has(w)).length;
+    const coverage = words.length ? overlap / words.length : 0;
+    if (overlap >= 2 && coverage >= 0.6 && coverage > bestScore) { best = card.label; bestScore = coverage; }
+  }
+  return best;
+}
+
+function cardSummary(label) {
+  // What the card actually documents, so a link is chosen on content.
+  const card = (DATA.models || []).find(c => c.label === label);
+  if (!card) return "";
+  const instruments = (card.instruments || []).map(i => i.label).filter(Boolean);
+  return `${esc(String(card.definition || "No definition recorded.").slice(0, 220))}${
+    instruments.length ? `<br>Instruments: ${esc(instruments.slice(0, 6).join(", "))}` : ""}`;
+}
+
+function pricingLinksPanel() {
+  const engines = Object.entries((WORKFLOW && WORKFLOW.engines) || {});
+  if (!engines.length) return "";
+  const cards = DATA.models || [];
+  const labels = [...new Set(cards.filter(c => !isPlaceholder(c)).map(c => c.label))].sort();
+  const rows = engines.map(([key, adapter]) => {
+    const linked = cards.find(c => (c.pricing_links || []).some(l => l.adapter === key));
+    const link = linked && linked.pricing_links.find(l => l.adapter === key);
+    const names = [adapter.label, adapter.card_label].filter(Boolean)
+      .flatMap(n => [n.toLowerCase(), n.toLowerCase() + " model"]);
+    const named = !linked && cards.find(c => names.includes(String(c.label).toLowerCase()));
+    const status = linked
+      ? `<span class="chip approved">linked</span> <b>${esc(linked.label)}</b>
+         <div class="gloss">by ${esc(link.linked_by)} &middot; ${esc(String(link.linked_at || "").slice(0, 10))}</div>`
+      : named
+      ? `<span class="chip bandwarn">name match only</span> ${esc(named.label)}${isPlaceholder(named)
+          ? ` <div class="gapline">an empty placeholder: documentation gets no research</div>` : ""}`
+      : `<span class="chip gapchip">not linked</span>
+         <div class="gloss">a placeholder is created on first use</div>`;
+    const preselect = linked ? linked.label : suggestCard(adapter, cards);
+    return `<tr><td><b>${esc(adapter.label)}</b><div class="gloss">${esc(key)} &middot; ${esc(adapter.family)}</div></td>
+      <td>${status}</td>
+      <td><div class="row">
+        <select data-link-select="${esc(key)}" aria-label="Knowledge-graph card for ${esc(adapter.label)}">
+          <option value="">choose a card&hellip;</option>
+          ${labels.map(l => `<option ${l === preselect ? "selected" : ""}>${esc(l)}</option>`).join("")}
+        </select>
+        <button class="act ghost" data-link-adapter="${esc(key)}">${linked ? "Relink" : "Link"}</button>
+        ${linked ? `<button class="act ghost" data-unlink-adapter="${esc(key)}"
+          data-unlink-model="${esc(linked.label)}">Unlink</button>` : ""}
+      </div><div class="gloss" data-link-preview="${esc(key)}">${cardSummary(preselect)}</div></td></tr>`;
+  }).join("");
+  const linkedCount = engines.filter(([key]) => cards.some(c => (c.pricing_links || []).some(l => l.adapter === key))).length;
+  return `<div class="panel" id="p-links">${fold("links", `<b>Pricing engines and their knowledge-graph cards</b>
+      <span class="count">${linkedCount} of ${engines.length} linked</span>`, `
+    <div class="gloss">A link says which researched card documents a pricer. Documentation
+      and valuation reports for that pricer are then written with the card's equations,
+      assumptions, limitations, calibration and sources beside the implemented calculation.
+      A suggestion is only pre-selected; nothing is linked until you click Link.</div>
+    <div class="scroll"><table><thead><tr><th>Pricing engine</th><th>Knowledge-graph card</th>
+      <th>Link to</th></tr></thead><tbody>${rows}</tbody></table></div>`)}</div>`;
+}
+
 function wireRecordButtons() {
+  document.querySelectorAll("[data-link-select]").forEach(s => s.onchange = () => {
+    const preview = document.querySelector(`[data-link-preview="${s.dataset.linkSelect}"]`);
+    if (preview) preview.innerHTML = cardSummary(s.value);
+  });
+  document.querySelectorAll("[data-link-adapter]").forEach(b => b.onclick = async () => {
+    const key = b.dataset.linkAdapter;
+    const model = document.querySelector(`[data-link-select="${key}"]`).value;
+    if (!model) { notice("Choose a knowledge-graph card to link first.", "err"); return; }
+    const label = ((WORKFLOW && WORKFLOW.engines) || {})[key]?.label || key;
+    await act({ action: "link-adapter", query: model, value: key },
+              `Linked ${label} to ${model}. New documentation will use its research.`);
+  });
+  document.querySelectorAll("[data-unlink-adapter]").forEach(b => b.onclick = async () => {
+    await act({ action: "unlink-adapter", query: b.dataset.unlinkModel, value: b.dataset.unlinkAdapter },
+              `Unlinked ${b.dataset.unlinkModel}.`);
+  });
   const showAll = $("card-show-all");
   if (showAll) showAll.onclick = () => { CARD_FOCUS = null; render(); };
   document.querySelectorAll("[data-graph-link]").forEach(b => b.onclick = () => {
@@ -899,6 +1522,354 @@ function openEditor(model, field) {
 }
 
 // ---------------------------------------------------------------- research
+
+// ---------------------------------------------------------------- lessons
+// Each agent learns only through lessons a named reviewer approved. Runs are
+// recorded automatically; lessons are proposed on request; approval writes
+// the agent's own lessons file, which its next run reads.
+let LESSONS = null;
+const FAULT_OWNER_CLASS = { agent: "gapchip", either: "needsreview" };
+const OUTCOME_CLASS = { success: "approved", partial: "needsreview", failed: "gapchip" };
+
+async function renderLessons() {
+  const box = $("tab-lessons");
+  if (!WORKFLOW || WORKFLOW.offline) {
+    box.innerHTML = `<div class="panel"><b>The workbench server is not running.</b>
+      <div class="gloss">Agent runs and lessons are read through it. Start it with
+      <code>python workbench_server.py</code>.</div></div>`;
+    return;
+  }
+  if (!LESSONS) box.innerHTML = `<div class="panel"><span class="gloss">loading&hellip;</span></div>`;
+  try {
+    const [agents, proposals] = await Promise.all([workflow("lessons"), workflow("lesson_proposal")]);
+    LESSONS = { agents, proposals };
+    if (WORKFLOW) {
+      WORKFLOW.pendingLessons = proposals.filter(p => p.state === "proposed").length;
+      renderTabs();
+    }
+  } catch (e) {
+    box.innerHTML = `<div class="panel"><b>This workbench server predates agent lessons.</b>
+      <div class="gloss">Restart it (<code>python workbench_server.py</code>) and reload this page.
+      (${esc(e.message)})</div></div>`;
+    return;
+  }
+  if (ACTIVE !== "lessons") return;
+  // Re-rendering must not wipe what a reviewer is typing into a proposal.
+  const typed = {};
+  box.querySelectorAll("input[data-keep], textarea[data-keep]").forEach(el => { typed[el.dataset.keep] = el.value; });
+  keepFocus(() => { box.innerHTML = lessonsHtml(); });
+  box.querySelectorAll("input[data-keep], textarea[data-keep]").forEach(el => {
+    if (el.dataset.keep in typed) el.value = typed[el.dataset.keep]; });
+  wireLessonButtons();
+}
+
+function faultChips(faults, kinds) {
+  return Object.entries(faults || {}).map(([kind, n]) =>
+    `<span class="chip ${FAULT_OWNER_CLASS[(kinds || {})[kind]] || ""}" title="${esc(kind)}">${esc(kind.replace(/_/g, " "))} &times;${n}</span>`).join(" ");
+}
+
+function lessonsHtml() {
+  const q = filt("les").q;
+  const hit = x => matches(q, x);
+  const owners = { agent_contract: "agent", mapping_rejected: "agent", identity_presumed: "agent", identity_unknown: "agent",
+    reviewer_override: "agent", reviewer_rejection: "agent", quantlib_refusal: "agent", no_consensus: "agent",
+    input_gap: "either", output_mapping: "either", recalculation_mismatch: "either", research_gap: "either" };
+  const agents = Object.entries(LESSONS.agents);
+  return `<div class="panel"><b>Agent lessons</b>
+    <div class="gloss">Every run of the identification, pricer-search and research agents is recorded, and each
+      failure is classified by whose it was: the agent's (<span class="chip gapchip">red</span>), possibly the agent's
+      or the workbook's (<span class="chip needsreview">amber</span>), or the environment's and the workbook's (grey,
+      never lesson material). <b>Propose lessons</b> asks an agent to draft general lessons from the recorded faults;
+      each cites the runs it came from. Nothing reaches an agent until a named reviewer approves it here, editing it
+      first if needed. Approved lessons are written to that agent's own file and read on its next run &mdash; no
+      restart. Every report records which lessons version the identification followed.</div>
+    ${filterBar("les", "Search lessons, proposals and recorded runs by any word",
+      [], `<div class="row" style="gap:4px">${agents.map(([key, a]) =>
+        `<button class="chip pick" data-jump="agent-${esc(key)}">${esc(a.title)}${
+          (LESSONS.proposals || []).filter(p => p.agent === key && p.state === "proposed").length
+            ? ` · ${(LESSONS.proposals || []).filter(p => p.agent === key && p.state === "proposed").length} to review` : ""}</button>`).join("")}</div>`)}</div>
+  ${agents.map(([key, a]) => {
+    const mine = (LESSONS.proposals || []).filter(p => p.agent === key && hit(p));
+    const pending = mine.filter(p => p.state === "proposed");
+    const decided = mine.filter(p => p.state !== "proposed");
+    const recent = (a.recent || []).filter(hit);
+    const lessons = (a.lessons || []).filter(hit);
+    const s = a.summary || {};
+    return `<div class="panel" id="agent-${esc(key)}">
+      <div class="row"><div class="grow"><b>${esc(a.title)}</b>
+        <span class="chip">lessons ${esc(a.version)}</span>
+        <span class="gloss">${(a.lessons || []).length} approved</span></div></div>
+      <div class="gloss">The ${esc(a.title.toLowerCase())} ${esc(a.does)}. File: <code>${esc(a.path)}</code></div>
+      <div class="gloss">${esc(s.runs || 0)} recorded run(s) &middot; ${esc(s.succeeded || 0)} without any fault &middot;
+        <b>${esc(s.lesson_material || 0)}</b> fault(s) a lesson could address
+        ${s.stale_runs ? `&middot; ${esc(s.stale_runs)} run(s) judged by older rules, kept as context only` : ""}</div>
+      ${a.auto ? `<div class="gloss"><span class="chip ${a.auto.due ? "needsreview" : a.auto.enabled ? "approved" : ""}">automatic drafting
+        ${a.auto.enabled ? "on" : "off"}</span> drafts after ${esc(a.auto.threshold)} new run(s) with faults, at most once every
+        ${esc(a.auto.cooldown_hours)} h, checked every ${esc(a.auto.interval_minutes)} min, paused while
+        ${esc(a.auto.max_pending)} or more drafts await review &mdash; <b>now: ${esc(a.auto.reason)}</b>.
+        Drafts still need your approval.</div>` : ""}
+      <div>${faultChips(s.faults, owners) || `<span class="gloss">No faults recorded.</span>`}</div>
+      ${recent.length ? `<details class="fold inline" data-fold="runs:${esc(key)}" ${foldOpen("runs:" + key, !!q)}><summary>Recent runs <span class="count">${recent.length}${q ? " matching" : ""}</span></summary>${recent.map(e => `<div class="field">
+          <span class="chip ${OUTCOME_CLASS[e.outcome] || ""}">${esc(e.outcome)}</span> <b>${esc(e.subject)}</b>
+          <span class="gloss">${esc(e.source)} &middot; ${esc(String(e.at || "").slice(0, 16).replace("T", " "))}
+            &middot; lessons ${esc(e.lessons_version || "not recorded")} &middot; run <code>${esc(String(e.run).slice(0, 24))}</code></span>
+          ${(e.faults || []).map(f => `<div class="gloss"><span class="chip ${FAULT_OWNER_CLASS[owners[f.kind]] || ""}">${esc(f.kind.replace(/_/g, " "))}</span>
+            ${esc(f.detail)}</div>`).join("")}</div>`).join("")}</details>` : ""}
+      <div class="row" style="margin-top:10px"><input data-keep="req-${esc(key)}" data-lesson-requester="${esc(key)}" placeholder="Your name (required)" style="flex:1 1 220px;width:auto">
+        <button class="act" data-propose-lessons="${esc(key)}" ${s.lesson_material ? "" : "disabled"}>Propose lessons from recorded runs</button></div>
+      <div class="gloss">An agent reads this agent's recorded faults and drafts lessons (about $0.05&ndash;0.20 of your
+        Claude allowance). The proposals appear below for review.</div>
+      ${(a.recent || []).length ? `<details><summary>Write a lesson yourself</summary>
+        <div class="gloss">For a fault the records do not show on their own. It is stored as a proposal and still
+          needs an approval; tick the runs it comes from.</div>
+        <input data-keep="dt-${esc(key)}" data-draft-title="${esc(key)}" placeholder="Title (at most 120 characters)">
+        <textarea data-keep="dx-${esc(key)}" data-draft-text="${esc(key)}" style="font-family:inherit;font-size:13px;min-height:60px;margin-top:6px"
+          placeholder="The lesson, in plain sentences (at most 800 characters)"></textarea>
+        ${a.recent.map(e => `<label class="gloss" style="display:block"><input type="checkbox" style="width:auto"
+          data-draft-run="${esc(key)}" value="${esc(e.run)}"> ${esc(e.subject)} <span class="chip">${esc(e.outcome)}</span></label>`).join("")}
+        <div class="row"><input data-keep="da-${esc(key)}" data-draft-author="${esc(key)}" placeholder="Your name" style="flex:1 1 180px;width:auto">
+          <button class="act ghost" data-draft-lesson="${esc(key)}">Add as a proposal</button></div></details>` : ""}
+      ${pending.length ? `<div class="fname" style="margin-top:12px">Proposals awaiting review</div>` + pending.map(p => `<div class="field">
+        <input data-keep="t-${esc(p.id)}" data-proposal-title="${esc(p.id)}" value="${esc(p.title)}">
+        <textarea data-keep="x-${esc(p.id)}" data-proposal-text="${esc(p.id)}" style="font-family:inherit;font-size:13px;min-height:70px;margin-top:6px">${esc(p.text)}</textarea>
+        <div class="gloss"><span class="chip">${esc(String(p.category).replace(/_/g, " "))}</span>
+          drawn from ${(p.evidence || []).length} run(s): ${(p.evidence || []).map(r => `<code>${esc(String(r).slice(0, 24))}</code>`).join(", ")}
+          &middot; requested by ${esc(p.requested_by)}</div>
+        ${p.code_fix ? `<div class="gapline">The proposer suggests fixing this in the framework's code instead:
+          ${esc(p.code_fix_note)}</div>` : ""}
+        ${p.summary ? `<details><summary>What the proposer saw across the runs</summary><div class="gloss">${esc(p.summary)}</div></details>` : ""}
+        <div class="row" style="margin-top:6px">
+          <input data-keep="r-${esc(p.id)}" data-proposal-reviewer="${esc(p.id)}" placeholder="Reviewer name" style="flex:1 1 180px;width:auto">
+          <button class="act" data-approve-lesson="${esc(p.id)}">Approve as edited</button>
+          <input data-keep="w-${esc(p.id)}" data-proposal-reason="${esc(p.id)}" placeholder="Reason for rejecting" style="flex:1 1 180px;width:auto">
+          <button class="act ghost" data-reject-lesson="${esc(p.id)}">Reject</button></div></div>`).join("") : ""}
+      <div class="fname" style="margin-top:12px">Approved lessons</div>
+      ${lessons.length ? lessons.map(l => `<div class="field">
+        <b>${esc(l.id)} &middot; ${esc(l.title)}</b><div>${esc(l.text)}</div>
+        <div class="gloss">approved by ${esc(l.approved_by || "?")} on ${esc(l.approved_at || "?")}
+          ${l.category ? `&middot; ${esc(String(l.category).replace(/_/g, " "))}` : ""}
+          ${(l.evidence || []).length ? `&middot; from ${l.evidence.length} run(s)` : ""}</div>
+        <div class="row"><input data-keep="rr-${esc(key)}-${esc(l.id)}" data-retire-name="${esc(key)}:${esc(l.id)}" placeholder="Reviewer name" style="flex:1 1 180px;width:auto">
+          <input data-keep="rw-${esc(key)}-${esc(l.id)}" data-retire-reason="${esc(key)}:${esc(l.id)}" placeholder="Why it is retired" style="flex:1 1 180px;width:auto">
+          <button class="act danger" data-retire-lesson="${esc(key)}:${esc(l.id)}">Retire</button></div></div>`).join("")
+        : `<div class="gloss">None yet. The agent runs on its fixed rules alone.</div>`}
+      ${decided.length ? `<details><summary>${decided.length} earlier proposal(s)</summary>${decided.map(p => `<div class="gloss">
+        <span class="chip ${p.state === "approved" ? "approved" : ""}">${esc(p.state)}</span> ${esc(p.final_title || p.title)}
+        ${p.review?.approved_by ? `&mdash; approved by ${esc(p.review.approved_by)} as ${esc(p.lesson_id)}${p.edited ? " (edited)" : ""}` : ""}
+        ${p.review?.rejected_by ? `&mdash; rejected by ${esc(p.review.rejected_by)}${p.review.reason ? `: ${esc(p.review.reason)}` : ""}` : ""}
+        </div>`).join("")}</details>` : ""}
+    </div>`;
+  }).join("")}`;
+}
+
+function wireLessonButtons() {
+  const post = (resource, body) => workflow(resource, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const value = selector => (document.querySelector(selector)?.value || "").trim();
+  document.querySelectorAll("[data-propose-lessons]").forEach(b => b.onclick = async () => {
+    const agent = b.dataset.proposeLessons;
+    const requested_by = value(`[data-lesson-requester="${agent}"]`);
+    if (!requested_by) { notice("Give your name first; the proposal spends your Claude allowance.", "err"); return; }
+    b.disabled = true;
+    try {
+      await post(`lessons/${encodeURIComponent(agent)}/propose`, { requested_by });
+      await loadWorkflow();
+      notice("The lessons agent is reading the recorded runs. Proposals appear here in a minute or two.");
+      renderLessons();
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-draft-lesson]").forEach(b => b.onclick = async () => {
+    const agent = b.dataset.draftLesson;
+    const author = value(`[data-draft-author="${agent}"]`);
+    const evidence = [...document.querySelectorAll(`[data-draft-run="${agent}"]:checked`)].map(c => c.value);
+    if (!author) { notice("Give your name as the lesson's author.", "err"); return; }
+    if (!evidence.length) { notice("Tick at least one run the lesson comes from.", "err"); return; }
+    b.disabled = true;
+    try {
+      await post(`lessons/${encodeURIComponent(agent)}/draft`, { author, evidence,
+        title: value(`[data-draft-title="${agent}"]`), text: value(`[data-draft-text="${agent}"]`) });
+      notice("Added as a proposal; approve it below to put it in the agent's lessons.", "ok");
+      renderLessons();
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-approve-lesson]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.approveLesson;
+    const reviewer = value(`[data-proposal-reviewer="${id}"]`);
+    if (!reviewer) { notice("A named reviewer is required to approve a lesson.", "err"); return; }
+    b.disabled = true;
+    try {
+      const done = await post(`lesson_proposal/${encodeURIComponent(id)}/approve`, {
+        reviewer, title: value(`[data-proposal-title="${id}"]`), text: value(`[data-proposal-text="${id}"]`) });
+      notice(`Approved as ${done.lesson_id}; the agent's next run reads it (lessons version ${done.lessons_version}).`, "ok");
+      renderLessons();
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-reject-lesson]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.rejectLesson;
+    const reviewer = value(`[data-proposal-reviewer="${id}"]`);
+    if (!reviewer) { notice("A named reviewer is required to reject a proposal.", "err"); return; }
+    b.disabled = true;
+    try {
+      await post(`lesson_proposal/${encodeURIComponent(id)}/reject`, { reviewer, reason: value(`[data-proposal-reason="${id}"]`) });
+      notice("Proposal rejected; it will not be proposed again.", "ok");
+      renderLessons();
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+  document.querySelectorAll("[data-retire-lesson]").forEach(b => b.onclick = async () => {
+    const [agent, id] = b.dataset.retireLesson.split(":");
+    const reviewer = value(`[data-retire-name="${agent}:${id}"]`);
+    if (!reviewer) { notice("A named reviewer is required to retire a lesson.", "err"); return; }
+    b.disabled = true;
+    try {
+      const done = await post(`lessons/${encodeURIComponent(agent)}/${encodeURIComponent(id)}/retire`, {
+        reviewer, reason: value(`[data-retire-reason="${agent}:${id}"]`) });
+      notice(`${id} retired; its text stays in the research log (lessons version ${done.lessons_version}).`, "ok");
+      renderLessons();
+    } catch (e) { notice(e.message, "err"); b.disabled = false; }
+  });
+}
+
+// ------------------------------------------------------------ placeholders
+//
+// Every registered pricer documents its reports from one knowledge-graph card.
+// Until that card is researched it is an empty placeholder - two of fifteen
+// fields, one of them the sentence saying it is provisional - and the report's
+// theory section is empty. This tab lists exactly those, with the research
+// button beside each, so the gap is found without reading every card.
+
+// A better research query than the placeholder's registered name, where the
+// registered name is a family label rather than the model's own.
+const RESEARCH_NAMES = {
+  black_scholes_merton: "Black-Scholes-Merton option pricing model with continuous dividend yield",
+  garman_kohlhagen: "Garman-Kohlhagen FX option pricing model",
+  black_forward: "Black-76 model for options on forwards and futures",
+  term_basis_swap: "Tenor basis swap (floating-for-floating interest rate swap)",
+  fixed_leg_pv: "Discounted cash flow valuation of a fixed-rate coupon stream",
+  floating_leg_pv: "Valuation of a term-index floating-rate leg (floating-rate note)",
+  cds_hazard_rate: "Hazard-rate (reduced-form intensity) model for CDS pricing",
+  black_scholes_cash_digital: "Cash-or-nothing digital option under Black-Scholes",
+};
+
+// One row per registered pricer: the card its reports are written from and
+// how it was found, mirroring model_cards.card_for_adapter.
+function placeholderRows() {
+  const engines = Object.entries((WORKFLOW && WORKFLOW.engines) || {});
+  const cards = (DATA && DATA.models) || [];
+  return engines.map(([key, adapter]) => {
+    const linked = cards.find(c => (c.pricing_links || []).some(l => l.adapter === key));
+    const names = [adapter.label, adapter.card_label].filter(Boolean)
+      .flatMap(n => [n.toLowerCase(), n.toLowerCase() + " model"]);
+    const named = !linked && cards.find(c => names.includes(String(c.label).toLowerCase()));
+    const card = linked || named || null;
+    const kind = !card ? "none" : isPlaceholder(card) ? "placeholder" : provisionalDefinition(card) ? "provisional"
+      : cardStatus(card) === "gaps" ? "gaps" : "complete";
+    return { key, adapter, card, kind, basis: linked ? "linked" : named ? "name match" : "none" };
+  });
+}
+
+function renderPlaceholders() { keepFocus(renderPlaceholdersInner); }
+
+function renderPlaceholdersInner() {
+  const box = $("tab-placeholders");
+  if (!WORKFLOW || WORKFLOW.offline) {
+    box.innerHTML = `<div class="panel"><b>The workbench server is not running.</b>
+      <div class="gloss">The registered pricers are read through it. Start it with
+      <code>python workbench_server.py</code>.</div></div>`;
+    return;
+  }
+  const f = filt("ph");
+  const rows = placeholderRows();
+  const fieldsTotal = (DATA.fields || []).length;
+  const filled = card => (DATA.fields || []).filter(fld => Array.isArray(card[fld]) ? card[fld].length : card[fld]).length;
+  const empty = rows.filter(r => r.kind === "placeholder" || r.kind === "none");
+  const provisional = rows.filter(r => r.kind === "provisional");
+  const gappy = rows.filter(r => r.kind === "gaps");
+  const orphans = (DATA.models || []).filter(c => isPlaceholder(c) && !rows.some(r => r.card && r.card.label === c.label));
+  const visible = list => list.filter(r => matches(f.q, r.key, r.adapter.label, r.adapter.card_label, r.card && r.card.label, r.kind));
+  const researchRow = r => {
+    const label = r.card ? r.card.label : (r.adapter.card_label || r.adapter.label);
+    const better = RESEARCH_NAMES[r.key];
+    return `<div class="rowline" id="ph-${esc(r.key)}"><div class="row"><div class="grow">
+        <span class="title">${esc(r.adapter.label)}</span> <span class="chip">${esc(r.key)}</span> <span class="chip">${esc(r.adapter.family)}</span>
+        ${r.kind === "none" ? `<span class="chip gapchip">no card</span>`
+          : `<span class="chip gapchip">${esc(r.kind === "placeholder" ? "empty placeholder" : "has gaps")}</span>
+             <span class="meta">${esc(r.card.label)} &middot; ${filled(r.card)} of ${fieldsTotal} fields &middot; ${esc(r.basis)}</span>`}
+      </div>
+      ${r.card ? `<button class="act ghost" data-card-link="${esc(r.card.label)}">open card</button>` : ""}</div>
+      <div class="row" style="margin-top:6px">
+        <input class="grow" data-keep="phq-${esc(r.key)}" data-research-query="${esc(r.key)}" value="${esc(label)}"
+               aria-label="Research query for ${esc(r.adapter.label)}">
+        <button class="act" data-research="${esc(r.key)}">Research this model</button></div>
+      <div class="gloss">Researching under the card's own name, <b>${esc(label)}</b>, fills that card in place: no second
+        card, no link needed.${better && better.toLowerCase() !== label.toLowerCase()
+          ? ` A more specific query such as <a href="#" data-use-name="${esc(r.key)}" data-name="${esc(better)}">${esc(better)}</a>
+             is only used if the graph resolves it to this card; if it does not, research creates a separate card, which you
+             then link to this pricer under <i>Model cards</i> and delete this placeholder.` : ""}
+        About $5&ndash;11 of your Claude allowance and up to an hour; one run at a time.</div>
+    </div>`;
+  };
+  const gapRow = r => `<div class="rowline"><div class="row"><div class="grow">
+      <span class="title">${esc(r.adapter.label)}</span> <span class="chip">${esc(r.key)}</span>
+      <span class="meta">${esc(r.card.label)} &middot; ${filled(r.card)} of ${fieldsTotal} fields &middot; open:
+        ${esc(Object.entries(r.card.field_status || {}).filter(([, v]) => ["not_determined", "partial", "conflicted"].includes(v && v.status)).map(([k]) => title(k)).join(", ") || "-")}</span>
+      </div>
+      <button class="act ghost" data-card-link="${esc(r.card.label)}">open card</button>
+      <button class="act" data-refine="${esc(r.card.label)}|">research the gaps</button></div></div>`;
+  const provisionalRow = r => `<div class="rowline"><div class="row"><div class="grow">
+      <span class="title">${esc(r.adapter.label)}</span> <span class="chip">${esc(r.key)}</span>
+      <span class="chip needsreview">definition still provisional</span>
+      <span class="meta">${esc(r.card.label)} &middot; ${filled(r.card)} of ${fieldsTotal} fields researched &middot; ${esc(r.basis)}</span>
+      </div>
+      <button class="act ghost" data-card-link="${esc(r.card.label)}">open card</button>
+      <button class="act" data-refine="${esc(r.card.label)}|">Write the definition</button></div>
+      <div class="gloss">Researched before the framework replaced provisional definitions. This runs only the
+        coordinator (about $1), which writes a proper one-sentence definition; every researched field is kept.
+        Or edit the definition by hand under <i>Model cards</i>.</div></div>`;
+  const shownEmpty = visible(empty), shownGappy = visible(gappy), shownProvisional = visible(provisional);
+  box.innerHTML = `<div class="panel">
+    <div class="row"><div class="grow"><b>Placeholders</b>
+      <span class="count">${empty.length} of ${rows.length} pricers documented by an empty card</span></div></div>
+    <div class="gloss">A report's theory section comes from the knowledge-graph card its pricer is linked to
+      or named after. Where that card has never been researched the section is empty and the report says so.
+      Research runs from the Internal tools tab as a manual step; this tab only finds the gaps and starts it.</div>
+    ${filterBar("ph", "Search pricers and cards")}
+  </div>
+  <div id="run-view" class="panel" ${RUN_LAST ? "" : "hidden"}>${RUN_LAST ? renderRun(RUN_LAST) : ""}</div>
+  <div class="panel" id="p-ph-empty"><b>Empty placeholders</b> <span class="count">${shownEmpty.length}</span>
+    ${shownEmpty.length ? shownEmpty.map(researchRow).join("")
+      : empty.length ? `<div class="gloss">No placeholders match this search.</div>`
+      : `<div class="gloss">Every registered pricer has a researched card.</div>`}
+  </div>
+  ${provisional.length ? `<div class="panel" id="p-ph-provisional"><b>Researched, definition still provisional</b> <span class="count">${shownProvisional.length}</span>
+    ${shownProvisional.map(provisionalRow).join("") || `<div class="gloss">No such cards match this search.</div>`}</div>` : ""}
+  ${gappy.length ? `<div class="panel" id="p-ph-gaps"><b>Researched cards with open gaps</b> <span class="count">${shownGappy.length}</span>
+    ${shownGappy.map(gapRow).join("") || `<div class="gloss">No cards with gaps match this search.</div>`}</div>` : ""}
+  ${orphans.length ? `<div class="panel"><b>Placeholder cards no pricer uses</b> <span class="count">${orphans.length}</span>
+    ${orphans.map(c => `<div class="rowline"><div class="row"><div class="grow"><span class="title">${esc(c.label)}</span>
+      <span class="meta">created by an earlier registration; safe to delete under Model cards</span></div>
+      <button class="act ghost" data-card-link="${esc(c.label)}">open card</button></div></div>`).join("")}</div>` : ""}`;
+  box.querySelectorAll("[data-research]").forEach(b => b.onclick = async () => {
+    const key = b.dataset.research;
+    const query = (box.querySelector(`[data-research-query="${key}"]`)?.value || "").trim();
+    if (!query) { notice("Give the research a model name first.", "err"); return; }
+    b.disabled = true;
+    $("run-view").hidden = false;
+    await startRun({ action: "research", query });
+  });
+  box.querySelectorAll("[data-use-name]").forEach(a => a.onclick = e => {
+    e.preventDefault();
+    const input = box.querySelector(`[data-research-query="${a.dataset.useName}"]`);
+    if (input) { input.value = a.dataset.name; input.focus(); }
+  });
+  box.querySelectorAll("[data-card-link]").forEach(b => b.onclick = () => {
+    CARD_FOCUS = b.dataset.cardLink; ACTIVE = "cards"; history.replaceState(null, "", "#cards"); render();
+  });
+  box.querySelectorAll("[data-refine]").forEach(b => b.onclick = async () => {
+    const [model, field] = b.dataset.refine.split("|");
+    $("run-view").hidden = false;
+    await startRun({ action: "refine", query: model, field: field || "" });
+  });
+}
 
 function renderTools() {
   $("tab-tools").innerHTML = `<div class="panel">
@@ -1024,15 +1995,21 @@ function renderRun(run) {
       esc(JSON.stringify(run.report, null, 2))}</div>` : ""}`;
 }
 
+// The last research run, so a tab with a run monitor can show it again after
+// it re-renders (every load() rebuilds the open tab).
+let RUN_LAST = null;
+
 async function startRun(body) {
   notice("");
-  // Card-level research buttons live on the Model cards tab. Move the user to
-  // the run monitor immediately; otherwise the request starts in the
-  // background but there is no visible run-view on the current tab.
-  if (ACTIVE !== "tools") {
+  // Research can start from the Placeholders tab, the Model cards tab or the
+  // Internal tools tab. Stay where the click was when that tab has a run
+  // monitor; otherwise move to the tools tab, which always has one.
+  if (!$("run-view")) {
     ACTIVE = "tools";
+    history.replaceState(null, "", "#" + ACTIVE);
     render();
   }
+  RUN_LAST = { query: body.query, state: "running", events: [] };
   const view = $("run-view");
   if (view) view.innerHTML = '<span class="gloss">starting…</span>';
   let res;
@@ -1045,6 +2022,7 @@ async function startRun(body) {
   if (POLL) clearInterval(POLL);
   POLL = setInterval(async () => {
     const run = await (await fetch("./api/run/" + res.run_id)).json();
+    RUN_LAST = run;
     const target = $("run-view");
     if (target) target.innerHTML = renderRun(run);
     if (run.state !== "running") {
@@ -1529,12 +2507,20 @@ function wireCanvas() {
 // ------------------------------------------------------------ log
 
 function renderLog() {
-  const rows = (DATA.research_log || []).slice().reverse();
-  $("tools-log").innerHTML = `<div class="panel"><b>Research log</b>
+  const f = filt("log");
+  const all = (DATA.research_log || []).slice().reverse();
+  const actions = [...new Set(all.map(r => r.action).filter(Boolean))].sort();
+  const rows = all.filter(r => (f.pick === "all" || r.action === f.pick) && matches(f.q, r));
+  const shown = f.q.trim() || f.all ? rows : rows.slice(0, 60);
+  $("tools-log").innerHTML = `<div class="panel"><b>Research log</b> <span class="count">${all.length} entries, newest first</span>
     <div class="gloss">Append-only audit trail. Every research pass, approval and
       hand edit lands here.</div>
-    <div class="log">${rows.length
-      ? rows.map(r => esc(JSON.stringify(r))).join("\n") : "(empty)"}</div></div>`;
+    ${filterBar("log", "Search the log by model, action, reviewer or any word",
+                actions.map(a => ({ value: a, label: a, count: all.filter(r => r.action === a).length })))}
+    <div class="log">${shown.length
+      ? shown.map(r => esc(JSON.stringify(r))).join("\n") : all.length ? "(no entries match)" : "(empty)"}</div>
+    ${rows.length > shown.length ? `<button class="more" data-more="log">show all ${rows.length}</button>`
+      : f.all && rows.length > 60 ? `<button class="more" data-more="log">show fewer</button>` : ""}</div>`;
 }
 
 load();

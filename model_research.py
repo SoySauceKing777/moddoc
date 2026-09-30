@@ -124,6 +124,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 from urllib.parse import urlparse
 
+import agent_lessons
 import model_graph as mg
 import model_retrieval as mr
 import model_schema as ms
@@ -1155,6 +1156,11 @@ async def _call_agent(prompt: str, *, system_prompt: str, budget: float,
     )
 
     tool_list = tools or ["WebSearch"]
+    # Every research call - coordinator and field rounds alike - carries the
+    # research agent's approved lessons, read now, so an approval reaches the
+    # next question without a restart. Cached findings are not re-asked: a
+    # lesson changes how new questions are answered, not what was established.
+    system_prompt, _ = agent_lessons.system_prompt("research", system_prompt)
     options = ClaudeAgentOptions(
         model=AIO_MODEL,
         tools=tool_list,
@@ -2272,10 +2278,25 @@ async def research_model(
     # here vaguely like it?".
     existing = mr.get_model(model_name, visibility="any", require_identity=True)
     coordinator: dict = {}
-    if existing is None or force:
+    # A placeholder an upload minted for its pricer has a definition that says
+    # only that it is provisional. Filling it in place is right - the pricer
+    # resolves to this node by name - but that sentence is a worthless anchor
+    # for the field agents and must not survive the research, so the
+    # coordinator runs for it too and its definition replaces the sentinel.
+    from model_cards import provisional_definition
+    provisional = existing is not None and provisional_definition(existing)
+    replace_definition = False
+    if existing is None or force or provisional:
         # 2. COORDINATOR. Identity only.
         coordinator = await coordinate(model_name, progress=progress)
-        if not coordinator.get("label"):
+        if not coordinator.get("label") and provisional:
+            # The registered name was not enough for the coordinator. The
+            # placeholder is still researched in place, on its old anchor,
+            # rather than the run ending with nothing written.
+            emit(kind="run", status="coordinator_unidentified",
+                 detail=coordinator.get("error") or "model_not_identified")
+            coordinator = {"cost_usd": coordinator.get("cost_usd") or 0.0}
+        elif not coordinator.get("label"):
             error = coordinator.get("error") or "model_not_identified"
             emit(kind="run", status="unidentified", detail=error)
             # The spend is real even when nothing was written; the audit
@@ -2283,16 +2304,19 @@ async def research_model(
             mg.append_research_log({
                 "action": "research", "queried_model": model_name,
                 "status": "unidentified", "error": error,
+                "lessons_version": agent_lessons.lessons_version("research"),
                 "cost_usd": round(coordinator.get("cost_usd") or 0.0, 4)})
             return {"status": "unidentified", "model": model_name,
                     "error": error,
                     "cost_usd": coordinator.get("cost_usd") or 0.0}
-        if not force:
+        if not force and not provisional:
             # The graph check above asked about the QUERY. The coordinator has
             # now named the model, and that name may already be in the graph
             # under another spelling - "fama french 3 factor" and "Fama-French
             # three-factor model" are one node. Researching it again paid for
             # every field twice and then overwrote the first record.
+            # (A placeholder is researched under its own name on purpose: the
+            # coordinator's spelling of the model never redirects the run.)
             existing = mr.get_model(coordinator["label"], visibility="any",
                                     require_identity=True)
             if existing:
@@ -2305,7 +2329,8 @@ async def research_model(
         open_gaps += [f for f, meta in existing.get("field_status", {}).items()
                       if meta.get("status") in ("partial", "conflicted") and f in ms.RESEARCH_FIELDS]
         worklist = sorted(set(fields) & set(ms.RESEARCH_FIELDS)) if fields else sorted(set(open_gaps))
-        if not worklist:
+        replace_definition = provisional and bool(coordinator.get("definition"))
+        if not worklist and not replace_definition:
             emit(kind="run", status="from_graph", detail=existing["label"])
             # The guarantee, made checkable: a complete node costs nothing
             # and spawns nothing on every subsequent query.
@@ -2313,10 +2338,20 @@ async def research_model(
                     "model_uri": existing["uri"], "fields_researched": [],
                     "cost_usd": coordinator.get("cost_usd") or 0.0,
                     "agents_spawned": 0, "record": existing}
-        anchor = {"sketch": f"{existing['label']} - {existing.get('definition') or ''}"}
-        label, definition = existing["label"], existing.get("definition")
+        label = existing["label"]
+        if replace_definition:
+            # The node keeps its name and identity; only the sentence that
+            # said it was provisional goes, and the field agents get the
+            # coordinator's sketch to anchor on instead of that sentence.
+            definition = coordinator["definition"]
+            anchor = {"sketch": coordinator.get("sketch") or f"{label} - {definition}",
+                      "hints": coordinator.get("field_hints") or {}}
+            emit(kind="run", status="definition_replaced", detail=label)
+        else:
+            definition = existing.get("definition")
+            anchor = {"sketch": f"{label} - {definition or ''}"}
         coordinator = {"label": label, "definition": definition,
-                       "cost_usd": coordinator.get("cost_usd") or 0.0, "reused": True}
+                       "cost_usd": coordinator.get("cost_usd") or 0.0, "reused": not replace_definition}
     else:
         label = coordinator["label"]
         definition = coordinator.get("definition")
@@ -2509,7 +2544,10 @@ async def research_model(
     record: dict[str, Any] = {"label": label, "definition": definition,
                               "drafted_by": f"model_research/{AIO_MODEL}"}
     if existing:
-        for key in ("card_id", "model_uri", "schema_version", "revision", "field_status", "proposals"):
+        # pricing_links: a refine rewrites the card, and must not silently
+        # sever the reviewer's link between this model and its pricer.
+        for key in ("card_id", "model_uri", "schema_version", "revision", "field_status", "proposals",
+                    "pricing_links"):
             if key in existing: record[key] = copy.deepcopy(existing[key])
     if existing and not force:
         for field in ms.LIST_FIELDS:
@@ -2718,6 +2756,7 @@ async def research_model(
         "action": "research", "queried_model": model_name, "model": label,
         "model_uri": written["model_uri"], "review_status": written["review_status"],
         "fields_researched": resolved, "gaps": record["not_determined"],
+        "definition_replaced": replace_definition,
         "budget_exhausted": budget_exhausted,
         "session_limit_aborted": session_limit_aborted,
         "deadline_exceeded": deadline_exceeded,
@@ -2738,12 +2777,14 @@ async def research_model(
             for field in worklist if packets[field].get("error")
         },
         "provider": "ai-overview", "evidence_class": "discovery",
+        "lessons_version": agent_lessons.lessons_version("research"),
     })
     emit(kind="run", status="written", detail=written["review_status"],
          cost=spent, fields=resolved, gaps=record["not_determined"])
     return {
         "status": "researched", "model": label, "model_uri": written["model_uri"],
         "review_status": written["review_status"], "fields_researched": resolved,
+        "definition_replaced": replace_definition,
         "gaps": record["not_determined"], "budget_exhausted": budget_exhausted,
         "diagnostics": {
             field: record["field_provenance"].get(field, {}).get("diagnostics", {})

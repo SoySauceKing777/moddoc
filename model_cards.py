@@ -60,17 +60,93 @@ def adapter_card_names(adapter):
     return {name.casefold() for name in names}
 
 
-def ensure_adapter_card(adapter):
+def linked_adapters(card):
+    """The pricing adapters a reviewer has explicitly linked to this card."""
+    return [link["adapter"] for link in (card or {}).get("pricing_links") or []]
+
+
+PLACEHOLDER_DEFINITION = "Provisional knowledge card"
+
+
+def provisional_definition(card):
+    """The definition is still the sentence the upload wrote, not a description of the model."""
+    return str((card or {}).get("definition") or "").startswith(PLACEHOLDER_DEFINITION)
+
+
+def is_placeholder(card):
+    """An empty card an upload created for its pricer: provisional definition
+    AND nothing researched or entered yet. A card researched in place keeps
+    the sentinel sentence until the coordinator replaces it, and judging it
+    by that sentence alone once called a fifteen-field card empty."""
+    return provisional_definition(card) and not any((card or {}).get(f) for f in ms.RESEARCH_FIELDS)
+
+
+def card_serves_adapter(card, adapter):
+    """May this card document (and be bound to) this adapter?"""
+    return (card["label"].casefold() in adapter_card_names(adapter)
+            or adapter in linked_adapters(card))
+
+
+# How a card came to document an adapter, strongest first. `linked` is a
+# reviewer's recorded decision; `name_match` is the old exact-label rule;
+# `provisional` is the empty placeholder a pricer gets when neither exists.
+LINK_BASES = ("linked", "name_match", "provisional")
+
+
+def card_for_adapter(adapter, *, create=True):
+    """The knowledge-graph card that documents `adapter`, and how it was found.
+
+    Returns (card, basis). The explicit link wins over a name match, and an
+    approved record over its draft. With `create=False` nothing is written:
+    (None, None) says no card exists yet.
+    """
     from pricing_engine import ADAPTERS
-    name = ADAPTERS[adapter]["label"]
+    cards = sorted(list_cards(), key=lambda c: c.get("partition") != "approved")
+    linked = [c for c in cards if adapter in linked_adapters(c)]
+    if linked:
+        return linked[0], "linked"
     accepted = adapter_card_names(adapter)
-    for card in list_cards():
-        if card["label"].casefold() in accepted: return card
+    # Two cards can carry an adapter's name at once: the empty placeholder an
+    # upload created, and the researched card written later under the same
+    # name. The researched one documents; the placeholder is then inert and
+    # safe to delete. Without this order the pick followed graph iteration.
+    named = sorted((c for c in cards if c["label"].casefold() in accepted),
+                   key=lambda c: (c.get("partition") != "approved", is_placeholder(c)))
+    if named:
+        return named[0], "name_match"
+    if not create:
+        return None, None
+    name = ADAPTERS[adapter]["label"]
     # Identity comes from our registered adapter. Its unresearched theory does
     # not acquire fabricated sources, equations or a completed review status.
     card = ms.migrate_card({"label": name, "definition": f"Provisional knowledge card for the registered {name} pricing adapter; methodology requires evidence-backed enrichment.", "review_status": "Draft"})
     mg.write_record(card)
-    return get_card(card["card_id"])
+    return get_card(card["card_id"]), "provisional"
+
+
+def ensure_adapter_card(adapter):
+    return card_for_adapter(adapter)[0]
+
+
+def card_for_model_name(name):
+    """The researched card for a model no adapter implements, by name.
+
+    Identity tiers only (exact, alias, coverage), never the fuzzy card-text
+    match: a documentation page for the wrong model is worse than none, and
+    the fuzzy tier once answered a question about Merton's credit model with
+    Black-Scholes-Merton.
+    """
+    if not name:
+        return None
+    import model_retrieval as mr
+    mr.reset_cache()
+    record = mr.get_model(name, visibility="any", require_identity=True)
+    if not record:
+        return None
+    try:
+        return get_card(record["uri"])
+    except MissingRecord:
+        return None
 
 
 def approve_card(identifier, reviewer, store=None):

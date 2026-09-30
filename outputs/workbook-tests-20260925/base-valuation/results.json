@@ -1,0 +1,44 @@
+{
+ "reviewer": "Claude (test run for Tafara Kanyemba)",
+ "spend_usd": 0.13,
+ "results": [
+  {
+   "file": "02_vanilla_contract.xlsx",
+   "error": null,
+   "submission_id": "b482243ef65e4816b4357067880f3163",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (net PV of a fixed leg vs a 3M term-index floating leg)",
+   "inference_error": null,
+   "cost_usd": 0.13474560000000002,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "8d65acbe89b94d6f8c5a05400aee3ee8",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 45
+   },
+   "base_status": "passed",
+   "base_value": 93416.76682193554,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 50.1,
+   "verdict": {},
+   "ok": null
+  }
+ ]
+}

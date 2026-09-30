@@ -1,0 +1,50 @@
+{
+ "reviewer": "Claude (test run for Tafara Kanyemba)",
+ "spend_usd": 0.14,
+ "results": [
+  {
+   "file": "s03_forward_starting_swap.xlsx",
+   "error": null,
+   "submission_id": "86895201ae5a4787ba04098320035ee2",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (JIBAR 3M vs fixed rate)",
+   "inference_error": null,
+   "cost_usd": 0.14249160000000002,
+   "cached": true,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "e44a6318eb124903986352063745bacf",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 45
+   },
+   "base_status": "passed",
+   "base_value": -216854.09442270733,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 10.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  }
+ ]
+}

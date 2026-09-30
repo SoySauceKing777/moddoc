@@ -1,0 +1,2538 @@
+{
+ "key": "1.43+recipe-interpreter.v1",
+ "quantlib_version": "1.43",
+ "interpreter_version": "recipe-interpreter.v1",
+ "built_at": "2026-09-25T13:15:49.141124+00:00",
+ "kinds": {
+  "date": "an ISO date on or after the valuation date, such as an expiry",
+  "dates": "a list of ISO exercise dates",
+  "day_count": "one of Actual365Fixed, Actual360, Thirty360BondBasis",
+  "price": "a positive spot, forward, futures, strike or cash amount",
+  "rate": "a decimal continuously compounded rate or yield; negative values allowed",
+  "volatility": "a decimal annual volatility",
+  "number": "a finite number",
+  "steps": "an integer lattice or grid step count between 2 and 5000",
+  "option_type": "call or put",
+  "tree_name": "one of crr, jr, eqp, trigeorgis, tian, lr, joshi4",
+  "currency": "an ISO-4217 currency code"
+ },
+ "entries": [
+  {
+   "name": "SimpleQuote",
+   "available": true,
+   "shape": {
+    "args": [
+     "price"
+    ],
+    "builds": "quote",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "A market level: spot, forward or futures price.",
+   "doc": "Proxy of C++ SimpleQuote class.",
+   "reason": null
+  },
+  {
+   "name": "FlatForward",
+   "available": true,
+   "shape": {
+    "args": [
+     "date",
+     "rate",
+     "day_count"
+    ],
+    "builds": "yield_ts",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "A flat continuously compounded curve from the valuation date (pass asof); one for the risk-free rate, another for a dividend yield or foreign rate.",
+   "doc": "Proxy of C++ FlatForward class.",
+   "reason": null
+  },
+  {
+   "name": "BlackConstantVol",
+   "available": true,
+   "shape": {
+    "args": [
+     "date",
+     "volatility",
+     "day_count"
+    ],
+    "builds": "vol_ts",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "A constant Black volatility from the valuation date (pass asof).",
+   "doc": "Proxy of C++ BlackConstantVol class.",
+   "reason": null
+  },
+  {
+   "name": "PlainVanillaPayoff",
+   "available": true,
+   "shape": {
+    "args": [
+     "option_type",
+     "price"
+    ],
+    "builds": "payoff",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "max(S-K, 0) for a call, max(K-S, 0) for a put; the price is the strike.",
+   "doc": "Proxy of C++ PlainVanillaPayoff class.",
+   "reason": null
+  },
+  {
+   "name": "AssetOrNothingPayoff",
+   "available": true,
+   "shape": {
+    "args": [
+     "option_type",
+     "price"
+    ],
+    "builds": "payoff",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Digital paying the asset when in the money at the strike.",
+   "doc": "Proxy of C++ AssetOrNothingPayoff class.",
+   "reason": null
+  },
+  {
+   "name": "CashOrNothingPayoff",
+   "available": true,
+   "shape": {
+    "args": [
+     "option_type",
+     "price",
+     "number"
+    ],
+    "builds": "payoff",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Digital paying a fixed cash amount (third argument) when in the money at the strike.",
+   "doc": "Proxy of C++ CashOrNothingPayoff class.",
+   "reason": null
+  },
+  {
+   "name": "EuropeanExercise",
+   "available": true,
+   "shape": {
+    "args": [
+     "date"
+    ],
+    "builds": "exercise",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Exercise on the expiry date only.",
+   "doc": "Proxy of C++ EuropeanExercise class.",
+   "reason": null
+  },
+  {
+   "name": "AmericanExercise",
+   "available": true,
+   "shape": {
+    "args": [
+     "date",
+     "date"
+    ],
+    "builds": "exercise",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Exercise at any time between the two dates; the first is normally asof.",
+   "doc": "Proxy of C++ AmericanExercise class.",
+   "reason": null
+  },
+  {
+   "name": "BermudanExercise",
+   "available": true,
+   "shape": {
+    "args": [
+     "dates"
+    ],
+    "builds": "exercise",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Exercise on a list of dates.",
+   "doc": "Proxy of C++ BermudanExercise class.",
+   "reason": null
+  },
+  {
+   "name": "BlackScholesMertonProcess",
+   "available": true,
+   "shape": {
+    "args": [
+     "quote",
+     "yield_ts",
+     "yield_ts",
+     "vol_ts"
+    ],
+    "builds": "process",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Lognormal spot: (spot quote, dividend-yield curve, risk-free curve, volatility).",
+   "doc": "Proxy of C++ BlackScholesMertonProcess class.",
+   "reason": null
+  },
+  {
+   "name": "GarmanKohlagenProcess",
+   "available": true,
+   "shape": {
+    "args": [
+     "quote",
+     "yield_ts",
+     "yield_ts",
+     "vol_ts"
+    ],
+    "builds": "process",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "FX spot: (spot quote, foreign curve, domestic curve, volatility). QuantLib's own spelling.",
+   "doc": "Proxy of C++ GarmanKohlagenProcess class.",
+   "reason": null
+  },
+  {
+   "name": "GeneralizedBlackScholesProcess",
+   "available": true,
+   "shape": {
+    "args": [
+     "quote",
+     "yield_ts",
+     "yield_ts",
+     "vol_ts"
+    ],
+    "builds": "process",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "Lognormal underlying with explicit carry: (quote, dividend curve, risk-free curve, volatility).",
+   "doc": "Proxy of C++ GeneralizedBlackScholesProcess class.",
+   "reason": null
+  },
+  {
+   "name": "BlackProcess",
+   "available": true,
+   "shape": {
+    "args": [
+     "quote",
+     "yield_ts",
+     "vol_ts"
+    ],
+    "builds": "process",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "A forward or futures price with no drift: (forward quote, risk-free curve, volatility).",
+   "doc": "Proxy of C++ BlackProcess class.",
+   "reason": null
+  },
+  {
+   "name": "VanillaOption",
+   "available": true,
+   "shape": {
+    "args": [
+     "payoff",
+     "exercise"
+    ],
+    "builds": "instrument",
+    "numerical_class": null,
+    "rejects_zero_vol": false
+   },
+   "note": "A single-asset option on a payoff with an exercise.",
+   "doc": "Proxy of C++ VanillaOption class.",
+   "reason": null
+  },
+  {
+   "name": "AnalyticEuropeanEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process"
+    ],
+    "builds": "engine",
+    "numerical_class": "analytic",
+    "rejects_zero_vol": false
+   },
+   "note": "Closed-form Black-Scholes; European exercise only, any payoff above.",
+   "doc": "Proxy of C++ AnalyticEuropeanEngine class.",
+   "reason": null
+  },
+  {
+   "name": "AnalyticDigitalAmericanEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process"
+    ],
+    "builds": "engine",
+    "numerical_class": "analytic",
+    "rejects_zero_vol": false
+   },
+   "note": "Closed form for American cash-or-nothing and asset-or-nothing digitals.",
+   "doc": "Proxy of C++ AnalyticDigitalAmericanEngine class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "tree_name",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "Binomial lattice with a named tree (crr, jr, eqp, trigeorgis, tian, lr, joshi4); European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "",
+   "reason": null
+  },
+  {
+   "name": "BinomialCRRVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "CRR binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< CoxRossRubinstein > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialJRVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "JR binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< JarrowRudd > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialEQPVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "EQP binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< AdditiveEQPBinomialTree > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialTrigeorgisVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "Trigeorgis binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< Trigeorgis > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialTianVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "Tian binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< Tian > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialLRVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "LR binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< LeisenReimer > class.",
+   "reason": null
+  },
+  {
+   "name": "BinomialJ4VanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "tree",
+    "rejects_zero_vol": true
+   },
+   "note": "J4 binomial lattice on a Black-Scholes-type process; European, American or Bermudan exercise; refuses zero volatility.",
+   "doc": "Proxy of C++ BinomialVanillaEngine< Joshi4 > class.",
+   "reason": null
+  },
+  {
+   "name": "FdBlackScholesVanillaEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process",
+     "steps",
+     "steps"
+    ],
+    "builds": "engine",
+    "numerical_class": "finite_difference",
+    "rejects_zero_vol": false
+   },
+   "note": "Finite differences: (process, time steps, space steps); European or American exercise.",
+   "doc": "Proxy of C++ FdBlackScholesVanillaEngine class.",
+   "reason": null
+  },
+  {
+   "name": "BaroneAdesiWhaleyApproximationEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process"
+    ],
+    "builds": "engine",
+    "numerical_class": "analytic_approximation",
+    "rejects_zero_vol": false
+   },
+   "note": "Barone-Adesi-Whaley closed-form approximation for American vanilla options.",
+   "doc": "Proxy of C++ BaroneAdesiWhaleyApproximationEngine class.",
+   "reason": null
+  },
+  {
+   "name": "BjerksundStenslandApproximationEngine",
+   "available": true,
+   "shape": {
+    "args": [
+     "process"
+    ],
+    "builds": "engine",
+    "numerical_class": "analytic_approximation",
+    "rejects_zero_vol": false
+   },
+   "note": "Bjerksund-Stensland closed-form approximation for American vanilla options.",
+   "doc": "Proxy of C++ BjerksundStenslandApproximationEngine class.",
+   "reason": null
+  },
+  {
+   "name": "AnalyticAmericanMargrabeEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticAmericanMargrabeEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticBSMHullWhiteEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticBSMHullWhiteEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticBinaryBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticBinaryBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticCEVEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticCEVEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticCliquetEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticCliquetEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticComplexChooserEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticComplexChooserEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticCompoundOptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticCompoundOptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousFixedLookbackEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousFixedLookbackEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousFloatingLookbackEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousFloatingLookbackEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousGeometricAveragePriceAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousGeometricAveragePriceAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousGeometricAveragePriceAsianHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousGeometricAveragePriceAsianHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousPartialFixedLookbackEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousPartialFixedLookbackEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticContinuousPartialFloatingLookbackEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticContinuousPartialFloatingLookbackEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDigitalAmericanKOEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDigitalAmericanKOEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDiscreteGeometricAveragePriceAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDiscreteGeometricAveragePriceAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDiscreteGeometricAveragePriceAsianHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDiscreteGeometricAveragePriceAsianHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDiscreteGeometricAverageStrikeAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDiscreteGeometricAverageStrikeAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDividendEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDividendEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDoubleBarrierBinaryEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticDoubleBarrierBinaryEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Double barrier engine implementing Ikeda-Kunitomo series.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticEuropeanMargrabeEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticEuropeanMargrabeEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticGJRGARCHEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticGJRGARCHEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticH1HWEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticH1HWEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticHestonForwardEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticHestonForwardEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticHestonHullWhiteEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticHestonHullWhiteEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticHolderExtensibleOptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticHolderExtensibleOptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticPDFHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticPDFHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticPTDHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticPTDHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticPartialTimeBarrierOptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Partial Time Barrier Option Engine",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticPerformanceEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticPerformanceEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticSimpleChooserEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticSimpleChooserEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticSoftBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticSoftBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticTwoAssetBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticTwoAssetBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticTwoAssetCorrelationEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticTwoAssetCorrelationEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AnalyticWriterExtensibleOptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AnalyticWriterExtensibleOptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "AverageBasketPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ AverageBasketPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BachelierCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BachelierCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BachelierSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BachelierSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BasketOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BasketOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BasketPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BasketPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BatesEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BatesEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BatesProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BatesProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialCRRBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialCRRConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< CoxRossRubinstein > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialCRRDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialEQPBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialEQPConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< AdditiveEQPBinomialTree > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialEQPDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJ4BarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJ4ConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< Joshi4 > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJ4DoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJRBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJRConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< JarrowRudd > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialJRDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialLRBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialLRConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< LeisenReimer > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialLRDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTianBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTianConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< Tian > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTianDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTrigeorgisBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Boyle-Lau adjustment for optimize steps and Derman-Kani optimization to speed\nup converge",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTrigeorgisConvertibleEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BinomialConvertibleEngine< Trigeorgis > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BinomialTrigeorgisDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Binomial Engine for double barrier options.\nFeatures different binomial models, selected by the type parameters.\nUses Derman-Kani optimization to speed up convergence.\nType values:\n    crr or coxrossr",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BjerksundStenslandSpreadEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BjerksundStenslandSpreadEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BlackCallableFixedRateBondEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BlackCallableFixedRateBondEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BlackCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BlackCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BlackCdsOptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BlackCdsOptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BlackScholesProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BlackScholesProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "BlackSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ BlackSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "COSHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ COSHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "CashDividendEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ CashDividendEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "CdsOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ CdsOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ChoiAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ChoiAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ChoiBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ChoiBasketEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "CliquetOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ CliquetOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ComplexChooserOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ComplexChooserOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "CompoundOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ CompoundOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousArithmeticAsianLevyEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousArithmeticAsianLevyEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousAveragingAsianOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousAveragingAsianOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousFixedLookbackOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousFixedLookbackOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousFloatingLookbackOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousFloatingLookbackOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousPartialFixedLookbackOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousPartialFixedLookbackOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ContinuousPartialFloatingLookbackOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ContinuousPartialFloatingLookbackOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DengLiZhouBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DengLiZhouBasketEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscountingBondEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscountingBondEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscountingConstNotionalCrossCurrencySwapEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscountingConstNotionalCrossCurrencySwapEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscountingFxForwardEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscountingFxForwardEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscountingPerpetualFuturesEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscountingPerpetualFuturesEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscountingSwapEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscountingSwapEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DiscreteAveragingAsianOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DiscreteAveragingAsianOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "DoubleBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ DoubleBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "EuropeanOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ EuropeanOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "EverestOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ EverestOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Exercise",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Exercise class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ExponentialFittingHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ExponentialFittingHestonEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ExtOUWithJumpsProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ExtOUWithJumpsProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ExtendedOrnsteinUhlenbeckProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ExtendedOrnsteinUhlenbeckProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FFTVarianceGammaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FFTVarianceGammaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Fd2dBlackScholesVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Fd2dBlackScholesVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdBatesVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdBatesVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdBlackScholesAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdBlackScholesAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdBlackScholesBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdBlackScholesBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdBlackScholesRebateEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdBlackScholesRebateEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdBlackScholesShoutEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdBlackScholesShoutEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdCEVVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdCEVVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdG2SwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdG2SwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHestonBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHestonBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHestonDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHestonDoubleBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHestonHullWhiteVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHestonHullWhiteVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHestonRebateEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHestonRebateEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHestonVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHestonVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdHullWhiteSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdHullWhiteSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdOrnsteinUhlenbeckVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdOrnsteinUhlenbeckVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdSabrVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdSabrVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdSimpleBSSwingEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdSimpleBSSwingEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdSimpleExtOUJumpSwingEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdSimpleExtOUJumpSwingEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FdndimBlackScholesVanillaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FdndimBlackScholesVanillaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "FloatingTypePayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ FloatingTypePayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ForwardEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ForwardEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "ForwardVanillaOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ ForwardVanillaOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "G2ForwardProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ G2ForwardProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "G2Process",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ G2Process class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "G2SwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ G2SwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "GJRGARCHProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ GJRGARCHProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "GapPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ GapPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Gaussian1dCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Gaussian1dCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Gaussian1dFloatFloatSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Gaussian1dFloatFloatSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Gaussian1dJamshidianSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Gaussian1dJamshidianSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Gaussian1dNonstandardSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Gaussian1dNonstandardSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Gaussian1dSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Gaussian1dSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "GaussianCopulaSpreadEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ GaussianCopulaSpreadEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "GeometricBrownianMotionProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ GeometricBrownianMotionProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "GsrProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ GsrProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HestonProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HestonProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HestonSLVProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HestonSLVProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HimalayaOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HimalayaOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HolderExtensibleOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HolderExtensibleOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HullWhiteForwardProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HullWhiteForwardProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "HullWhiteProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ HullWhiteProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "IntegralCdsEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ IntegralCdsEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "IntegralEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ IntegralEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "IsdaCdsEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ IsdaCdsEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "JamshidianSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ JamshidianSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "JuQuadraticApproximationEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ JuQuadraticApproximationEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "KirkEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ KirkEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "KlugeExtOUProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ KlugeExtOUProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCAmericanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCAmericanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDigitalEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDiscreteArithmeticAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDiscreteArithmeticAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDiscreteArithmeticASEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDiscreteGeometricAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCDiscreteGeometricAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCEuropeanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCEuropeanGJRGARCHEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCEuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCEverestEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCForwardEuropeanBSEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCForwardEuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCHimalayaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDAmericanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCAmericanBasketEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDAmericanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCAmericanEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCBarrierEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDigitalEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDigitalEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDiscreteArithmeticAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticAPEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDiscreteArithmeticAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticAPHestonEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDiscreteArithmeticASEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticASEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDiscreteGeometricAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteGeometricAPEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDDiscreteGeometricAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteGeometricAPHestonEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDEuropeanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanBasketEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDEuropeanGJRGARCHEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanGJRGARCHEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDEuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanHestonEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDEverestEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEverestEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDForwardEuropeanBSEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCForwardEuropeanBSEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDForwardEuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCForwardEuropeanHestonEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDHimalayaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCHimalayaEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCLDPerformanceEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCPerformanceEngine< LowDiscrepancy > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRAmericanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCAmericanBasketEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRAmericanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCAmericanEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCBarrierEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDigitalEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDigitalEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDiscreteArithmeticAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticAPEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDiscreteArithmeticAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticAPHestonEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDiscreteArithmeticASEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteArithmeticASEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDiscreteGeometricAPEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteGeometricAPEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRDiscreteGeometricAPHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCDiscreteGeometricAPHestonEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPREuropeanBasketEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanBasketEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPREuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPREuropeanGJRGARCHEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanGJRGARCHEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPREuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEuropeanHestonEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPREverestEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCEverestEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRForwardEuropeanBSEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCForwardEuropeanBSEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRForwardEuropeanHestonEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCForwardEuropeanHestonEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRHimalayaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCHimalayaEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPRPerformanceEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MCPerformanceEngine< PseudoRandom > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MCPerformanceEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MargrabeOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MargrabeOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MaxBasketPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MaxBasketPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Merton76Process",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Merton76Process class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MidPointCdsEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MidPointCdsEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MinBasketPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MinBasketPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "MultiAssetOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ MultiAssetOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "OneAssetOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ OneAssetOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "OperatorSplittingSpreadEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ OperatorSplittingSpreadEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Option",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Option class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "OrnsteinUhlenbeckProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ OrnsteinUhlenbeckProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "PartialTimeBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ PartialTimeBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "Payoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ Payoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "PearsonSpreadEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ PearsonSpreadEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "PercentageStrikePayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ PercentageStrikePayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "PricingEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ PricingEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QdFpAmericanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QdFpAmericanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QdPlusAmericanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QdPlusAmericanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoDoubleBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoDoubleBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoForwardEuropeanEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoForwardEuropeanEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoForwardVanillaOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoForwardVanillaOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "QuantoVanillaOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ QuantoVanillaOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "RebatedExercise",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ RebatedExercise class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "RiskyBondEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ RiskyBondEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SimpleChooserOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SimpleChooserOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SoftBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SoftBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SpreadBasketPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SpreadBasketPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "StochasticProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ StochasticProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "StrikedTypePayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ StrikedTypePayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "StulzEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ StulzEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SuoWangDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SuoWangDoubleBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SuperSharePayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SuperSharePayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "SwingExercise",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ SwingExercise class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TreeCallableFixedRateBondEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TreeCallableFixedRateBondEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TreeCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TreeCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TreeSwaptionEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TreeSwaptionEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TurnbullWakemanAsianEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TurnbullWakemanAsianEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TwoAssetBarrierOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TwoAssetBarrierOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TwoAssetCorrelationOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TwoAssetCorrelationOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "TypePayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ TypePayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VanillaForwardPayoff",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VanillaForwardPayoff class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VanillaSwingOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VanillaSwingOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VannaVolgaBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VannaVolgaBarrierEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VannaVolgaIKDoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VannaVolgaDoubleBarrierEngine< AnalyticDoubleBarrierEngine > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VannaVolgaWODoubleBarrierEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VannaVolgaDoubleBarrierEngine< SuoWangDoubleBarrierEngine > class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VarianceGammaEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VarianceGammaEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "VarianceGammaProcess",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ VarianceGammaProcess class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "WriterExtensibleOption",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ WriterExtensibleOption class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "YoYInflationBachelierCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ YoYInflationBachelierCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "YoYInflationBlackCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ YoYInflationBlackCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  },
+  {
+   "name": "YoYInflationUnitDisplacedBlackCapFloorEngine",
+   "available": false,
+   "shape": null,
+   "note": "",
+   "doc": "Proxy of C++ YoYInflationUnitDisplacedBlackCapFloorEngine class.",
+   "reason": "no interpreter shape; propose not_expressible if the model needs it"
+  }
+ ]
+}

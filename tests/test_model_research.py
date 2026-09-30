@@ -1140,3 +1140,67 @@ def test_a_full_run_stays_inside_its_session_ceiling(monkeypatch):
     assert result["sessions_used"] <= result["session_ceiling"]
     # And it still resolved every field it was asked for.
     assert set(result["fields_researched"]) == set(ms.RESEARCH_FIELDS)
+
+
+# ---------------------------------------------------------------------------
+# Placeholders. An upload mints an empty card for its pricer; research fills
+# that card in place and must replace the sentence that said it was empty.
+# ---------------------------------------------------------------------------
+
+async def _black76_coordinator(name, *, progress=None):
+    return {"label": "Black-76 model", "definition": "Black's model for European options on forwards and futures.",
+            "sketch": "Black (1976): lognormal forward, discounted Black formula", "field_hints": {}, "cost_usd": 0.2}
+
+
+def test_research_on_a_placeholder_replaces_its_definition_but_keeps_its_name():
+    """The coordinator's spelling ("Black-76 model") must not redirect the run
+    or mint a second card: the pricer resolves to "Forward Black" by name, so
+    that node is filled, and only its provisional definition is replaced."""
+    import model_cards as mc
+    placeholder = mc.ensure_adapter_card("black_forward")
+    assert mc.is_placeholder(placeholder)
+    spawned = []
+    result = run(rs.research_model("Forward Black", coordinator_runner=_black76_coordinator,
+                                   field_runner=_field_runner(spawned)))
+    assert result["status"] == "researched" and result["definition_replaced"]
+    assert sorted(spawned) == sorted(ms.RESEARCH_FIELDS)
+    mr.reset_cache()
+    card = mc.get_card("Forward Black")
+    assert card["model_uri"] == placeholder["model_uri"]
+    assert card["definition"] == "Black's model for European options on forwards and futures."
+    assert not mc.provisional_definition(card) and not mc.is_placeholder(card)
+    assert not any(c["label"] == "Black-76 model" for c in mc.list_cards())
+
+
+def test_a_filled_card_with_a_provisional_definition_gets_only_its_definition():
+    """The state a card researched before this fix is left in: every field
+    complete, the definition still the upload's sentence. Research now costs
+    one coordinator session and touches nothing else."""
+    import model_cards as mc
+    mg.write_record(make_record("Black-Scholes-Merton",
+                                definition=mc.PLACEHOLDER_DEFINITION + " for the registered Black-Scholes-Merton "
+                                "pricing adapter; methodology requires evidence-backed enrichment."))
+    async def coordinator(name, *, progress=None):
+        return {"label": "Black-Scholes-Merton", "sketch": "BSM", "field_hints": {}, "cost_usd": 0.3,
+                "definition": "Prices European options on an asset paying a continuous dividend yield."}
+    spawned = []
+    result = run(rs.research_model("Black-Scholes-Merton", coordinator_runner=coordinator,
+                                   field_runner=_field_runner(spawned)))
+    assert spawned == [] and result["definition_replaced"] and result["status"] == "researched"
+    mr.reset_cache()
+    card = mc.get_card("Black-Scholes-Merton")
+    assert card["definition"].startswith("Prices European options")
+    assert card["instruments"] and card["equations"], "the researched fields were kept"
+    assert not mc.provisional_definition(card)
+
+
+def test_a_placeholder_the_coordinator_cannot_name_is_still_researched_in_place():
+    import model_cards as mc
+    mc.ensure_adapter_card("fixed_leg_pv")
+    async def lost(name, *, progress=None):
+        return {"error": "model_not_identified", "cost_usd": 0.1}
+    spawned = []
+    result = run(rs.research_model("Fixed-rate cashflow stream", coordinator_runner=lost,
+                                   field_runner=_field_runner(spawned)))
+    assert result["status"] == "researched" and not result["definition_replaced"]
+    assert sorted(spawned) == sorted(ms.RESEARCH_FIELDS)

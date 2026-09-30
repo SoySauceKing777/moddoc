@@ -14,8 +14,9 @@ import zipfile
 from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
+from openpyxl.utils import get_column_letter
 from pricing_engine import ADAPTERS, requirements
-from workbook_specification import missing, numeric, DAY_COUNTS
+from workbook_specification import missing, numeric, DAY_COUNTS, EXERCISE_STYLES, PREMIUM_STYLES, SMOOTHINGS
 
 ALLOWED_FUNCTIONS = frozenset('ABS ACOS AND ASIN ATAN AVERAGE CEILING COS COUNT COUNTA DATE DATEDIF DAY DAYS EXP FACT FLOOR IF IFERROR INDEX INT ISBLANK ISERROR ISNUMBER LEFT LEN LN LOG LOG10 LOOKUP MATCH MAX MID MIN MOD MONTH NORM.DIST NORM.S.DIST NORM.INV NORM.S.INV NOT OR PI POWER PRODUCT RIGHT ROUND ROUNDDOWN ROUNDUP ROW ROWS SIGN SIN SQRT SUM SUMIF SUMIFS SUMPRODUCT TAN TEXT TODAY TRUNC VALUE VLOOKUP XLOOKUP YEAR YEARFRAC'.split()) - {"TODAY"}
 ALIASES = {
@@ -24,7 +25,11 @@ ALIASES = {
     "dividend_yield": ["dividend yield", "dividend_yield", "q"], "option_type": ["option type", "put/call"],
     "valuation_date": ["valuation date", "as of date", "valuation_date"], "expiry_date": ["expiry date", "maturity date"],
     "delivery_date": ["delivery date"], "day_count": ["day count"], "currency": ["currency"],
-    "forward": ["forward", "forward price"], "discount_factor": ["discount factor"],
+    "forward": ["forward", "forward price", "futures price", "future price", "futures"], "discount_factor": ["discount factor"],
+    "steps": ["steps", "number of steps", "time steps", "tree steps"],
+    "exercise_style": ["exercise style", "exercise type", "exercise"],
+    "premium_style": ["premium style", "margining", "settlement style"],
+    "terminal_smoothing": ["terminal smoothing", "smoothing"],
     "domestic_discount_factor": ["domestic discount factor"], "foreign_discount_factor": ["foreign discount factor"],
     "domestic_rate": ["domestic rate", "domestic interest rate", "home interest rate"],
     "foreign_rate": ["foreign rate", "foreign interest rate"],
@@ -52,6 +57,154 @@ class ExcelUnavailable(RuntimeError):
 MAX_HEADER_SCAN_ROWS = 200
 MAX_EVIDENCE_CELLS = 1200
 MAX_EVIDENCE_CHARS = 140000
+# A formula shape repeated this often is sent once, with a few example cells,
+# rather than cell by cell. A fifty-step lattice is one shape copied 1,300
+# times, and sending every copy spent an agent's whole budget on reading.
+REPEAT_THRESHOLD = 8
+REPEAT_EXAMPLES = 3
+_CELL_PART = re.compile(r"(\$?)([A-Za-z]{1,3})(\$?)(\d+)")
+
+
+def _relative(reference, row, col):
+    """A1 references as R1C1 relative to the formula's own cell; absolute
+    parts stay absolute, sheet prefixes and names are kept as written."""
+    from openpyxl.utils.cell import column_index_from_string
+    sheet, bang, body = reference.rpartition("!")
+    def one(part):
+        match = _CELL_PART.fullmatch(part)
+        if not match: return part
+        r, c = int(match[4]), column_index_from_string(match[2].upper())
+        return (f"R{r}" if match[3] else f"R[{r - row}]") + (f"C{c}" if match[1] else f"C[{c - col}]")
+    return sheet + bang + ":".join(one(p) for p in body.split(":"))
+
+
+def formula_pattern(formula, row, col):
+    """The shape of a formula: references relative to its cell, numbers as #.
+    Two cells with one pattern compute the same thing in the same place."""
+    try:
+        tokens = Tokenizer(formula).items
+    except Exception:
+        return formula
+    parts = []
+    for token in tokens:
+        if token.type == "OPERAND" and token.subtype == "RANGE": parts.append(_relative(token.value, row, col))
+        elif token.type == "OPERAND" and token.subtype == "NUMBER": parts.append("#")
+        else: parts.append(token.value)
+    return "=" + "".join(parts)
+
+
+# A sheet no formula reads is listed only by its first rows once it is this
+# large: 9,000 cells of market data ahead of the pricer spent a whole agent
+# budget on reading, and the model sheet never reached the agent.
+UNREFERENCED_MIN_CELLS = 200
+UNREFERENCED_SAMPLE_CELLS = 60
+# Rows of a detected case table listed cell by cell; the `case_tables` entry
+# carries every row. Two hundred trades read in full cost 90% of the budget.
+CASE_ROWS_LISTED_FIRST, CASE_ROWS_LISTED_LAST = 5, 1
+
+
+def sheets_read_by_formulas(formulas, named_ranges):
+    """Every sheet a formula sits on or reads, directly or through a name."""
+    sheets = {f["sheet"] for f in formulas}
+    names = {n.lower(): d for n, d in named_ranges.items()}  # Excel names ignore case
+    for formula in formulas:
+        for reference in formula["dependencies"]:
+            if "!" in reference:
+                sheets.add(reference.rsplit("!", 1)[0].strip("'").replace("''", "'"))
+            elif reference.lower() in names:
+                sheets.update(d["sheet"] for d in names[reference.lower()])
+    return sheets
+
+
+def evidence_order(kept, formulas, named_ranges):
+    """When not everything fits, the model goes first: cells on sheets holding
+    formulas, then sheets those formulas read, then the rest. Stable within
+    each group, so the agent still reads each sheet top to bottom."""
+    formula_sheets = {f["sheet"] for f in formulas}
+    read = sheets_read_by_formulas(formulas, named_ranges)
+    rank = lambda sheet: 0 if sheet in formula_sheets else 1 if sheet in read else 2
+    return sorted(kept, key=lambda item: rank(item[0]["sheet"]))
+
+
+def blank_entry(cell):
+    """An empty cell a reader would point at: the value slot beside an input
+    label, or a case-table cell with no value. Listed so the gap can be cited;
+    a case table with a row missing its volatility lost its whole
+    identification when the agent cited the empty cell as the reason."""
+    return {"sheet": cell.parent.title, "cell": cell.coordinate, "value": None,
+            "type": "blank", "number_format": cell.number_format}
+
+
+def summarise_unreferenced(gathered, read):
+    """Keep a large sheet that no formula reads as a sample and a count."""
+    counts = {}
+    for entry, *_ in gathered: counts[entry["sheet"]] = counts.get(entry["sheet"], 0) + 1
+    quiet = {s for s, n in counts.items() if s not in read and n > UNREFERENCED_MIN_CELLS}
+    kept, summaries = [], {}
+    for item in gathered:
+        entry, _, row, col = item
+        if entry["sheet"] not in quiet:
+            kept.append(item); continue
+        info = summaries.setdefault(entry["sheet"], {"sheet": entry["sheet"], "cells": counts[entry["sheet"]],
+                                                     "listed": 0, "rows": [row, row], "columns": [col, col]})
+        info["rows"] = [min(info["rows"][0], row), max(info["rows"][1], row)]
+        info["columns"] = [min(info["columns"][0], col), max(info["columns"][1], col)]
+        if info["listed"] < UNREFERENCED_SAMPLE_CELLS:
+            info["listed"] += 1; kept.append(item)
+    for info in summaries.values():
+        (r0, r1), (c0, c1) = info.pop("rows"), info.pop("columns")
+        info["range"] = f"{get_column_letter(c0)}{r0}:{get_column_letter(c1)}{r1}"
+        info["note"] = "No formula in the workbook reads this sheet; only its first cells are listed."
+    return kept, list(summaries.values())
+
+
+def summarise_case_rows(gathered, case_tables):
+    """List a case table's first and last rows cell by cell; the rest are
+    described by the `case_tables` entry, which the agent also receives."""
+    hidden, summaries = {}, []
+    for table in case_tables:
+        rows = [r["row"] for r in table.get("rows", [])]
+        if len(rows) <= CASE_ROWS_LISTED_FIRST + CASE_ROWS_LISTED_LAST: continue
+        listed = set(rows[:CASE_ROWS_LISTED_FIRST] + rows[-CASE_ROWS_LISTED_LAST:])
+        letters = (set(table["columns"].values()) | {table.get("declared_column")} | set(table.get("duplicate_declared", []))
+                   | set(table.get("computed_columns", [])) | {u["column"] for u in table.get("unmapped_columns", [])})
+        hidden[table["sheet"]] = hidden.get(table["sheet"], set()) | {(r, c) for r in rows if r not in listed for c in letters if c}
+        columns = sorted((c for c in letters if c), key=lambda c: (len(c), c))
+        summaries.append({"sheet": table["sheet"], "header_row": table["header_row"], "rows": len(rows),
+                          "range": f"{columns[0]}{rows[0]}:{columns[-1]}{rows[-1]}",
+                          "rows_listed": sorted(listed),
+                          "note": "Every row has the same columns; only these rows are listed cell by cell."})
+    if not hidden: return gathered, []
+    kept = [item for item in gathered
+            if (item[2], get_column_letter(item[3])) not in hidden.get(item[0]["sheet"], set()) or item[0]["type"] == "f"]
+    return kept, summaries
+
+
+def compact_evidence(gathered):
+    """Keep every stored value and every distinct formula; send a repeated
+    formula shape once, with its count, range and a few example cells.
+
+    `gathered` is [(entry, clipped, row, col)]. Returns the kept
+    (entry, clipped) pairs, the shape summaries and how many were summarised.
+    Nothing is dropped from the formula list the tracer walks - only from what
+    the agent is asked to read.
+    """
+    shapes = {}
+    for index, (entry, _, row, col) in enumerate(gathered):
+        if entry["type"] == "f" and isinstance(entry["value"], str):
+            shapes.setdefault((entry["sheet"], formula_pattern(entry["value"], row, col)), []).append(index)
+    drop, repeated = set(), []
+    for (sheet, pattern), indices in shapes.items():
+        if len(indices) < REPEAT_THRESHOLD: continue
+        examples = indices[:REPEAT_EXAMPLES - 1] + indices[-1:]
+        drop.update(set(indices) - set(examples))
+        rows = [gathered[i][2] for i in indices]
+        cols = [gathered[i][3] for i in indices]
+        repeated.append({"sheet": sheet, "pattern": pattern[:600], "count": len(indices),
+                         "range": f"{get_column_letter(min(cols))}{min(rows)}:{get_column_letter(max(cols))}{max(rows)}",
+                         "examples": [gathered[i][0]["cell"] for i in examples]})
+    kept = [(entry, clipped) for i, (entry, clipped, _, _) in enumerate(gathered) if i not in drop]
+    return kept, repeated, len(drop)
 
 
 def normalise(text):
@@ -92,10 +245,18 @@ def detect_case_tables(workbook):
             # Two named inputs and a result is a table; either alone is a caption.
             if len(columns) < 2 or not declared: continue
             header_row = row[0].row
+            # A result column of live formulas is the workbook computing each
+            # case, not the developer's claim about it. Headed "Model value"
+            # beside a stored "Declared value", it was taken for a second
+            # declared column and every row was refused as not a number.
+            computed = [c for c in declared if sheet[f"{c}{header_row + 1}"].data_type == "f"]
+            declared = [c for c in declared if c not in computed]
+            if not declared: continue
             table = {"sheet": sheet.title, "header_row": header_row,
                      "columns": {p: c[0] for p, c in sorted(columns.items())},
                      "duplicate_columns": sorted(p for p, c in columns.items() if len(c) > 1),
                      "declared_column": declared[0], "duplicate_declared": declared[1:],
+                     "computed_columns": computed,
                      "unmapped_columns": unmapped, "rows": [], "blockers": []}
             watched = list(table["columns"].values()) + [table["declared_column"]]
             for data in sheet.iter_rows(min_row=header_row + 1, max_row=sheet.max_row):
@@ -144,6 +305,9 @@ def plausible_input(parameter, value):
     if parameter == 'day_count': return value in DAY_COUNTS or type(value) is int and value in (360, 365)
     if parameter == 'currency': return isinstance(value, str) and bool(re.fullmatch(r'[A-Z]{3}', value))
     if parameter == 'option_type': return isinstance(value, str) and value.lower() in ('call', 'put')
+    choices = {'exercise_style': EXERCISE_STYLES, 'premium_style': PREMIUM_STYLES, 'terminal_smoothing': SMOOTHINGS}.get(parameter)
+    if choices: return isinstance(value, str) and value.strip().lower() in choices
+    if parameter == 'steps': return numeric(value) and float(value).is_integer()
     if parameter == 'include_settlement_date_flows': return type(value) is bool
     if parameter in ('quote_basis', 'quotation_basis', 'sign_convention', 'unit'): return isinstance(value, str) and len(value) < 60
     return numeric(value)
@@ -345,6 +509,7 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
             blocked.append(f"Workbook carries {label} content; inert under AutomationSecurity=3 but requires review")
     evidence_cells, evidence_chars, omitted_cells = [], 0, 0
     evidence_truncated = False
+    gathered = []
     try:
         named_ranges = {}
         for name, definition in wb.defined_names.items():
@@ -360,6 +525,13 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
         case_tables = detect_case_tables(wb)
         claimed = {(t["sheet"], r) for t in case_tables
                    for r in range(t["header_row"], t.get("last_row", t["header_row"]) + 1)}
+        blanks = {}
+        for table in case_tables:
+            letters = set(table["columns"].values()) | ({table["declared_column"]} if table.get("declared_column") else set())
+            for case in table.get("rows", []):
+                for letter in letters:
+                    cell = wb[table["sheet"]][f"{letter}{case['row']}"]
+                    if cell.value is None: blanks[(cell.parent.title, cell.coordinate)] = cell
         for sheet in wb:
             for row in sheet:
                 for cell in row:
@@ -369,14 +541,7 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
                         entry = {"sheet": sheet.title, "cell": cell.coordinate,
                                  "value": value[:2000] if clipped else value,
                                  "type": cell.data_type, "number_format": cell.number_format}
-                        size = len(json.dumps(entry, default=str))
-                        if len(evidence_cells) < evidence_limit and evidence_chars + size <= evidence_chars_limit:
-                            evidence_cells.append(entry)
-                            evidence_chars += size
-                            evidence_truncated |= clipped
-                        else:
-                            omitted_cells += 1
-                            evidence_truncated = True
+                        gathered.append((entry, clipped, cell.row, cell.column))
                     if (sheet.title, cell.row) in claimed and cell.data_type != "f": continue
                     value = cell.value
                     if cell.data_type == "f":
@@ -402,12 +567,47 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
                                     ref = _reference_key(neighbour.value[1:], neighbour.parent.title)
                                     if not ref or ref[0] not in wb.sheetnames: break
                                     neighbour = wb[ref[0]][ref[1]]
+                                # Only the leftmost entry on its row is an input
+                                # label with a slot. `Unit | currency` reads
+                                # "currency" as a label too, and a header row
+                                # `Year | Discount factor` names a column; the
+                                # empty cell beside either is no missing input.
+                                if neighbour.value is None and all(
+                                        sheet.cell(cell.row, j).value is None for j in range(1, cell.column)):
+                                    blanks[(neighbour.parent.title, neighbour.coordinate)] = neighbour
                                 value = _cell_value(neighbour)
                                 if neighbour.data_type != 'f' and plausible_input(parameter, value):
                                     candidate = {"sheet": neighbour.parent.title, "cell": neighbour.coordinate,
                                                  "value": value, "scale": 1, "number_format": neighbour.number_format}
                                     bucket = inputs.setdefault(parameter, [])
                                     if not any((v['sheet'],v['cell']) == (candidate['sheet'],candidate['cell']) for v in bucket): bucket.append(candidate)
+        # Summaries before the size limits: a sheet no formula reads, the
+        # middle rows of a case table and repeated formula shapes are what
+        # crowded the model itself out of the evidence.
+        listed = {(entry["sheet"], entry["cell"]) for entry, *_ in gathered}
+        extra = [(blank_entry(c), False, c.row, c.column) for k, c in blanks.items() if k not in listed]
+        if extra:
+            position = {s.title: i for i, s in enumerate(wb)}
+            gathered = sorted(gathered + extra, key=lambda item: (position.get(item[0]["sheet"], len(position)), item[2], item[3]))
+        before = len(gathered)
+        unreferenced = []
+        if formulas:
+            gathered, unreferenced = summarise_unreferenced(gathered, sheets_read_by_formulas(formulas, named_ranges))
+        gathered, case_rows = summarise_case_rows(gathered, case_tables)
+        kept, repeated_formulas, summarised = compact_evidence(gathered)
+        summarised += before - len(gathered)
+        if (len(kept) > evidence_limit
+                or sum(len(json.dumps(e, default=str)) for e, _ in kept) > evidence_chars_limit):
+            kept = evidence_order(kept, formulas, named_ranges)
+        for entry, clipped in kept:
+            size = len(json.dumps(entry, default=str))
+            if len(evidence_cells) < evidence_limit and evidence_chars + size <= evidence_chars_limit:
+                evidence_cells.append(entry)
+                evidence_chars += size
+                evidence_truncated |= clipped
+            else:
+                omitted_cells += 1
+                evidence_truncated = True
         for name, destinations in named_ranges.items():
             parameter = ALIAS_INDEX.get(normalise(name))
             if not parameter or len(destinations) != 1: continue
@@ -475,7 +675,9 @@ def inspect_workbook(path, *, evidence_limit=None, evidence_chars_limit=None):
                 "layout": [{"sheet": s.title, "merged_ranges": [str(r) for r in s.merged_cells.ranges],
                             "tables": [{"name": t.name, "range": t.ref} for t in s.tables.values()]} for s in wb],
                 "workbook_evidence": {"cells": evidence_cells, "truncated": evidence_truncated,
-                                      "omitted_cells": omitted_cells},
+                                      "omitted_cells": omitted_cells,
+                                      "repeated_formulas": repeated_formulas, "summarised_cells": summarised,
+                                      "unreferenced_sheets": unreferenced, "case_rows": case_rows},
                 "inference_method": "deterministic_hints",
                 "input_candidates": inputs, "suggested_inputs": mapping, "adapter_candidates": candidates,
                 "ambiguous_inputs": ambiguous, "blocked": blocked,
@@ -649,7 +851,17 @@ def _excel_worker(payload):
             watchdog = threading.Timer(budget - 5, kill_excel)
             watchdog.daemon = True
             watchdog.start()
-        book = excel.Workbooks.Open(str(target), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+        try:
+            book = excel.Workbooks.Open(str(target), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+        except Exception as exc:
+            # openpyxl read this file and Excel will not: a defined name Excel
+            # reserves (R, C), a part it must repair, a format it refuses. With
+            # alerts off the repair prompt cannot be answered, so Open fails.
+            # That is the submission's fault, and "rerun when resolved" sent a
+            # reviewer to rerun it forever.
+            raise ValueError("Excel could not open the submitted workbook (a repair prompt or an "
+                             "invalid part, such as a reserved defined name like R or C); open it in "
+                             f"Excel and save a clean copy. Excel reported: {exc}") from exc
         if excel.Iteration: raise ValueError("Workbook enables iterative calculation; circular results are not accepted")
         for key, mapping in payload["binding"]["input_cells"].items():
             value = payload["inputs"][key]
@@ -691,11 +903,18 @@ def _excel_worker(payload):
         for (sheet, row, col), value in writes.items(): book.Worksheets(sheet).Cells(row,col).Value = value
         excel.CalculateFullRebuild()
         result = {}
+        # Reading a case table's computed column, one row's #DIV/0! is that
+        # case's finding; it must not cost the other rows their comparison.
+        per_cell = bool(payload.get("errors_as_values"))
         for key, mapping in payload["binding"]["output_cells"].items():
             cell = book.Worksheets(mapping["sheet"]).Range(mapping["cell"])
-            if excel.WorksheetFunction.IsError(cell): raise ValueError(f"Excel formula error in {key}: {cell.Text}")
+            if excel.WorksheetFunction.IsError(cell):
+                if per_cell: result.setdefault("errors", {})[key] = f"Excel formula error: {cell.Text}"; continue
+                raise ValueError(f"Excel formula error in {key}: {cell.Text}")
             value = cell.Value
-            if not isinstance(value, (int,float)): raise ValueError(f"Nonnumeric Excel output: {key}")
+            if not isinstance(value, (int,float)):
+                if per_cell: result.setdefault("errors", {})[key] = "nonnumeric Excel output"; continue
+                raise ValueError(f"Nonnumeric Excel output: {key}")
             result[key] = float(value) * float(mapping.get("scale",1))
         book.Close(SaveChanges=False)
         book = None
@@ -721,13 +940,14 @@ def _excel_worker(payload):
         if warning and isinstance(result, dict): result["cleanup_warning"] = warning
 
 
-def execute_workbook(path, binding, inputs, timeout=120):
+def execute_workbook(path, binding, inputs, timeout=120, *, errors_as_values=False):
     issues = validate_binding(path, binding, inputs)
     if issues: raise ValueError("; ".join(issues))
     try:
         p = subprocess.run([sys.executable, __file__, "--worker"],
                            input=json.dumps({"path": str(Path(path).resolve()), "binding": binding,
-                                             "inputs": inputs, "timeout": timeout}),
+                                             "inputs": inputs, "timeout": timeout,
+                                             "errors_as_values": errors_as_values}),
                            text=True, encoding="utf-8", capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ExcelUnavailable(f"Excel recalculation timed out after {timeout:.0f} seconds") from None

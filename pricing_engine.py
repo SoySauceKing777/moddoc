@@ -6,7 +6,9 @@ import subprocess
 import sys
 from datetime import date
 
-COMMON = ("valuation_date", "currency")
+from pricing_recipes import (COMMON, QUANTLIB_VERSION, RECIPE_FAMILY, RECIPE_LOAD_ISSUES, adapter_entry,
+                             execute_recipe, load_approved_recipes, validate_recipe)
+
 ADAPTERS = {
     "black_scholes_merton": {"label": "Black-Scholes-Merton", "required": COMMON + ("expiry_date", "day_count", "spot", "strike", "volatility", "risk_free_rate", "dividend_yield", "option_type"), "family": "black_scholes"},
     "garman_kohlhagen": {"label": "Garman-Kohlhagen FX", "required": COMMON + ("expiry_date", "delivery_date", "day_count", "spot", "strike", "volatility", "domestic_discount_factor", "foreign_discount_factor", "option_type"), "family": "black_scholes"},
@@ -26,6 +28,18 @@ ADAPTERS = {
     # from the short adapter label; card matching accepts either, exactly.
     "cds_hazard_rate": {"label": "Hazard-rate CDS", "card_label": "Hazard-Rate (Reduced-Form Intensity) Model for CDS Pricing",
                         "required": COMMON + ("settlement_date", "reference_entity", "notional", "premium_spread", "recovery_rate", "credit_curve", "discount_curve"), "family": "credit_default_swap"},
+    # A Cox-Ross-Rubinstein lattice on a listed futures price, as a Murex
+    # implementation of it was independently validated: zero drift on the
+    # futures, early exercise at every node, an optional Black-76 closed form
+    # in place of the last induction step, and a premium that is either paid
+    # up front or margined futures-style (undiscounted). QuantLib's own CRR
+    # engine uses a different up-probability and has neither the smoothing nor
+    # the margining style, so it is recorded as a cross-check, not the value.
+    "crr_american_futures": {"label": "CRR binomial option on futures",
+                             "card_label": "Cox-Ross-Rubinstein (CRR) Binomial Options Pricing Model",
+                             "required": COMMON + ("expiry_date", "day_count", "forward", "strike", "volatility", "risk_free_rate",
+                                                   "option_type", "exercise_style", "steps", "premium_style", "terminal_smoothing"),
+                             "family": "binomial_tree"},
 }
 # Leg shape per adapter: how many, of which types. The pricing path builds an
 # `ql.Swap` from whatever legs it is given, so one leg needs no new engine.
@@ -39,6 +53,11 @@ FAMILY_TEMPLATES = {"interest_rate_swap": "cash_flow_discount", "black_scholes":
 def family_of(adapter):
     """The dispatch key for every per-family branch; None for unknown adapters."""
     return ADAPTERS.get(adapter, {}).get("family")
+# Currencies the swap pricer can build a term index in: every one QuantLib
+# 1.43 defines a Currency class for that a desk here is likely to meet. The
+# currency names the index; the calendar and conventions come from the leg.
+SWAP_CURRENCIES = ("ZAR", "EUR", "USD", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD", "SEK", "NOK", "DKK", "HKD", "SGD",
+                   "INR", "CNY", "BRL", "MXN", "PLN", "CZK", "HUF", "TRY", "KRW", "ILS", "KES", "NGN", "BWP", "MUR")
 FX_FACTORS = ("domestic_discount_factor", "foreign_discount_factor")
 FX_RATES = ("domestic_rate", "foreign_rate", "rate_compounding")
 ADAPTERS["garman_kohlhagen"]["alternative_inputs"] = {
@@ -66,11 +85,14 @@ def band_for(measure, bands):
     return bands[-1][0], bands[-1][1]
 
 
-def requirements(adapter, inputs):
-    if adapter not in ADAPTERS: return ["Unsupported pricing adapter"]
+def requirements(adapter, inputs, entry=None):
+    """Presence checks. `entry` stands in for the registry for a candidate
+    recipe that is being dry-run and is not (yet) registered."""
+    entry = entry or ADAPTERS.get(adapter)
+    if entry is None: return ["Unsupported pricing adapter"]
     if not isinstance(inputs, dict): return ["Inputs must be an object"]
     from workbook_specification import missing
-    required = ADAPTERS[adapter]["required"]
+    required = entry["required"]
     if adapter == "garman_kohlhagen":
         has_factors = any(inputs.get(k) is not None for k in FX_FACTORS)
         has_rates = any(inputs.get(k) is not None for k in FX_RATES[:2])
@@ -107,10 +129,16 @@ def requirements(adapter, inputs):
 
 def _price(request):
     import QuantLib as ql
-    if ql.__version__ != "1.43": raise ValueError("Validated QuantLib version is 1.43")
-    adapter, p = request["adapter"], request["inputs"]
+    if ql.__version__ != QUANTLIB_VERSION: raise ValueError(f"Validated QuantLib version is {QUANTLIB_VERSION}")
+    adapter, p = request.get("adapter"), request["inputs"]
+    entry = ADAPTERS.get(adapter)
+    if "recipe" in request:
+        # A candidate recipe's dry run: checked exactly as an approved one is
+        # at load, priced once in this slot, registered nowhere.
+        recipe = validate_recipe(request["recipe"], reserved=HAND_WRITTEN)
+        entry, adapter = adapter_entry({"recipe": recipe, "state": "candidate"}), recipe["adapter"]
     from workbook_specification import validate_inputs
-    issues = validate_inputs(adapter, p)
+    issues = validate_inputs(adapter, p, entry=entry)
     if issues: raise ValueError("; ".join(issues))
     def qdate(value):
         d = date.fromisoformat(value)
@@ -131,6 +159,15 @@ def _price(request):
     ql.Settings.instance().evaluationDate = asof
     ql.Settings.instance().enforcesTodaysHistoricFixings = True
     ql.IndexManager.instance().clearHistories()
+    # QuantLib's default "at par" floating coupon projects the index to the
+    # next fixing's value date, which is the rolled PAYMENT date when an
+    # accrual period ends on a weekend or holiday: two days more of forward
+    # than the coupon accrues, and a value the workbook and the independent
+    # arithmetic (both of which project over the accrual period) never
+    # reproduce. An indexed coupon projects over the index's own period,
+    # which for a regular schedule is the accrual period. Found on an EUR
+    # swap whose last period ended on a Saturday: 10.31 on one coupon.
+    ql.IborCoupon.createIndexedCoupons()
     def number(value, name, positive=False):
         if isinstance(value, bool): raise ValueError(f"{name}: numeric value required")
         result = float(value)
@@ -145,18 +182,23 @@ def _price(request):
         if len(dates) < 2 or len(dates) != len(factors) or dates[0] != asof or factors[0] != 1 or any(a >= b for a,b in zip(dates, dates[1:])):
             raise ValueError("Curve requires increasing dated nodes starting at valuation date with discount factor 1")
         return ql.YieldTermStructureHandle(ql.DiscountCurve(dates, factors, dc(data["day_count"])))
-    pricer = FAMILY_PRICERS.get(family_of(adapter))
+    family = entry["family"] if entry else None
+    pricer = FAMILY_PRICERS.get(family)
     if pricer is None:
         # Fail closed: an unregistered family must never ride another family's
         # mathematics. Its slot carries the coverage gap instead of a number.
-        raise ValueError(f"No pricing implementation is registered for model family '{family_of(adapter)}'")
+        raise ValueError(f"No pricing implementation is registered for model family '{family}'")
     helpers = {"qdate": qdate, "dc": dc, "calendar": calendar, "conventions": conventions,
                "asof": asof, "number": number, "curve": curve}
-    value, basis, sign, leg_details = pricer(ql, adapter, p, helpers)
+    # A pricer may return a fifth element: extra result fields such as the
+    # engine it actually used and any cross-check it computed alongside.
+    value, basis, sign, leg_details, *extra = (execute_recipe(ql, entry["recipe"], p, helpers) if entry.get("recipe")
+                                              else pricer(ql, adapter, p, helpers))
     if not math.isfinite(value): raise ValueError("Nonfinite pricing result")
     result = {"origin": "framework", "value": value, "currency": p["currency"], "unit": "currency", "quotation_basis": basis,
-              "sign_convention": sign, "engine_version": ql.__version__, "adapter": adapter}
+              "sign_convention": sign, "engine_version": ql.__version__, "adapter": adapter, "engine": "quantlib"}
     if leg_details is not None: result["legs"] = leg_details
+    if extra: result.update(extra[0])
     return result
 
 
@@ -200,8 +242,8 @@ def _price_swap(ql, adapter, p, c):
     qdate, dc, calendar, conventions = c["qdate"], c["dc"], c["calendar"], c["conventions"]
     number, curve, asof = c["number"], c["curve"], c["asof"]
     discount = curve(p["discount_curve"])
-    currency_types = {"ZAR": ql.ZARCurrency, "EUR": ql.EURCurrency, "USD": ql.USDCurrency, "GBP": ql.GBPCurrency}
-    if p["currency"] not in currency_types: raise ValueError("Unsupported swap currency")
+    if p["currency"] not in SWAP_CURRENCIES: raise ValueError("Unsupported swap currency")
+    currency_types = {code: getattr(ql, code + "Currency") for code in SWAP_CURRENCIES}
     legs, payers, leg_details = [], [], []
     for n, leg in enumerate(p["legs"]):
         cal = calendar(leg["calendar"])
@@ -243,11 +285,110 @@ def _price_swap(ql, adapter, p, c):
     return swap.NPV(), "npv", "receive_minus_pay", leg_details
 
 
+def crr_lattice(forward, strike, sigma, t, disc_rate, steps, is_call, american, smoothing, black):
+    """Cox-Ross-Rubinstein lattice on a driftless futures price.
+
+    u = e^{sigma sqrt(dt)}, d = 1/u and p = (1-d)/(u-d): the futures price is a
+    martingale under the pricing measure, so the tree carries no drift. Each
+    step discounts at e^{-r dt}, which is 1 for a futures-style (margined)
+    premium. With `smoothing` the last induction step is replaced by the
+    closed-form Black-76 value one step before expiry - the implementation the
+    validated Murex model describes. `black(forward_node, stdev, discount)`
+    supplies that closed form, so the pricing worker brings QuantLib's and the
+    independent arithmetic brings its own.
+    """
+    dt = t / steps
+    x = sigma * math.sqrt(dt)
+    u, d = math.exp(x), math.exp(-x)
+    p = (1 - d) / (u - d)
+    df = math.exp(-disc_rate * dt)
+    phi = 1 if is_call else -1
+    def node(i, j): return forward * math.exp((i - 2 * j) * x)
+    def intrinsic(f): return max(phi * (f - strike), 0.0)
+    last = steps - 1 if smoothing else steps
+    values = [black(node(last, j), x, df) if smoothing else intrinsic(node(last, j)) for j in range(last + 1)]
+    if american: values = [max(v, intrinsic(node(last, j))) for j, v in enumerate(values)]
+    for i in range(last - 1, -1, -1):
+        values = [df * (p * values[j] + (1 - p) * values[j + 1]) for j in range(i + 1)]
+        if american: values = [max(v, intrinsic(node(i, j))) for j, v in enumerate(values)]
+    meta = {"steps": steps, "dt": dt, "u": u, "d": d, "p_up": p, "probability_rule": "crr_exact",
+            "discount_per_step": df, "smoothing": "black76_step_n_minus_1" if smoothing else "none"}
+    return values[0], meta
+
+
+def _price_tree(ql, adapter, p, c):
+    qdate, dc, number, asof = c["qdate"], c["dc"], c["number"], c["asof"]
+    expiry = qdate(p["expiry_date"])
+    if expiry < asof: raise ValueError("Invalid expiry/delivery ordering")
+    daycount = dc(p["day_count"])
+    t = daycount.yearFraction(asof, expiry)
+    forward, strike = number(p["forward"], "forward", True), number(p["strike"], "strike", True)
+    vol, rate = number(p["volatility"], "volatility"), number(p["risk_free_rate"], "risk-free rate")
+    if vol < 0: raise ValueError("Volatility must be nonnegative and expressed as a decimal")
+    if p["option_type"] not in ("call", "put"): raise ValueError("option_type must be call or put")
+    is_call, american = p["option_type"] == "call", p["exercise_style"] == "american"
+    futures_style, smoothing = p["premium_style"] == "futures_style", p["terminal_smoothing"] == "black76_step_n_minus_1"
+    disc_rate = 0.0 if futures_style else rate
+    basis = "per_unit_futures_style" if futures_style else "per_unit"
+    payoff = ql.PlainVanillaPayoff(ql.Option.Call if is_call else ql.Option.Put, strike)
+    if expiry == asof:
+        return payoff(forward), basis, "long", None, {"engine": "intrinsic_at_expiry", "tree": None}
+    if vol == 0:
+        # u = d = 1 leaves (1-d)/(u-d) undefined; QuantLib's tree fails the
+        # same case as "negative probability". Named here so the validation
+        # boundary test can recognise the refusal on either path.
+        raise ValueError("Zero volatility: u = d = 1 leaves the binomial up-probability undefined (QuantLib reports 'negative probability')")
+    value, tree = crr_lattice(forward, strike, vol, t, disc_rate, p["steps"], is_call, american, smoothing,
+                              black=lambda f, stdev, discount: ql.BlackCalculator(payoff, f, stdev, discount).value())
+    # QuantLib's CRR engine on a Black (futures) process, in the same slot. Its
+    # up-probability is 1/2 + drift/(2 sigma sqrt(dt)), not (1-d)/(u-d), and it
+    # has no terminal smoothing, so it agrees with the lattice to about 1e-5 at
+    # thirty steps: a cross-check of the implementation, never the reference.
+    cross = {"engine": "BinomialVanillaEngine/crr", "probability_rule": "log_drift"}
+    try:
+        process = ql.BlackProcess(ql.QuoteHandle(ql.SimpleQuote(forward)),
+                                  ql.YieldTermStructureHandle(ql.FlatForward(asof, disc_rate, daycount)),
+                                  ql.BlackVolTermStructureHandle(ql.BlackConstantVol(asof, ql.NullCalendar(), vol, daycount)))
+        option = ql.VanillaOption(payoff, ql.AmericanExercise(asof, expiry) if american else ql.EuropeanExercise(expiry))
+        option.setPricingEngine(ql.BinomialVanillaEngine(process, "crr", p["steps"]))
+        cross["value"] = option.NPV()
+        if not math.isfinite(cross["value"]): raise RuntimeError("nonfinite cross-check value")
+    except RuntimeError as exc:
+        cross.pop("value", None)
+        cross["error"] = str(exc)
+    engine = "framework_crr_lattice+quantlib_black" if smoothing else "framework_crr_lattice"
+    return value, basis, "long", None, {"engine": engine, "tree": tree, "quantlib_cross_check": cross}
+
+
+def _price_recipe(ql, adapter, p, c):
+    return execute_recipe(ql, ADAPTERS[adapter]["recipe"], p, c)
+
+
 # Pricing dispatch by family. A family absent here is a coverage gap: each
 # request fails in its own slot with the gap named, and validation records the
 # affected tests as blocked rather than running another family's mathematics.
-FAMILY_PRICERS = {"black_scholes": _price_option, "interest_rate_swap": _price_swap}
+FAMILY_PRICERS = {"black_scholes": _price_option, "interest_rate_swap": _price_swap, "binomial_tree": _price_tree,
+                  RECIPE_FAMILY: _price_recipe}
 PRICED_FAMILIES = frozenset(FAMILY_PRICERS)
+
+# The adapters written in this file. A recipe may never take one of their
+# names, and they are what survives when every recipe file is removed.
+HAND_WRITTEN = frozenset(ADAPTERS)
+
+
+def refresh_recipes():
+    """Drop every recipe adapter and reload the approved ones from disk.
+
+    The registry is read once per process - a server keeps what it started
+    with, and its stale-module guard says so - so this exists for tests and
+    for the loader itself. Returns the load issues, if any.
+    """
+    for name in [k for k, v in ADAPTERS.items() if v.get("recipe")]: del ADAPTERS[name]
+    ADAPTERS.update(load_approved_recipes(reserved=HAND_WRITTEN))
+    return list(RECIPE_LOAD_ISSUES)
+
+
+refresh_recipes()
 
 
 def price_many(requests, timeout=240):
@@ -258,7 +399,12 @@ def price_many(requests, timeout=240):
     is valued. One request failing never costs the others their result: the
     worker isolates each and the failure comes back in that request's own slot.
     """
-    requests = list(requests)
+    # The worker is stateless about recipes: this process's registry is the
+    # authority, so a registered recipe travels with its request rather than
+    # being re-read from whatever directory the worker would look in.
+    requests = [{**r, "recipe": ADAPTERS[r["adapter"]]["recipe"]}
+                if isinstance(r, dict) and "recipe" not in r and ADAPTERS.get(r.get("adapter"), {}).get("recipe") else r
+                for r in requests]
     if not requests: return []
     try:
         completed = subprocess.run([sys.executable, __file__, "--worker"], input=json.dumps({"requests": requests}),

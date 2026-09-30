@@ -1,0 +1,153 @@
+{
+ "workbooks": {
+  "s01_eur_annual_fixed_semi_float.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "EUR 3y payer swap, annual 30/360 fixed against semi-annual Act/360 EURIBOR 6M, TARGET, modified following",
+   "priced": true,
+   "clean": true,
+   "value": 30777.27814105281,
+   "basis": "established"
+  },
+  "s02_usd_dual_curve_quarterly.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "USD 3y receiver swap, quarterly Act/360 both legs, OIS discounting against a term SOFR projection curve",
+   "priced": true,
+   "clean": true,
+   "value": -23693.212369491346,
+   "basis": "established"
+  },
+  "s03_forward_starting_swap.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "ZAR 2y swap starting six months forward: settlement after valuation, no fixings needed",
+   "priced": true,
+   "clean": true,
+   "value": -216854.09442270733,
+   "basis": "established"
+  },
+  "s04_seasoned_swap_with_fixing.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "ZAR 5y swap traded in 2024: matured coupons excluded, the current coupon on its historical JIBAR fixing",
+   "priced": true,
+   "clean": true,
+   "value": 400456.2406414654,
+   "basis": "established"
+  },
+  "s05_gbp_30y_semiannual.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "GBP 30y payer swap, semi-annual Act/365 both legs, 60 periods per leg",
+   "priced": true,
+   "clean": true,
+   "value": 538334.5560705438,
+   "basis": "established"
+  },
+  "s06_eur_negative_rates_spread.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "EUR 3y receiver swap under negative rates, floating leg paying EURIBOR plus 35bp",
+   "priced": true,
+   "clean": true,
+   "value": 40696.82764541278,
+   "basis": "established"
+  },
+  "s07_short_first_stub.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "ZAR swap with a one-month first stub before regular quarterly periods; the framework projects the 3M index over the one-month stub, so the workbook's recalculation must fail and the independent check must block, naming the irregular period",
+   "priced": true,
+   "clean": false,
+   "value": -23855.047941044904
+  },
+  "s08_zero_rate_curve.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "ZAR 2y swap whose curves are stored as zero rates; the discount factors are formulas",
+   "priced": false,
+   "clean": null
+  },
+  "s09_jpy_swap.xlsx": {
+   "adapter": "fixed_float_irs",
+   "why": "JPY 3y receiver swap, semi-annual Act/365 fixed against Act/360 TIBOR 6M",
+   "priced": true,
+   "clean": true,
+   "value": -1879812.1179949343,
+   "basis": "established"
+  },
+  "s11_ois_compounded_leg.xlsx": {
+   "adapter": [
+    null,
+    "fixed_float_irs"
+   ],
+   "why": "ZAR 4y OIS: annual fixed against daily-compounded ZARONIA in arrears",
+   "priced": false,
+   "clean": null
+  },
+  "b01_vol_surface_lookup.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Volatility is looked up from a surface with INDEX/MATCH: a formula, never a stored input"
+  },
+  "b02_term_in_years_no_dates.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Hull's example with T=0.5 stored in years and no dates at all: identified, but expiry_date and valuation_date cannot be mapped"
+  },
+  "b03_greeks_beside_price.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "basis": "established",
+   "value": 11.529666579954222,
+   "why": "Delta, gamma, vega, theta and rho computed beside the price; the price is the output"
+  },
+  "b04_deep_otm_near_expiry_put.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "basis": "established",
+   "value": -4.4500109720212065e-15,
+   "why": "Ten days to expiry, 40% out of the money: a value at the floor of double precision must not become NaN or a failed test"
+  },
+  "b05_ten_year_high_vol_call.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "basis": "established",
+   "value": 59.70918441727302,
+   "why": "Ten years at 80% volatility"
+  },
+  "b07_rate_converted_from_annual.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "The stored rate is annually compounded and converted with LN(1+r) in the sheet; mapping 5.5% as the continuous rate would misprice"
+  },
+  "b09_mixed_book_case_table.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Eight trades, calls and puts mixed, each with its own expiry, rate and dividend, and a correct declared value"
+  },
+  "b10_fx_option_discount_factors_act360.xlsx": {
+   "adapter": "garman_kohlhagen",
+   "priced": true,
+   "clean": true,
+   "basis": "established",
+   "value": 0.8367339307507682,
+   "why": "USDZAR call with stored discount factors to a delivery date two days after expiry, Actual/360"
+  },
+  "b12_actual_actual_day_count.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Actual/Actual (YEARFRAC basis 1) is not a supported day count; it must be refused, not read as Actual/365"
+  },
+  "b14_escrowed_dividend.xlsx": {
+   "adapter": [
+    "black_scholes_merton",
+    null
+   ],
+   "priced": false,
+   "clean": null,
+   "why": "A discrete cash dividend escrowed out of the spot: the spot the formula uses is derived, so nothing may be priced"
+  }
+ }
+}

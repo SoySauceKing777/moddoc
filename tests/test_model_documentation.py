@@ -57,6 +57,29 @@ def test_missing_inputs_keep_documentation_explicitly_partial():
     assert "base_valuation" in blocked and "independent_repricing" in blocked
 
 
+def test_a_futures_lattice_documents_its_own_rules_and_names_its_cross_check():
+    """The document states the lattice the framework actually ran - its
+    up-probability, smoothing and premium style - and says in plain words that
+    QuantLib's tree is the cross-check, not the reference."""
+    from conftest import make_tree_submission
+    documentation, validation = documentation_for(make_tree_submission())
+    assert documentation["content_basis"] == "implemented"
+    assert documentation["scope"] == "CRR binomial option on futures"
+    names = [e["name"] for e in documentation["equations"]]
+    assert "Up-move probability" in names and "Terminal smoothing" in names
+    assert any("(1 - d)/(u - d)" in text or "(1 - d) / (u - d)" in text for text in
+               [e["expression"] for e in documentation["equations"]] + documentation["limitations"])
+    assert any("cross-check" in text for text in documentation["limitations"])
+    assert not any("d1" in e["expression"] for e in documentation["equations"])
+    snapshot = {"template": "model_validation", "documentation": documentation,
+                "run": {"id": "run-tree", "validation": validation},
+                "submission": {"specification": make_tree_submission()["specification"],
+                               "original_name": "futures_option_tree.xlsx"}}
+    html = render_report(snapshot)
+    assert "framework_crr_lattice+quantlib_black (QuantLib 1.43)" in html
+    assert "per_unit_futures_style" in html
+
+
 def test_an_unpriced_family_never_borrows_another_familys_equations():
     """A hazard-rate CDS documented with Black-Scholes equations would be the
     exact fabrication this layer exists to refuse. The document still renders

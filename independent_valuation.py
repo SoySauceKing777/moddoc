@@ -106,15 +106,64 @@ def option_value(adapter,p):
     return {'value':result,'method':'Independent closed-form arithmetic using math.erf'}
 
 
+def black76(phi, forward, strike, stdev, discount):
+    """Closed-form Black-76 on a forward; phi is +1 for a call, -1 for a put."""
+    if stdev == 0: return discount*max(phi*(forward-strike),0.0)
+    d1=(math.log(forward/strike)+stdev*stdev/2)/stdev; d2=d1-stdev
+    cdf=lambda x: (1+math.erf(x/math.sqrt(2)))/2
+    return discount*phi*(forward*cdf(phi*d1)-strike*cdf(phi*d2))
+
+
+def tree_value(adapter, p):
+    """The CRR lattice on a futures price, written out again here on purpose.
+
+    The pricing worker has its own copy of the same rules. Sharing one function
+    would turn "two implementations agree" into "one implementation agrees with
+    itself", which is the check this module exists to keep honest.
+    """
+    t=year_fraction(p['valuation_date'],p['expiry_date'],p['day_count'])
+    phi=1 if p['option_type']=='call' else -1
+    forward,strike,sigma,steps=p['forward'],p['strike'],p['volatility'],p['steps']
+    disc_rate=0.0 if p['premium_style']=='futures_style' else p['risk_free_rate']
+    intrinsic=lambda f: max(phi*(f-strike),0.0)
+    if t==0: return {'value':intrinsic(forward),'method':'Intrinsic value at expiry; no lattice'}
+    if sigma==0: raise ValueError('Zero volatility leaves the binomial up-probability (1-d)/(u-d) undefined')
+    dt=t/steps; x=sigma*math.sqrt(dt); u,d=math.exp(x),math.exp(-x)
+    prob=(1-d)/(u-d); df=math.exp(-disc_rate*dt)
+    american=p['exercise_style']=='american'; smoothing=p['terminal_smoothing']=='black76_step_n_minus_1'
+    node=lambda i,j: forward*math.exp((i-2*j)*x)
+    last=steps-1 if smoothing else steps
+    values=[black76(phi,node(last,j),strike,x,df) if smoothing else intrinsic(node(last,j)) for j in range(last+1)]
+    if american: values=[max(v,intrinsic(node(last,j))) for j,v in enumerate(values)]
+    for i in range(last-1,-1,-1):
+        values=[df*(prob*values[j]+(1-prob)*values[j+1]) for j in range(i+1)]
+        if american: values=[max(v,intrinsic(node(i,j))) for j,v in enumerate(values)]
+    return {'value':values[0],'method':'Independent CRR lattice arithmetic with p=(1-d)/(u-d)'
+            + ('; math.erf Black-76 in place of the last step' if smoothing else '')}
+
+
 # Independent arithmetic by family, never by the shape the inputs happen to
 # have: a credit or exotic product with legs must not be silently valued as a
 # vanilla swap. A family absent here is a blocked check, not an approximation.
 METHODS = {'interest_rate_swap': lambda adapter, inputs: swap_value(inputs),
-           'black_scholes': option_value}
+           'black_scholes': option_value, 'binomial_tree': tree_value}
+
+
+RECIPE_WITHOUT_INDEPENDENT = ("Recipe adapters are cross-checked in the pricing worker by a QuantLib engine of a "
+                              "different numerical class; no pure-Python method is registered for this recipe")
 
 
 def independent_value(adapter, inputs):
-    from pricing_engine import family_of
+    from pricing_engine import ADAPTERS, family_of, requirements
+    recipe = ADAPTERS.get(adapter, {}).get('recipe')
+    if recipe:
+        # A recipe may borrow an existing pure-Python method only under that
+        # method's own input names; anything else is the honest gap above.
+        pure = recipe.get('pure_python')
+        if not pure: raise ValueError(RECIPE_WITHOUT_INDEPENDENT)
+        gaps = requirements(pure['as_adapter'], inputs)
+        if gaps: raise ValueError(f"pure_python {pure['method']} as {pure['as_adapter']} needs: " + '; '.join(gaps))
+        return {'option_value': option_value}[pure['method']](pure['as_adapter'], inputs)
     method = METHODS.get(family_of(adapter))
     if method is None:
         raise ValueError(f"No independent valuation method is registered for model family '{family_of(adapter)}'")

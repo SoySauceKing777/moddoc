@@ -54,6 +54,31 @@ def upload_content(tmp_path):
     return base64.b64encode(path.read_bytes()).decode()
 
 
+def test_recipe_candidates_and_the_catalogue_are_readable(api):
+    from conftest import build_catalogue
+    build_catalogue()
+    status, body = call("/api/workflow/recipe_candidate")
+    assert status == 200 and body["result"] == []
+    status, body = call("/api/workflow/catalogue")
+    assert status == 200 and "BinomialVanillaEngine" in body["result"]["available"]
+
+
+def test_a_pricer_search_needs_a_requester_and_a_known_submission(api):
+    status, body = call("/api/workflow/submission/nope/search-pricer", {})
+    assert status == 422 and "requested_by" in body["error"]
+    status, body = call("/api/workflow/submission/nope/search-pricer", {"requested_by": "A Reviewer"})
+    assert status == 404 and "Unknown submission" in body["error"]
+
+
+def test_recipe_review_actions_name_their_missing_pieces(api):
+    status, body = call("/api/workflow/recipe_candidate/nope/approve", {})
+    assert status == 422 and "reviewer" in body["error"]
+    status, body = call("/api/workflow/recipe_candidate/nope/approve", {"reviewer": "A Reviewer"})
+    assert status == 404 and "Unknown recipe_candidate" in body["error"]
+    status, body = call("/api/workflow/recipe_candidate/nope/reject", {"reviewer": "A Reviewer", "reason": "x"})
+    assert status == 404
+
+
 def test_a_genuinely_missing_record_is_404(api):
     status, body = call("/api/workflow/submission/does-not-exist")
     assert status == 404
@@ -101,3 +126,81 @@ def test_a_code_fault_is_an_honest_500_with_a_nonempty_message(api, monkeypatch)
     status, body = call("/api/workflow/submission")
     assert status == 500
     assert body["error"] == "TimeoutError"
+
+
+# ---------------------------------------------------------------------------
+# The Documentation tab: one summary row per report, and the folder its PDF
+# is in. The path always comes from the store, never from the request.
+# ---------------------------------------------------------------------------
+
+def _analysis_report(api, tmp_path, *, pdf=True):
+    report = api.store.put("report", {
+        "template": "model_validation", "review_status": "Draft", "created_at": "2026-09-25T10:00:00+00:00",
+        "submission": {"id": "sub-1", "original_name": "02_vanilla_contract.xlsx", "identity_basis": "established"},
+        "documentation": {"title": "Fixed/floating interest-rate swap", "scope": "Fixed/floating IRS",
+                          "completeness": {"technical": "complete", "gaps": []}},
+        "run": {"validation": {"state": "completed", "counts": {"passed": 45}}}})
+    target = api.artifacts / f"{report['id']}.pdf"
+    if pdf:
+        target.write_bytes(b"%PDF-1.7 stub")
+    api.store.put("job", {"state": "completed", "mode": "analysis", "report_id": report["id"],
+                          "pdf_path": str(target) if pdf else None, "pdf_error": None if pdf else "no browser",
+                          "created_at": "2026-09-25T10:00:00+00:00", "events": []})
+    return report, target
+
+
+def test_the_documents_index_summarises_each_report_and_where_its_pdf_is(api, tmp_path):
+    report, target = _analysis_report(api, tmp_path)
+    valuation = api.store.put("report", {"template": "cash_flow_discount", "review_status": "Draft",
+                                         "created_at": "2026-09-25T11:00:00+00:00",
+                                         "card_snapshot": {"label": "Vanilla Interest Rate Swap"},
+                                         "submission": {"original_name": "swap.xlsx"},
+                                         "run": {"state": "completed", "adapter": "fixed_float_irs",
+                                                 "case_summary": {"total": 1, "completed": 1}}})
+    status, body = call("/api/workflow/documents")
+    assert status == 200
+    rows = {row["id"]: row for row in body["result"]}
+    doc = rows[report["id"]]
+    assert doc["kind"] == "documentation" and doc["title"] == "Fixed/floating interest-rate swap"
+    assert doc["workbook"] == "02_vanilla_contract.xlsx" and doc["state"] == "completed"
+    assert doc["counts"] == {"passed": 45} and doc["completeness"] == "complete"
+    assert doc["pdf"]["exists"] and doc["pdf"]["path"] == str(target.resolve())
+    val = rows[valuation["id"]]
+    assert val["kind"] == "valuation" and val["model"] == "Fixed/floating IRS"
+    assert val["pdf"]["exists"] is False and val["counts"] == {"completed": 1}
+    # No snapshot bodies ride along: the list is a summary, not the reports.
+    assert "documentation" not in doc and "card_snapshot" not in val
+
+
+def test_a_pdf_that_was_never_exported_says_why(api, tmp_path):
+    report, _ = _analysis_report(api, tmp_path, pdf=False)
+    doc = next(r for r in api.documents() if r["id"] == report["id"])
+    assert doc["pdf"]["exists"] is False and doc["pdf"]["error"] == "no browser"
+
+
+def test_show_in_folder_opens_the_stored_pdf_and_nothing_else(api, tmp_path, monkeypatch):
+    import workflow_service
+    report, target = _analysis_report(api, tmp_path)
+    opened = []
+    monkeypatch.setattr(workflow_service.subprocess, "Popen", lambda args, **kw: opened.append(args))
+    status, body = call(f"/api/workflow/report/{report['id']}/reveal", {})
+    assert status == 200 and body["result"]["path"] == str(target.resolve())
+    assert len(opened) == 1 and str(target.resolve()) in " ".join(opened[0])
+    # An id that is not a report is a 404, and nothing is opened.
+    status, _ = call("/api/workflow/report/..%2F..%2Fwindows/reveal", {})
+    assert status == 404 and len(opened) == 1
+
+
+def test_show_in_folder_exports_a_missing_pdf_first(api, tmp_path, monkeypatch):
+    import report_templates
+    import workflow_service
+    report, target = _analysis_report(api, tmp_path, pdf=False)
+    monkeypatch.setattr(workflow_service.subprocess, "Popen", lambda args, **kw: None)
+    exported = []
+
+    def stub(snapshot, path, logo_uri=None):
+        path.write_bytes(b"%PDF-1.7 stub"); exported.append(snapshot["id"])
+
+    monkeypatch.setattr(report_templates, "export_pdf", stub)
+    api.reveal(report["id"])
+    assert exported == [report["id"]] and target.exists()

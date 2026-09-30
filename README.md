@@ -112,7 +112,19 @@ A case table always requires a named mapping review: the declared outputs are th
 developer's own claim, and someone puts their name to running against them.
 
 The single-case shape — labels and values, one trade, a live formula cell — still works
-exactly as it did, and is the only shape Excel recalculation applies to.
+exactly as it did.
+
+A result column of live formulas (a "Model value" beside the declared one) is the workbook
+computing each case, not a second claim: it is recorded as the table's computed column.
+
+**Documentation and validation of a case table.** "Generate documentation and validation
+PDF" runs the whole catalogue — independent repricing, scenarios, and a native Excel
+recalculation written through that row's own cells — on the first case that can run, and
+then makes every case its own test: the framework value against the declared value, to the
+precision the claim is written to (half a unit in its last decimal, never tighter than
+1e-6), and against the workbook's own computed value for that row, read for every row in a
+single Excel pass. A row that cannot run is blocked on its own; an Excel error in one row
+is that row's failure, not the table's.
 
 ### Identification and binding
 
@@ -154,6 +166,16 @@ cells of evidence including a formula. Truncated evidence cannot establish a mod
 demotes to presumed rather than being thrown away. Nothing the agent returns is executed,
 and a failed call is visible and retryable rather than quietly replaced by a heuristic.
 
+The evidence is bounded (1,200 cells), so it is summarised before it is cut, and the
+summaries are complete evidence rather than truncation: a formula shape copied across
+many cells is sent once with its count and range; a sheet of more than 200 cells that no
+formula reads is sent as its first 60 cells and its size; a case table of more than six
+rows lists its first five rows and its last. Empty cells a reader would point at — a
+case-table cell with no value, the slot beside an input label — are listed as `blank`, so
+a gap can be cited. A citation inside a summarised region is dropped with its reason, not
+treated as fabrication. When the evidence must still be cut, sheets holding formulas go
+first, so a large data sheet cannot crowd the model out.
+
 Decisions are cached by workbook content, model, prompt and schema together, so
 re-uploading the same file costs nothing and changing the prompt re-asks rather than
 serving a decision made under the old instructions.
@@ -185,6 +207,9 @@ QuantLib, pinned to the tested **1.43**, in an isolated worker. Registered adapt
 | `fixed_float_irs` | Fixed/floating IRS, explicit discount and projection curves |
 | `term_basis_swap` | Supported term-index floating/floating swaps |
 | `fixed_leg_pv` | A single fixed-rate cash-flow stream, discounted |
+| `floating_leg_pv` | A single term-index floating cash-flow stream, discounted |
+| `cds_hazard_rate` | Hazard-rate CDS: documentation only, no pricer (every numerical test blocks) |
+| `crr_american_futures` | Cox-Ross-Rubinstein lattice on a listed futures price: American or European exercise, up-front or futures-style (undiscounted) premium, optional Black-76 in place of the last step. The framework's exact lattice is the value; QuantLib's `BinomialVanillaEngine` is recorded beside it as a cross-check, because its up-probability differs at the 1e-6 level and it has neither the smoothing nor the margining style |
 
 A lone fixed leg is registered as its own model rather than being priced through
 `fixed_float_irs` with an invented counter-leg. Every adapter states how many legs it
@@ -193,7 +218,67 @@ alternative is comparing the framework against a number the workbook never compu
 
 Caps and floors, swaptions, averaged-prime swaps and non-deliverable swaps are explicitly
 **unsupported** in this release. A product that is not in this table cannot be priced
-through a neighbouring one.
+through a neighbouring one - but it can be given a recipe.
+
+#### Agent lessons: learning from every run, through a reviewer
+
+Each agent - identification, pricer search, research - has its own lessons file under
+`quant_model_sources/agent_lessons/` (`identification.md`, `pricer_search.md`,
+`research.md`). Its prompt is its fixed rules plus those lessons, read on every call.
+
+- **Recorded automatically.** Every run goes into a ledger (`agent_run` records, plus
+  what the framework already keeps: submissions, analysis reports, bindings, recipe
+  candidates and the research log). Each failure is classified by whose it was - the
+  agent's, possibly the agent's or the workbook's, or the environment's. Only the first
+  two are lesson material.
+- **Proposed on request.** On the **Agent lessons** tab, *Propose lessons from recorded
+  runs* asks an agent (no tools, about $0.10) to draft general lessons from the faults.
+  Each must cite the runs it came from; one that repeats a current lesson, cites nothing
+  recorded, or was rejected before is dropped. Where a fault is a hard rule the code
+  could enforce, the proposer says so - fixing the code is often the better answer.
+- **Drafted automatically.** While the workbench server runs, it checks every 15
+  minutes and drafts lessons for any agent with 3 new runs whose faults a lesson could
+  address since its last completed draft - at most once every 12 hours per agent, and
+  never while 6 or more drafts already await review. The tab label shows how many
+  drafts wait. Settings: `QM_LESSONS_AUTO=0` turns it off; `QM_LESSONS_AUTO_RUNS`,
+  `QM_LESSONS_AUTO_COOLDOWN_HOURS`, `QM_LESSONS_AUTO_MAX_PENDING` and
+  `QM_LESSONS_AUTO_INTERVAL_MINUTES` change the rules. A failed draft resets nothing
+  (its faults are still owed one) but starts the pause. Runs judged by rules that have
+  since changed (a recipe refused by an older interpreter) are context, never material.
+- **Approved by a named reviewer.** Nothing reaches a prompt until someone approves it,
+  editing it first if needed. Approval writes the lesson to that agent's file (no
+  restart); retiring removes it. Both are logged in the research log with the full text.
+
+The lessons version (a digest of the lessons) is recorded with every run, keys the
+identification and pricer-search caches - so a saved decision made under older lessons
+is asked again once - and is printed in each analysis report.
+
+#### Pricing recipes: extending the registry without writing code
+
+A model the identification names as *unsupported* can be offered to the **pricer-search
+agent** from the Reports tab (a named requester, about $0.10 of allowance). The agent
+does not write code. It writes a **recipe** - JSON naming QuantLib objects by *shape*
+from a closed allow-list (`pricing_recipes.SHAPES`: quotes, flat curves, constant vols,
+vanilla and digital payoffs, European/American/Bermudan exercise, Black-Scholes-type
+processes; vanilla, continuously monitored single- and double-barrier, discrete Asian and
+two-asset spread options; Heston and Bates stochastic volatility; analytic, tree,
+finite-difference, approximation, quadrature and integral-equation engines), wired to
+typed inputs under the workbook's own parameter names, with a second engine of a
+different numerical class as a cross-check. The interpreter refuses zero volatility by
+name for engines that would refuse it obscurely or misprice it. Lookbacks, forward
+starts, discrete dividends, smiles, Monte Carlo, rates, bonds and credit have no shapes
+and come back *not expressible*. Its only tools are `search_quantlib` and
+`describe_shape` over a catalogue introspected from the installed QuantLib
+(`python quantlib_catalogue.py --build`). The interpreter refuses anything outside the
+allow-list and feeds the refusal back; the recipe is dry-run once in the pricing worker
+on the submission's own inputs; the result is a **candidate** a named reviewer approves
+or rejects. Approval writes `quant_model_sources/pricing_recipes/<adapter>.json`,
+which loads into the registry on the next server start (the stale-code guard refuses
+every POST until then). A recipe adapter is documented with basis *recipe* - the
+approver, the sha and the same-library cross-check are stated in the report - and its
+independent-repricing test stays blocked unless the recipe borrows a registered
+pure-Python method under that method's input names. A tampered, stale or colliding
+recipe file is skipped and named, never loaded in a degraded form.
 
 Exact valuation dates, schedules, fixings, curve data and conventions are required. Today's
 date, generic curve assumptions and fabricated market data are never substituted for them.
@@ -204,9 +289,11 @@ is that case's own blocker and never costs the others their result.
 
 A single-case submission is also recalculated through Excel on a fresh disposable copy.
 When that fails, the run says so — the value Excel last saved is never used as a fallback,
-because a cached number is indistinguishable from a computed one. A **case table** is not
-recalculated through Excel: `input_cells` addresses one absolute cell and twenty rows need
-twenty, so the `workbook` origin is simply absent per case rather than guessed at.
+because a cached number is indistinguishable from a computed one. In this benchmark route a
+**case table** is not recalculated through Excel: `input_cells` addresses one absolute cell
+and twenty rows need twenty, so the `workbook` origin is absent per case rather than guessed
+at. The documentation run above does compare every row with the workbook's own computed
+column, which needs no inputs written.
 
 ### Comparison
 
@@ -404,11 +491,23 @@ python workbench_server.py     # http://127.0.0.1:8765/quant_model_view.html
   difference that should drive scrutiny. Methodology renders as ordered steps. Any field
   can be edited by hand — through the same shape check the pipeline uses, and stamped as
   human-entered so the two are never blended. A report links straight to the card it used.
+- **Placeholders** — every registered pricer whose documentation card is still an empty
+  placeholder (two of fifteen fields), with a **Research this model** button beside each.
+  Researching under the card's own name fills it in place, so no link is needed afterwards;
+  the tab also offers a more specific query where the registered name is only a family
+  label. Researched cards with open gaps are listed below with a *research the gaps* button.
 - **Knowledge graph** — models and the shared nodes between them, across all thirteen list
   fields, pan/zoom, click anything. A card opens the graph focused on itself.
 - **Internal tools** — research a model, ingest up to six original PDFs, and read the
   append-only research log. These build the knowledge a report is written from; none of
   them appears in a report.
+
+Every tab has a search box (`/` focuses it) with pick-chips beside it, long panels fold to
+a counted summary line, lists show the newest eight with *show all*, and the Reports tab
+has a quick-nav row that jumps to its panels. Tabs are addressable (`#cards`,
+`#placeholders`). The page's copy of the graph (`quant_model_view.json`) is re-exported
+whenever the graph files are newer than it, so a card created by a workbook upload or by
+the research CLI shows up on the next reload.
 
 ## Layout
 

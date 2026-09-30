@@ -8,11 +8,14 @@ import sys
 import threading
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 import model_cards as cards
+import model_graph as mg
 import model_schema as ms
+import pricing_recipes as recipes
 import workbook_inference
-from pricing_engine import ADAPTERS, FAMILY_TEMPLATES, compare, price, price_many, requirements
+from pricing_engine import ADAPTERS, FAMILY_TEMPLATES, HAND_WRITTEN, compare, price, price_many, requirements
 from workbook_execution import (ExcelUnavailable, inspect_workbook, validate_binding,
                                 validate_binding_structure, validate_case_inputs,
                                 execute_workbook)
@@ -21,6 +24,30 @@ from workbench_store import Store, digest, now
 ROOT = Path(__file__).parent
 ARTIFACTS = ROOT / "output" / "workbench"
 ACTIVE_STATES = ("queued", "running")
+
+
+def resolve_card(submission, *, create):
+    """The knowledge-graph card that documents a submission, and how it was found.
+
+    Returns (card, link) where link is {basis, label, uri, linked_by,
+    linked_at}. An executable identity resolves through its adapter: the
+    reviewer's explicit link first, then an exact name, then (only when
+    `create`) a provisional placeholder. A model no adapter implements is
+    resolved by the agent's model name, identity tiers only.
+    """
+    adapter = (submission.get("adapter_candidates") or [None])[0]
+    card = basis = None
+    if submission.get("identity_basis") in ("established", "presumed") and adapter:
+        card, basis = cards.card_for_adapter(adapter, create=create)
+    elif submission.get("inferred_model_name"):
+        card = cards.card_for_model_name(submission["inferred_model_name"])
+        basis = "model_name" if card else None
+    if not card:
+        return None, None
+    link = next((l for l in card.get("pricing_links") or [] if l["adapter"] == adapter), {})
+    return card, {"basis": basis, "label": card.get("label"), "uri": card.get("model_uri"),
+                  "revision": card.get("revision"), "partition": card.get("partition"),
+                  "linked_by": link.get("linked_by"), "linked_at": link.get("linked_at")}
 
 
 def update_job(store, identifier, changes):
@@ -136,11 +163,15 @@ class Workflow:
         A presumed identity is still an identity: the card it points at is the
         documentation the report is written from, and withholding it until the
         ambiguity clears would leave the reviewer nothing to review against.
+        A model no adapter implements is looked up in the knowledge graph by
+        the name the agent gave it, so research on it still documents it.
         """
         record.pop("card_snapshot_id", None)
-        if record.get("identity_basis") in ("established", "presumed") and record.get("adapter_candidates"):
-            card = cards.ensure_adapter_card(record["adapter_candidates"][0])
+        record.pop("card_link", None)
+        card, link = resolve_card(record, create=True)
+        if card:
             record["card_snapshot_id"] = self.store.snapshot(card)["id"]
+            record["card_link"] = link
         return record
 
     def reinspect(self, identifier, *, defer_inference=False):
@@ -185,8 +216,10 @@ class Workflow:
         if not binding.get("reviewed_by") and submission["state"] != "identified":
             raise ValueError("A presumed or unresolved identity requires named mapping review")
         card = cards.get_card(binding["card_id"]) if binding.get("card_id") else cards.ensure_adapter_card(adapter)
-        # A theoretical match must be specific, never a broad 'Black' substring.
-        if card["label"].casefold() not in cards.adapter_card_names(adapter):
+        # A theoretical match must be specific, never a broad 'Black' substring:
+        # the card must carry the adapter's registered name, or a reviewer
+        # must have explicitly linked it to this adapter.
+        if not cards.card_serves_adapter(card, adapter):
             raise ValueError("Card does not identify this exact registered model variant")
         axis = binding.get("case_axis") or {}
         if axis and not binding.get("reviewed_by"):
@@ -306,6 +339,126 @@ class Workflow:
                                         'created_at':now(),'events':[],'deadline_seconds':900})
         return self._launch_job(job)
 
+    def search_pricer(self, submission_id, *, requested_by, feedback=None):
+        """Ask the pricer-search agent for a recipe, as a job. Only for a
+        submission the identification named as a model no adapter implements,
+        and only when someone puts their name to spending the allowance."""
+        if not (requested_by or '').strip():
+            raise ValueError('A named requester is required; the search spends the Claude allowance')
+        submission = self.store.get('submission', submission_id)
+        if submission.get('state') == 'inferring':
+            raise ValueError('Model inference is still running; retry when the submission settles')
+        decision = (submission.get('inference') or {}).get('decision') or {}
+        if submission.get('identity_basis') != 'none' or decision.get('status') != 'unsupported':
+            raise ValueError('A pricer search is only for a submission identified as a model no registered adapter implements')
+        if feedback is not None and (not isinstance(feedback, str) or len(feedback) > 2000):
+            raise ValueError('Feedback must be one string of at most 2000 characters')
+        with self.lock:
+            running = next((j for j in self.store.list('job')
+                            if j.get('mode') == 'pricer_search' and j.get('submission_id') == submission_id
+                            and j['state'] in ACTIVE_STATES), None)
+            if running:
+                raise ValueError(f"A pricer search for this submission is already {running['state']} (job {running['id']})")
+            job = self.store.put('job', {'state': 'queued', 'mode': 'pricer_search', 'submission_id': submission_id,
+                                        'requested_by': requested_by.strip(), 'feedback': feedback or None,
+                                        'created_at': now(), 'events': [], 'deadline_seconds': 600})
+        return self._launch_job(job)
+
+    def approve_recipe(self, candidate_id, *, reviewer):
+        """Write a candidate with a successful dry run to the recipes directory.
+
+        The registry reads that directory once per process, so the response
+        says a restart is required; the server's stale guard enforces it.
+        """
+        if not (reviewer or '').strip(): raise ValueError('A named reviewer is required to approve a recipe')
+        record = self.store.get('recipe_candidate', candidate_id)
+        if record.get('state') == 'approved': raise ValueError('Candidate is already approved')
+        if record.get('state') != 'candidate':
+            raise ValueError(f"Only a candidate with a successful dry run can be approved; this one is {record.get('state')}")
+        dry_run = record.get('dry_run') or {}
+        if dry_run.get('error') or 'value' not in dry_run: raise ValueError('The candidate has no successful dry run')
+        if record.get('catalogue_key') != recipes.catalogue_key():
+            raise ValueError('The candidate was proposed against a different QuantLib catalogue; search again')
+        adapter = record['adapter']
+        if adapter in HAND_WRITTEN: raise ValueError(f"{adapter!r} is a hand-written adapter")
+        existing = recipes.approved_recipe_path(adapter)
+        if existing.exists():
+            current = json.loads(existing.read_text(encoding='utf-8'))
+            if current.get('recipe_sha256') != record['recipe_sha256']:
+                raise ValueError(f"An approved recipe named {adapter!r} with different content already exists; reject it first or choose another name")
+        def mutate(current):
+            if current.get('state') != 'candidate': raise ValueError(f"Candidate is already {current.get('state')}")
+            return {**current, 'state': 'approved',
+                    'review': {**(current.get('review') or {}), 'approved_by': reviewer.strip(), 'approved_at': now()}}
+        approved = self.store.transact('recipe_candidate', candidate_id, mutate)
+        path = recipes.write_approved_recipe(approved)
+        mg.append_research_log({'action': 'approve-recipe', 'adapter': adapter, 'recipe_sha256': approved['recipe_sha256'],
+                                'approved_by': reviewer.strip(), 'path': str(path), 'submission_id': approved.get('submission_id')})
+        return {**approved, 'path': str(path), 'restart_required': True}
+
+    def reject_recipe(self, candidate_id, *, reviewer, reason=''):
+        if not (reviewer or '').strip(): raise ValueError('A named reviewer is required to reject a recipe')
+        if not isinstance(reason, str) or len(reason) > 2000: raise ValueError('The reason must be one string of at most 2000 characters')
+        def mutate(current):
+            if current.get('state') == 'approved': raise ValueError('An approved recipe is removed by deleting its file, not by rejecting the candidate')
+            return {**current, 'state': 'rejected',
+                    'review': {**(current.get('review') or {}), 'rejected_by': reviewer.strip(), 'reason': reason, 'rejected_at': now()}}
+        return self.store.transact('recipe_candidate', candidate_id, mutate)
+
+    def propose_lessons(self, agent, *, requested_by, automatic=False):
+        """Ask the lessons agent to draft lessons from one agent's recorded runs, as a job."""
+        import agent_lessons
+        agent_lessons._agent(agent)
+        requested_by = agent_lessons._person(requested_by, 'requester (the proposal spends the Claude allowance)')
+        with self.lock:
+            running = next((j for j in self.store.list('job')
+                            if j.get('mode') == 'lesson_proposal' and j.get('agent') == agent
+                            and j['state'] in ACTIVE_STATES), None)
+            if running:
+                raise ValueError(f"Lessons for the {agent} agent are already being proposed (job {running['id']})")
+            job = self.store.put('job', {'state': 'queued', 'mode': 'lesson_proposal', 'agent': agent,
+                                        'requested_by': requested_by, 'automatic': bool(automatic),
+                                        'created_at': now(), 'events': [], 'deadline_seconds': 420})
+        return self._launch_job(job)
+
+    def auto_draft_lessons(self):
+        """One tick of automatic drafting: start a proposal for every agent that
+        is due. Returns what it decided per agent, for the log."""
+        import agent_lessons
+        decisions = {}
+        for agent in agent_lessons.AGENTS:
+            status = agent_lessons.auto_status(agent, self.store)
+            if status['due']:
+                try:
+                    job = self.propose_lessons(agent, requested_by=agent_lessons.AUTO_REQUESTER, automatic=True)
+                    decisions[agent] = f"drafting (job {job['id']})"
+                except ValueError as exc:  # a proposal started between the check and the launch
+                    decisions[agent] = str(exc)
+            else:
+                decisions[agent] = status['reason']
+        return decisions
+
+    def draft_lesson(self, agent, *, author, title, text, evidence, category='agent_contract', note=''):
+        import agent_lessons
+        with self.lock:
+            return agent_lessons.draft(self.store, agent, author=author, title=title, text=text,
+                                       evidence=evidence, category=category, note=note)
+
+    def approve_lesson(self, proposal_id, *, reviewer, title=None, text=None):
+        import agent_lessons
+        with self.lock:
+            return agent_lessons.approve(self.store, proposal_id, reviewer=reviewer, title=title, text=text)
+
+    def reject_lesson(self, proposal_id, *, reviewer, reason=''):
+        import agent_lessons
+        with self.lock:
+            return agent_lessons.reject(self.store, proposal_id, reviewer=reviewer, reason=reason)
+
+    def retire_lesson(self, agent, lesson_id, *, reviewer, reason=''):
+        import agent_lessons
+        with self.lock:
+            return agent_lessons.retire(agent, lesson_id, reviewer=reviewer, reason=reason)
+
     def _launch_job(self, job):
         deadline = job['deadline_seconds']
         # The worker's stderr is the only witness to a crash before its first
@@ -355,6 +508,77 @@ class Workflow:
             try: return update_job(self.store, identifier, changes)
             except (KeyError, ValueError): return self.store.get("job", identifier)
 
+    def pdf_path(self, report_id):
+        """Where a report's PDF lives. Analysis jobs record their own target;
+        every other report is exported beside them, under the same name."""
+        job = next((j for j in self.store.list("job") if j.get("report_id") == report_id and j.get("pdf_path")), None)
+        return Path(job["pdf_path"]) if job else self.artifacts / f"{report_id}.pdf"
+
+    def documents(self):
+        """One summary row per finished report, newest first.
+
+        The report records carry whole card and submission snapshots, which is
+        far more than a list needs. This is what the Documentation tab reads:
+        what the document is about, how it came out, and where its PDF is.
+        """
+        jobs = {j["report_id"]: j for j in self.store.list("job") if j.get("report_id")}
+        rows = []
+        for report in self.store.list("report"):
+            job = jobs.get(report["id"], {})
+            submission = report.get("submission") or {}
+            run = report.get("run") or {}
+            path = Path(job["pdf_path"]) if job.get("pdf_path") else self.artifacts / f"{report['id']}.pdf"
+            exists = path.exists()
+            if report.get("template") == "model_validation":
+                doc = report.get("documentation") or {}
+                validation = run.get("validation") or {}
+                known = doc.get("knowledge_card") or {}
+                row = {"kind": "documentation", "title": doc.get("title") or "Model documentation",
+                       "model": doc.get("scope"), "state": validation.get("state"),
+                       "counts": validation.get("counts") or {},
+                       "completeness": (doc.get("completeness") or {}).get("technical"),
+                       "gaps": len((doc.get("completeness") or {}).get("gaps") or []),
+                       "card": {"label": known.get("label"), "basis": (known.get("link") or {}).get("basis")}
+                               if known.get("label") else None}
+            else:
+                card = report.get("card_snapshot") or {}
+                summary = run.get("case_summary") or {}
+                row = {"kind": "valuation", "title": card.get("label") or "Base valuation report",
+                       "model": ADAPTERS.get(run.get("adapter"), {}).get("label", run.get("adapter")),
+                       "state": run.get("state"),
+                       "counts": {k: v for k, v in summary.items() if k != "total" and v} or {},
+                       "completeness": None, "gaps": 0,
+                       "card": {"label": card.get("label"), "basis": None} if card.get("label") else None}
+            rows.append({**row, "id": report["id"], "template": report.get("template"),
+                         "created_at": report.get("created_at"), "review_status": report.get("review_status"),
+                         "workbook": submission.get("original_name"), "submission_id": submission.get("id"),
+                         "identity_basis": submission.get("identity_basis"),
+                         "pdf": {"path": str(path.resolve()), "exists": exists,
+                                 "bytes": path.stat().st_size if exists else None,
+                                 "error": job.get("pdf_error")}})
+        return rows
+
+    def reveal(self, report_id):
+        """Open the folder holding a report's PDF, with the file selected.
+
+        The path comes from the store, never from the request: the report id
+        only selects a record, so a caller cannot point this at another file.
+        A PDF that was never exported is exported first, so the folder has
+        something to show.
+        """
+        report = self.store.get("report", report_id)
+        target = self.pdf_path(report["id"]).resolve()
+        if not target.exists():
+            from report_templates import export_pdf
+            export_pdf(report, target)
+        if os.name == "nt":
+            subprocess.Popen(["explorer", f"/select,{target}"])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target.parent)])
+        return {"path": str(target), "folder": str(target.parent)}
+
     def recover_interrupted(self):
         from workbook_execution import sweep_excel_leftovers
         for job in self.store.list("job"):
@@ -392,8 +616,13 @@ COMPARISON_PAIRS = (
 
 
 def execute_job(store, identifier):
-    if store.get('job', identifier).get('mode') == 'analysis':
+    mode = store.get('job', identifier).get('mode')
+    if mode == 'analysis':
         return execute_analysis_job(store, identifier)
+    if mode == 'pricer_search':
+        return execute_pricer_search_job(store, identifier)
+    if mode == 'lesson_proposal':
+        return execute_lesson_job(store, identifier)
     started = time.monotonic()
     job = store.get("job", identifier)
     budget = job.get("deadline_seconds") or 600
@@ -515,6 +744,58 @@ def execute_job(store, identifier):
             pass  # already terminal; never displace a cancellation or timeout verdict
 
 
+def execute_pricer_search_job(store, identifier):
+    """Load the catalogue, ask the agent, dry-run, record the candidate.
+
+    A catalogue that cannot be built is the environment's fault and is marked
+    so; the agent's verdicts are all records the reviewer reads, and only the
+    agent being unreachable fails the job.
+    """
+    import pricer_search
+    from quantlib_catalogue import CatalogueUnavailable, load as load_catalogue
+    def event(message):
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    try:
+        job = store.get('job', identifier)
+        submission = store.get('submission', job['submission_id'])
+        event('Loading the QuantLib catalogue for this interpreter version')
+        catalogue = load_catalogue()
+        event('Asking the pricer-search agent for a declarative recipe')
+        record = pricer_search.search(submission, store, requested_by=job['requested_by'],
+                                      feedback=job.get('feedback'), catalogue=catalogue)
+        event(f"Recorded candidate {record['id'][:12]} in state {record['state']}")
+        update_job(store, identifier, {'state': 'completed', 'candidate_id': record['id'], 'candidate_state': record['state']})
+        store.transact('submission', submission['id'], lambda latest: {**latest, 'latest_candidate_id': record['id']})
+    except Exception as exc:
+        try:
+            update_job(store, identifier, {'state': 'failed', 'error': str(exc) or type(exc).__name__,
+                                           'fault': 'environment' if isinstance(exc, CatalogueUnavailable) else None})
+        except (KeyError, ValueError):
+            pass  # already terminal; never displace a cancellation or timeout verdict
+
+
+def execute_lesson_job(store, identifier):
+    """Read one agent's recorded runs and store the lessons proposed from them."""
+    import agent_lessons
+    def event(message):
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    try:
+        job = store.get('job', identifier)
+        event(f"Reading the recorded runs of the {job['agent']} agent and asking for lessons")
+        result = agent_lessons.propose(job['agent'], store, requested_by=job['requested_by'])
+        event(f"{len(result['proposals'])} lesson(s) proposed for review; {len(result['dropped'])} dropped")
+        update_job(store, identifier, {'state': 'completed', 'proposal_ids': result['proposals'],
+                                       'dropped': result['dropped'], 'summary': result['summary'],
+                                       'cost_usd': result.get('cost_usd')})
+    except Exception as exc:
+        try:
+            update_job(store, identifier, {'state': 'failed', 'error': str(exc) or type(exc).__name__})
+        except (KeyError, ValueError):
+            pass  # already terminal; never displace a cancellation or timeout verdict
+
+
 def execute_analysis_job(store, identifier):
     """Always record a substantive report; blocked numerical checks remain visible."""
     from model_validation import run_validation
@@ -539,19 +820,56 @@ def execute_analysis_job(store, identifier):
         binding={'adapter':spec['adapter'],'workbook_sha256':submission['workbook_sha256'],
                  'input_cells':scalar_cells,'structured_cells':structured,'output_cells':spec['outputs'],
                  'conventions':spec['inputs'],'output_measure':spec['output_measure']}
+        from model_validation import case_table_plan
+        plan=case_table_plan(submission)
+        documented=submission
+        if plan:
+            # A book of cases: the catalogue runs on one representative case,
+            # recalculated in Excel through that row's own cells, and every
+            # case is then held against its declared and computed values.
+            documented=plan['submission']
+            event(f"The workbook carries {len(plan['cases'])} cases; the full catalogue runs on "
+                  f"{plan['representative']['label']}")
+            rspec=documented['specification']
+            binding={**binding,'input_cells':{**{k:v for k,v in scalar_cells.items() if k not in plan['case_cells']},
+                                             **plan['case_cells']},
+                     'output_cells':rspec['outputs'],'conventions':rspec['inputs']}
         event('Executing static, independent-pricing, Excel and model-behaviour tests')
         def recalculate(values):
             return execute_workbook(submission['path'],binding,values,timeout=120)
-        validation=run_validation(submission,execute_excel=recalculate,reviewed_by=job.get('reviewed_by'))
+        def read_cases(cells):
+            return execute_workbook(submission['path'],{**binding,'input_cells':{},'structured_cells':[],'output_cells':cells},
+                                    {},timeout=180,errors_as_values=True)
+        validation=run_validation(submission,execute_excel=recalculate,reviewed_by=job.get('reviewed_by'),
+                                  case_plan=plan,read_workbook_cases=read_cases if plan else None)
         event('Writing model methodology, input provenance, test results and findings')
-        card=store.get('card_snapshot',submission['card_snapshot_id'])['card'] if submission.get('card_snapshot_id') else {}
-        documentation=build_documentation(submission,validation,card)
+        # The card is resolved again NOW, not taken from the upload: a link
+        # made after the workbook was submitted must reach the next document
+        # without re-asking the agent. Nothing is created here; with no card
+        # in the graph, the snapshot taken at upload stands.
+        card, link = resolve_card(submission, create=False)
+        if card:
+            card_snapshot_id = store.snapshot(card)['id']
+        else:
+            card_snapshot_id = submission.get('card_snapshot_id')
+            card = store.get('card_snapshot', card_snapshot_id)['card'] if card_snapshot_id else {}
+            link = submission.get('card_link')
+        documentation=build_documentation({**documented, 'card_link': link}, validation, card)
+        documentation['knowledge_card']['snapshot_id'] = card_snapshot_id
         if job.get('reviewed_by'): documentation['governance']['reviewed_by']=job['reviewed_by']
-        run=store.put('pricing_run',{'mode':'analysis','state':validation['state'],'adapter':spec['adapter'],
-                                    'inputs':spec['inputs'],'validation':validation,'comparisons':[],
-                                    'blockers':spec['input_issues'],'framework':validation['outputs'].get('base',{})})
+        if plan:
+            case_tests=[t for t in validation['tests'] if t['category']=='case_table']
+            documentation['case_table']={
+                'sheet':plan['sheet'],'header_row':plan['header_row'],'cases':len(plan['cases']),
+                'representative':plan['representative']['label'],'declared_column':plan['declared_column'],
+                'computed_column':plan['computed_column'],'columns':plan['columns'],
+                'outcomes':dict(Counter(t['status'] for t in case_tests))}
+        dspec=documented['specification']
+        run=store.put('pricing_run',{'mode':'analysis','state':validation['state'],'adapter':dspec['adapter'],
+                                    'inputs':dspec['inputs'],'validation':validation,'comparisons':[],
+                                    'blockers':dspec['input_issues'],'framework':validation['outputs'].get('base',{})})
         report=store.put('report',{'template':'model_validation','documentation':documentation,'run':run,
-                                 'submission':{k:v for k,v in submission.items() if k not in ('formulas','workbook_evidence')},
+                                 'submission':{k:v for k,v in documented.items() if k not in ('formulas','workbook_evidence')},
                                  'review_status':'Draft','created_at':now()})
         event('Rendering and exporting the validation PDF')
         target=Path(job['artifact_dir'])/(report['id']+'.pdf')

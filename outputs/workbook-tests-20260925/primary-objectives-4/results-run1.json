@@ -1,0 +1,1190 @@
+{
+ "reviewer": "Claude (test run for Tafara Kanyemba)",
+ "spend_usd": 2.27,
+ "results": [
+  {
+   "file": "b01_vol_surface_lookup.xlsx",
+   "error": null,
+   "submission_id": "cc09a6b8634d49c7a1ad438bfe109793",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton European call option (spot underlying with continuous dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.0756436,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: volatility",
+    "volatility: finite nonnegative number required"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "9a617f8ec2b643a0ac97a93d73b52683",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: volatility; volatility: finite nonnegative number required",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: volatility; volatility: finite nonnegative number required",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Missing input: volatility', 'volatility: finite nonnegative number required']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Missing input: volatility; volatility: finite nonnegative number required"
+    }
+   ],
+   "gaps": [
+    "Missing input: volatility",
+    "volatility: finite nonnegative number required"
+   ],
+   "content_basis": "implemented",
+   "elapsed": 38.4,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b02_term_in_years_no_dates.xlsx",
+   "error": null,
+   "submission_id": "837f2b7196484204b7531ac94ebbbfa7",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton European call with continuous dividend yield",
+   "inference_error": null,
+   "cost_usd": 0.055463599999999995,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: valuation_date",
+    "Missing input: expiry_date",
+    "Missing input: day_count",
+    "valuation_date: expected ISO date",
+    "day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis",
+    "expiry_date: expected ISO date",
+    "delivery_date: expected ISO date"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "346cdd69fcd74190a90c2774908f020a",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Missing input: valuation_date', 'Missing input: expiry_date', 'Missing input: day_count', 'valuation_date: expected ISO date', 'day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis', 'expiry_date: expected ISO date', 'delivery_date: expected ISO date']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Missing input: valuation_date; Missing input: expiry_date; Missing input: day_count; valuation_date: expected ISO date; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; expiry_date: expected ISO date; delivery_date: expected ISO date"
+    }
+   ],
+   "gaps": [
+    "Missing input: valuation_date",
+    "Missing input: expiry_date",
+    "Missing input: day_count",
+    "valuation_date: expected ISO date",
+    "day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis",
+    "expiry_date: expected ISO date",
+    "delivery_date: expected ISO date"
+   ],
+   "content_basis": "implemented",
+   "elapsed": 28.5,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b03_greeks_beside_price.xlsx",
+   "error": null,
+   "submission_id": "8c326a137d504cea94fef9445fa1c3b4",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton (equity option with continuous dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.0597606,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "4cbc146996344513a38245b5ac994ba7",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 9
+   },
+   "base_status": "passed",
+   "base_value": 11.529666579954222,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 29.8,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b04_deep_otm_near_expiry_put.xlsx",
+   "error": null,
+   "submission_id": "949fcd9b793640cc9ae1cd8e027e8953",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton European option (put)",
+   "inference_error": null,
+   "cost_usd": 0.0342766,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "05973a51e3534578b990a28abed0f723",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 9
+   },
+   "base_status": "passed",
+   "base_value": -4.4500109720212065e-15,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 71.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b05_ten_year_high_vol_call.xlsx",
+   "error": null,
+   "submission_id": "8653e2911fa0456cba40506b93e0cc52",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton (European call, continuous dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.05496959999999999,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "1583ec565a11411d81ce3a4deceae049",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 9
+   },
+   "base_status": "passed",
+   "base_value": 59.70918441727302,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 39.1,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b07_rate_converted_from_annual.xlsx",
+   "error": null,
+   "submission_id": "ad9a2c88f4b846bdaa2f70908f6fb75f",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton (dividend-yield) call option",
+   "inference_error": null,
+   "cost_usd": 0.061489600000000005,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: risk_free_rate"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "b71859957e134b7d8a5315c132cf3f71",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: risk_free_rate",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: risk_free_rate",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Missing input: risk_free_rate']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: risk_free_rate"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: risk_free_rate"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: risk_free_rate"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Missing input: risk_free_rate"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Missing input: risk_free_rate"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Missing input: risk_free_rate"
+    }
+   ],
+   "gaps": [
+    "Missing input: risk_free_rate"
+   ],
+   "content_basis": "implemented",
+   "elapsed": 32.9,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b09_mixed_book_case_table.xlsx",
+   "error": null,
+   "submission_id": "0285a62c03ae4608aa9e6fd8743f2871",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton (continuous dividend yield) vanilla option",
+   "inference_error": null,
+   "cost_usd": 0.1029076,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "9c288fbb9d5344da981dbda1cdba7b3c",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 17
+   },
+   "base_status": "passed",
+   "base_value": 113.52697503192066,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 62.7,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b10_fx_option_discount_factors_act360.xlsx",
+   "error": null,
+   "submission_id": "19acce2a147a458782f1b77a508137c2",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "garman_kohlhagen",
+   "model_name": "Garman-Kohlhagen FX option (European call, forward-derived from spot and two currency discount factors)",
+   "inference_error": null,
+   "cost_usd": 0.07706859999999999,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "25eeb25d48b441cc81bbc23febcb88a8",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 9
+   },
+   "base_status": "passed",
+   "base_value": 0.8367339307507682,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 53.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b12_actual_actual_day_count.xlsx",
+   "error": null,
+   "submission_id": "498bba46fb6e4e178876dc4d45bffda1",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton (continuous dividend yield) vanilla European call",
+   "inference_error": null,
+   "cost_usd": 0.059183599999999996,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: day_count",
+    "day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "268e6c0b4d1042c8aaddb5c0540c9712",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Missing input: day_count', 'day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Missing input: day_count; day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+    }
+   ],
+   "gaps": [
+    "Missing input: day_count",
+    "day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis"
+   ],
+   "content_basis": "implemented",
+   "elapsed": 31.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "b14_escrowed_dividend.xlsx",
+   "error": null,
+   "submission_id": "3c32d30cfe004e45ae01604c41bbbd0c",
+   "state": "needs_review",
+   "identity_basis": "none",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes European option on a stock with a known discrete cash dividend, priced via the escrowed-dividend (dividend-neutral) technique",
+   "inference_error": null,
+   "cost_usd": 0.0878766,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "No registered adapter implements Black-Scholes European option on a stock with a known discrete cash dividend, priced via the escrowed-dividend (dividend-neutral) technique",
+    "No executable adapter selected"
+   ],
+   "unresolved": [
+    "The sheet prices a European call on a single underlying with a single strike and expiry, so the family is clearly Black-Scholes. However the dividend treatment is NOT the continuous dividend-yield form that the registered black_scholes_merton adapter implements. Cell B9 stores a single cash dividend amount and B10 its ex-dividend date; E4 = B9*EXP(-B8*E3) discounts that discrete cash amount back to the valuation date (E3 = (B10-B3)/365, time to the ex-dividend date), and E5 = B5-E4 subtracts this PV from the raw spot to build an 'escrowed' or dividend-adjusted spot. d1 in E7 is then built from the adjusted spot E5 (not the raw spot B5) with the dividend term hard-coded to 0 ('$B$8-0+...'), and the final value in E9 = E5*N(d1) - B6*EXP(-B8*E6)*N(d2) uses the same adjusted spot E5 in place of a multiplicatively dividend-discounted spot S*exp(-qT). This is the classical 'escrowed dividend' technique for handling one or more known discrete cash dividends inside an otherwise vanilla Black-Scholes formula, and it is mathematically distinct from the Merton continuous-proportional-dividend-yield model that black_scholes_merton's required parameter 'dividend_yield' (a continuously compounded, continuous yield) represents. Plugging the raw spot B5 and dividend_yield=0 into black_scholes_merton would not reproduce E9's value (it would ignore the dividend entirely), and there is no way to express a discrete, dated cash dividend as the adapter's continuous yield without materially changing the payoff/valuation. Because no registered adapter models a discrete escrowed cash dividend (all three Black-Scholes family adapters assume either no dividend, a continuous yield, or a forward/FX carry), this is unsupported rather than forced into black_scholes_merton.",
+    "No continuously compounded dividend_yield is stored anywhere in the workbook; the dividend is instead a single discrete cash amount (B9) with an ex-dividend date (B10) handled via the escrowed-spot technique, which the registered black_scholes_merton adapter's dividend_yield parameter cannot represent without changing the computed price.",
+    "No registered adapter implements the discrete/escrowed dividend Black-Scholes variant; a dedicated recipe (e.g., escrowed-dividend or discrete-dividend analytic engine) would need to be added and reviewer-approved.",
+    "Greeks (delta/gamma/vega) are not computed anywhere in the sheet, only the NPV in E9."
+   ],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "3980e057ddbf42899e5bc4a7da5092c0",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 1,
+    "unassessed": 1
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Unsupported pricing adapter",
+   "excel_status": "blocked",
+   "excel_reason": "Unsupported pricing adapter",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Unsupported pricing adapter']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Unsupported pricing adapter"
+    }
+   ],
+   "gaps": [
+    "No executable adapter selected",
+    "Numeric valuation output has not been mapped",
+    "Model methodology and equations require source-backed research",
+    "Model identity remains unconfirmed"
+   ],
+   "content_basis": "coverage_gap",
+   "elapsed": 57.0,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s01_eur_annual_fixed_semi_float.xlsx",
+   "error": null,
+   "submission_id": "399df7bb87c443a8830ca8c1633c7fa3",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (EURIBOR_6M vs 2.65% fixed, discounted with dated OIS/EURIBOR curves)",
+   "inference_error": null,
+   "cost_usd": 0.08304579999999999,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "ee67f7dfd49a4eaea2b71fdc372c8edb",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 38
+   },
+   "base_status": "passed",
+   "base_value": 30777.27814105281,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 144.9,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s02_usd_dual_curve_quarterly.xlsx",
+   "error": null,
+   "submission_id": "d93ff5bf02b04da39720df6357cdb59c",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (single-currency vanilla IRS, discounted on a term SOFR curve)",
+   "inference_error": null,
+   "cost_usd": 0.1608716,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "3bb7e7fef9fe4bd9a78b20405c307dc5",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 53
+   },
+   "base_status": "passed",
+   "base_value": -23693.212369491346,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 57.7,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s03_forward_starting_swap.xlsx",
+   "error": null,
+   "submission_id": "6475f819c54149aaa03c82a08f5531a9",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (JIBAR 3M vs fixed rate)",
+   "inference_error": null,
+   "cost_usd": 0.14249160000000002,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "e47f2adb895849489da56ca9b0ef5672",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "failed": 1,
+    "passed": 44
+   },
+   "base_status": "passed",
+   "base_value": -216854.09442270733,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [
+    {
+     "id": "missing_fixing",
+     "reason": "-6808651.2201335365"
+    }
+   ],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 48.5,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": false,
+    "value": true,
+    "basis": true
+   },
+   "ok": false
+  },
+  {
+   "file": "s04_seasoned_swap_with_fixing.xlsx",
+   "error": null,
+   "submission_id": "0c3d45fbf8ba4feba03fd6af3c9d2430",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (ZAR, JIBAR 3M term-index leg)",
+   "inference_error": null,
+   "cost_usd": 0.18999160000000004,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "9c28b4c7cba6470188845671794b08f5",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 69
+   },
+   "base_status": "passed",
+   "base_value": 400456.2406414654,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 73.0,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s05_gbp_30y_semiannual.xlsx",
+   "error": null,
+   "submission_id": "875f846442b542d38758bfbff2075d3e",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (net PV of a fixed leg vs. a term-index floating leg, both discounted off a dated discount-factor curve)",
+   "inference_error": null,
+   "cost_usd": 0.20094459999999997,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "23e3ba8cc9884b3e820d81e9c5cd494c",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 149
+   },
+   "base_status": "passed",
+   "base_value": 538334.5560705457,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 44.7,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s06_eur_negative_rates_spread.xlsx",
+   "error": null,
+   "submission_id": "63f5c9c42a0e4a94a191d6548f8db370",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (EUR fixed vs EURIBOR_6M term-index floating)",
+   "inference_error": null,
+   "cost_usd": 0.1515406,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "62cc140155ad42b4901081ccdd7509cd",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 41
+   },
+   "base_status": "passed",
+   "base_value": 40696.82764539933,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 54.3,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s07_short_first_stub.xlsx",
+   "error": null,
+   "submission_id": "aaa9707e62ce42c4955fcc01e63b8e8f",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (JIBAR_3M term index)",
+   "inference_error": null,
+   "cost_usd": 0.1508576,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "f1cfa02048ce469c8c42c40a4bd85918",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 10,
+    "failed": 1,
+    "passed": 13
+   },
+   "base_status": "passed",
+   "base_value": -23855.047941044904,
+   "base_reason": "",
+   "excel_status": "failed",
+   "excel_reason": "",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "workbook_recalculation",
+     "reason": "-24292.358695973642"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "independent_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    },
+    {
+     "id": "notional_scaling_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    },
+    {
+     "id": "direction_reversal_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    },
+    {
+     "id": "discount_up_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    },
+    {
+     "id": "discount_down_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    },
+    {
+     "id": "projection_up_repricing",
+     "reason": "Independent forward check requires regular index periods matching accrual dates"
+    }
+   ],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 54.7,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s08_zero_rate_curve.xlsx",
+   "error": null,
+   "submission_id": "668cbc8978a547129aceac7063844092",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (vanilla IRS) with term-index (JIBAR 3M) floating leg",
+   "inference_error": null,
+   "cost_usd": 0.15390659999999998,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "discount_curve: matching dated nodes and discount factors (at least two) required",
+    "legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "552f5e56bf9241ecaa927cf118bb74cd",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required",
+   "excel_status": "blocked",
+   "excel_reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['discount_curve: matching dated nodes and discount factors (at least two) required', 'legs[1].forward_curve: matching dated nodes and discount factors (at least two) required']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "discount_curve: matching dated nodes and discount factors (at least two) required; legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+    }
+   ],
+   "gaps": [
+    "discount_curve: matching dated nodes and discount factors (at least two) required",
+    "legs[1].forward_curve: matching dated nodes and discount factors (at least two) required"
+   ],
+   "content_basis": "implemented",
+   "elapsed": 52.0,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s09_jpy_swap.xlsx",
+   "error": null,
+   "submission_id": "3d73e3a0e76a4d9da3a2efd96c90b6d6",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest-rate swap (JPY fixed vs TIBOR 6M floating), discounted with dated discount factors and a separate TIBOR-6M projection curve",
+   "inference_error": null,
+   "cost_usd": 0.14679759999999997,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "4d05935ac7de4f949c14bec0a9a88428",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 41
+   },
+   "base_status": "passed",
+   "base_value": -1879812.1179949343,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 48.6,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true,
+    "basis": true
+   },
+   "ok": true
+  },
+  {
+   "file": "s11_ois_compounded_leg.xlsx",
+   "error": null,
+   "submission_id": "03bc470ad5a94247b445c72768050c24",
+   "state": "needs_review",
+   "identity_basis": "none",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed-vs-compounded-overnight-rate swap (Overnight Indexed Swap / OIS on ZARONIA)",
+   "inference_error": null,
+   "cost_usd": 0.22178920000000002,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "No registered adapter implements Fixed-vs-compounded-overnight-rate swap (Overnight Indexed Swap / OIS on ZARONIA)",
+    "No executable adapter selected"
+   ],
+   "unresolved": [
+    "The workbook prices a two-leg net swap: a fixed leg ('Cashflows Fixed', rate fixed at Trade!E9=7.02%) against a leg explicitly labelled 'Compounded overnight' whose per-period rate is NOT a term-index fixing but is derived each period from the ratio of consecutive nodes on a projection curve of daily-compounded discount-style factors: 'Cashflows Compounded overnight'!F3 = ((Curves!C9/Curves!C10-1)/D3)*gearing+spread, i.e. the standard overnight-compounding-in-arrears formula (rate = (compound factor ratio - 1)/tau). Trade!F11='overnight' and Trade!F12='1D' (a one-day tenor) confirm the index is an overnight rate (ZARONIA) compounded daily over each annual accrual period, not a term (e.g. 3M/6M) index observed once per period. Both legs are discounted off dated log-linear discount-factor curves (Curves!B3:B5, C3:C5) and combined into a single net NPV at Trade!B12 = 'Cashflows Fixed'!N8 + 'Cashflows Compounded overnight'!N8, which is the structure of a fixed-vs-floating swap net valuation. However, per the rules governing this catalogue, fixed_float_irs and term_basis_swap require the floating side(s) to be TERM-INDEX legs (a rate looked up/fixed once per period from a term curve), and floating_leg_pv is likewise defined only for a term-index floating stream. This workbook's floating leg is explicitly an overnight-compounded index (an OIS-style leg), which the rules direct must not be forced into a neighbouring term-swap adapter. No registered adapter models an overnight-compounding floating leg (with its curve-ratio-based per-period rate derivation), so the underlying instrument -- a fixed-vs-OIS interest rate swap -- is named but left unsupported rather than mapped to fixed_float_irs, term_basis_swap, or floating_leg_pv. Also, this is a genuine two-legged net valuation (both legs' PVs are summed at Trade!B12), so fixed_leg_pv (a one-legged calculation) is likewise rejected as under-fitting the computed net PV.",
+    "No registered adapter models an overnight-compounded (OIS-style) floating leg; the sheet's compounding-in-arrears mechanic (rate derived from curve-node ratios each period) does not match the term-index floating leg assumed by fixed_float_irs/term_basis_swap/floating_leg_pv.",
+    "Holidays sheet (A1:A2) is present but empty, so no explicit holiday calendar dates are supplied despite calendar fields being set to NullCalendar.",
+    "Fixings cell Trade!F18 is an explicit empty object '{}', indicating no historical fixings are stored (consistent with a fully forward-starting schedule from valuation date)."
+   ],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "620451a01b264953bf1387e433fc9e99",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 1,
+    "passed": 1,
+    "unassessed": 1
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Unsupported pricing adapter",
+   "excel_status": "blocked",
+   "excel_reason": "Unsupported pricing adapter",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "['Unsupported pricing adapter']"
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "cashflow_reconciliation",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Unsupported pricing adapter"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Unsupported pricing adapter"
+    }
+   ],
+   "gaps": [
+    "No executable adapter selected",
+    "Numeric valuation output has not been mapped",
+    "Model methodology and equations require source-backed research",
+    "Model identity remains unconfirmed"
+   ],
+   "content_basis": "coverage_gap",
+   "elapsed": 84.4,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  }
+ ]
+}

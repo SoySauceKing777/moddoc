@@ -1,0 +1,234 @@
+{
+  "adapter": "black_scholes_cash_digital",
+  "catalogue_key": "1.43+recipe-interpreter.v2",
+  "created_at": "2026-09-25T13:35:34.932349+00:00",
+  "dry_run": {
+    "cross_check": {
+      "engine": "quantlib:FdBlackScholesVanillaEngine",
+      "numerical_class": "finite_difference",
+      "value": 4.400070320327134
+    },
+    "engine": "quantlib:AnalyticEuropeanEngine",
+    "error": null,
+    "fault": null,
+    "inputs_sha256": "fd3494b4233790ac7ce41e3f0358909e2359f92cd5218cf05f70508428ec9c5e",
+    "quotation_basis": "npv",
+    "value": 4.400141059365465
+  },
+  "elapsed_seconds": 45.03,
+  "feedback": null,
+  "id": "1fe8ae47cdae6b2ecf8b3412246641f3f18c4fe188fb2caeee4eee3eb9d0b85d",
+  "missing_information": [],
+  "model_name": "Black-Scholes cash-or-nothing digital call option",
+  "proposed_by": {
+    "attempts": 1,
+    "catalogue_lookups": [
+      "mcp__quantlib__describe_shape:{\"name\": \"CashOrNothingPayoff\"}",
+      "mcp__quantlib__describe_shape:{\"name\": \"EuropeanExercise\"}",
+      "mcp__quantlib__describe_shape:{\"name\": \"BlackScholesMertonProcess\"}",
+      "mcp__quantlib__describe_shape:{\"name\": \"VanillaOption\"}",
+      "mcp__quantlib__describe_shape:{\"name\": \"AnalyticEuropeanEngine\"}",
+      "mcp__quantlib__describe_shape:{\"name\": \"FdBlackScholesVanillaEngine\"}",
+      "StructuredOutput:{\"catalogue_lookups\": [\"CashOrNothingPayoff\", \"EuropeanExercise\", \"BlackScholesMertonProcess\", \"VanillaOption\", \"Analyti"
+    ],
+    "cost_usd": 0.09097460000000002,
+    "method": "agent",
+    "model": "claude-sonnet-5",
+    "provider": "claude-agent-sdk",
+    "turns": 8
+  },
+  "rationale": "The identification shows a closed-form cash-or-nothing digital call (Payout*DF*N(d2), no d1/spot term), which none of the registered vanilla-spread adapters can express. The catalogue directly supports this via CashOrNothingPayoff + EuropeanExercise + VanillaOption priced under a BlackScholesMertonProcess with AnalyticEuropeanEngine (documented to handle any of the listed payoffs including digitals), cross-checked by FdBlackScholesVanillaEngine, which the catalogue explicitly notes accepts digital payoffs and sits in a different numerical class (finite_difference vs analytic). All shapes were confirmed available with matching argument orders via describe_shape. The option side is fixed as a literal 'call' since the sheet's N(d2)-only formula is model-fixed to the call digital, while every workbook-stored value (spot, strike, vol, rates, cash amount, expiry, day count) is wired as a named input.",
+  "recipe": {
+    "adapter": "black_scholes_cash_digital",
+    "card_label": "Cash-or-nothing digital call (Black-Scholes)",
+    "cross_check": {
+      "numerical_class": "finite_difference",
+      "object": {
+        "args": [
+          {
+            "ref": "process"
+          },
+          200,
+          200
+        ],
+        "id": "fd_engine",
+        "shape": "FdBlackScholesVanillaEngine"
+      }
+    },
+    "inputs": {
+      "cash_amount": {
+        "description": "Fixed cash payout if in the money at expiry (B8, 'Payout').",
+        "kind": "number"
+      },
+      "day_count": {
+        "description": "Day-count convention for curves and vol (B10).",
+        "kind": "day_count"
+      },
+      "dividend_yield": {
+        "description": "Continuously compounded dividend/carry yield (B7).",
+        "kind": "rate"
+      },
+      "expiry_date": {
+        "description": "Expiry date (B2).",
+        "kind": "date"
+      },
+      "risk_free_rate": {
+        "description": "Continuously compounded risk-free rate (B6).",
+        "kind": "rate"
+      },
+      "spot": {
+        "description": "Underlying spot price (B3).",
+        "kind": "price"
+      },
+      "strike": {
+        "description": "Digital strike used only inside d2 (B4).",
+        "kind": "price"
+      },
+      "volatility": {
+        "description": "Constant Black volatility (B5).",
+        "kind": "volatility"
+      }
+    },
+    "label": "Black-Scholes cash-or-nothing digital call",
+    "limitations": [
+      "Assumes a flat risk-free curve and flat dividend/carry yield and a constant Black volatility, matching the sheet's single-cell inputs; no smile or term structure is modeled.",
+      "The option type is fixed to 'call' as a literal because the sheet's N(d2)-only formula is specifically the cash-or-nothing call structure; the workbook does not expose a put variant.",
+      "European exercise only, matching the sheet's single-date, no-early-exercise formula.",
+      "The finite-difference cross-check engine's grid sizes (200,200) are cross-check parameters only, not sheet inputs, and are fixed literals."
+    ],
+    "model_family_label": "Black-Scholes-Merton digital",
+    "objects": [
+      {
+        "args": [
+          {
+            "input": "spot"
+          }
+        ],
+        "id": "spot_quote",
+        "shape": "SimpleQuote"
+      },
+      {
+        "args": [
+          {
+            "input": "risk_free_rate"
+          },
+          {
+            "input": "day_count"
+          }
+        ],
+        "id": "rf_curve",
+        "shape": "FlatForward"
+      },
+      {
+        "args": [
+          {
+            "input": "dividend_yield"
+          },
+          {
+            "input": "day_count"
+          }
+        ],
+        "id": "div_curve",
+        "shape": "FlatForward"
+      },
+      {
+        "args": [
+          {
+            "input": "volatility"
+          },
+          {
+            "input": "day_count"
+          }
+        ],
+        "id": "vol_ts",
+        "shape": "BlackConstantVol"
+      },
+      {
+        "args": [
+          {
+            "ref": "spot_quote"
+          },
+          {
+            "ref": "div_curve"
+          },
+          {
+            "ref": "rf_curve"
+          },
+          {
+            "ref": "vol_ts"
+          }
+        ],
+        "id": "process",
+        "shape": "BlackScholesMertonProcess"
+      },
+      {
+        "args": [
+          "call",
+          {
+            "input": "strike"
+          },
+          {
+            "input": "cash_amount"
+          }
+        ],
+        "id": "payoff",
+        "shape": "CashOrNothingPayoff"
+      },
+      {
+        "args": [
+          {
+            "input": "expiry_date"
+          }
+        ],
+        "id": "exercise",
+        "shape": "EuropeanExercise"
+      },
+      {
+        "args": [
+          {
+            "ref": "payoff"
+          },
+          {
+            "ref": "exercise"
+          }
+        ],
+        "id": "option",
+        "shape": "VanillaOption"
+      },
+      {
+        "args": [
+          {
+            "ref": "process"
+          }
+        ],
+        "id": "engine",
+        "shape": "AnalyticEuropeanEngine"
+      }
+    ],
+    "price": {
+      "engine": "engine",
+      "instrument": "option",
+      "result": "NPV"
+    },
+    "pure_python": null,
+    "quotation": {
+      "quotation_basis": "npv",
+      "sign_convention": "long",
+      "unit": "currency"
+    },
+    "rationale": "The workbook computes PV = CashAmount * exp(-rT) * N(d2) with no d1 or spot-leg term, which is exactly QuantLib's CashOrNothingPayoff (call) priced under a Black-Scholes-Merton process with AnalyticEuropeanEngine, since AnalyticEuropeanEngine documents closed-form pricing for 'any payoff above' including cash-or-nothing digitals under European exercise. This is distinct from the vanilla two-term S*N(d1)-K*DF*N(d2) structure the registered adapters (black_scholes_merton, garman_kohlhagen, black_forward) all assume, so none of them can price this instrument correctly. FdBlackScholesVanillaEngine is used as the cross-check because it explicitly supports digital payoffs and belongs to a different numerical class (finite_difference) than the analytic pricer; binomial engines are excluded because they refuse digital payoffs.",
+    "recipe_version": "pricing-recipe.v1"
+  },
+  "recipe_sha256": "1fe8ae47cdae6b2ecf8b3412246641f3f18c4fe188fb2caeee4eee3eb9d0b85d",
+  "rejections": [],
+  "request_key": "06860e2ccf27e8e39b07244925b309daebc46103eba7518f92dcb28382a9e4ac",
+  "requested_by": "Tafara Kanyemba",
+  "review": {
+    "approved_at": "2026-09-25T13:35:52.376777+00:00",
+    "approved_by": "Tafara Kanyemba",
+    "reason": null,
+    "rejected_by": null
+  },
+  "state": "approved",
+  "submission_id": "13ff7ba7b32340c7904719a9468d3d66"
+}

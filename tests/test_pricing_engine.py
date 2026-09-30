@@ -151,6 +151,110 @@ def test_a_batch_slot_never_carries_a_fabricated_result():
 
 
 # ---------------------------------------------------------------------------
+# The futures lattice. QuantLib prices the same contract, but with a different
+# up-probability and no terminal smoothing, so the exact lattice is the value
+# and QuantLib's engine rides alongside as a cross-check.
+# ---------------------------------------------------------------------------
+
+def test_the_futures_lattice_reproduces_the_validated_murex_deal():
+    from conftest import TREE_EXPECTED_VALUE, TREE_MUREX_PREMIUM, make_tree_inputs
+    result = price({"adapter": "crr_american_futures", "inputs": make_tree_inputs()})
+    assert math.isclose(result["value"], TREE_EXPECTED_VALUE, abs_tol=1e-9)
+    assert math.isclose(result["value"], TREE_MUREX_PREMIUM, abs_tol=3e-4)
+    assert result["quotation_basis"] == "per_unit_futures_style"
+    assert result["engine"] == "framework_crr_lattice+quantlib_black"
+    assert result["tree"]["probability_rule"] == "crr_exact"
+    assert result["tree"]["discount_per_step"] == 1.0
+    # The cross-check is QuantLib's unsmoothed tree, and says so.
+    cross = result["quantlib_cross_check"]
+    assert cross["probability_rule"] == "log_drift"
+    assert math.isclose(cross["value"], 0.83016, abs_tol=1e-5)
+
+
+def test_the_unsmoothed_upfront_lattice_agrees_with_quantlibs_own_tree():
+    """Without smoothing the only difference left is the up-probability rule,
+    which is worth about 4e-6 at thirty steps - visible, and recorded."""
+    from conftest import make_tree_inputs
+    result = price({"adapter": "crr_american_futures",
+                    "inputs": make_tree_inputs(premium_style="upfront", terminal_smoothing="none")})
+    assert result["engine"] == "framework_crr_lattice"
+    assert result["quotation_basis"] == "per_unit"
+    assert math.isclose(result["value"], 0.8216035, abs_tol=1e-7)
+    assert abs(result["value"] - result["quantlib_cross_check"]["value"]) < 1e-5
+
+
+def test_the_lattice_converges_to_the_black_76_closed_form():
+    from conftest import make_tree_inputs
+    from independent_valuation import black76
+    inputs = make_tree_inputs(exercise_style="european", terminal_smoothing="none", steps=1000)
+    result = price({"adapter": "crr_american_futures", "inputs": inputs})
+    limit = black76(1, 61.774, 69.0, 0.30 * math.sqrt(62 / 365), 1.0)
+    assert math.isclose(limit, 0.8176568, abs_tol=1e-6)
+    assert math.isclose(result["value"], limit, rel_tol=2e-3)
+
+
+def test_put_call_parity_is_exact_on_the_lattice():
+    """p u + (1-p) d = 1 exactly, so the European call minus put is F - K to
+    rounding - the identity QuantLib's probability rule only approximates."""
+    from conftest import make_tree_inputs
+    call, put = price_many([{"adapter": "crr_american_futures", "inputs": make_tree_inputs(exercise_style="european", option_type=kind)}
+                            for kind in ("call", "put")])
+    assert math.isclose(call["value"] - put["value"], 61.774 - 69.0, abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("override,marker", [
+    ({"volatility": 0.0}, "zero volatility"),
+    ({"steps": 1}, "steps"),
+    ({"expiry_date": "2018-10-18"}, "precedes valuation_date"),
+    ({"steps": 30.5}, "steps"),
+    ({"premium_style": "margined"}, "premium_style"),
+])
+def test_lattice_refusals_name_their_cause(override, marker):
+    from conftest import make_tree_inputs
+    with pytest.raises(ValueError) as caught:
+        price({"adapter": "crr_american_futures", "inputs": make_tree_inputs(**override)})
+    assert marker in str(caught.value).lower()
+
+
+def test_an_option_at_expiry_is_its_intrinsic_value_not_a_lattice():
+    from conftest import make_tree_inputs
+    result = price({"adapter": "crr_american_futures",
+                    "inputs": make_tree_inputs(expiry_date="2018-10-19", strike=60.0)})
+    assert result["engine"] == "intrinsic_at_expiry"
+    assert math.isclose(result["value"], 1.774, abs_tol=1e-12)
+
+
+def test_a_failing_quantlib_cross_check_never_fails_the_slot(monkeypatch):
+    """The cross-check is evidence about the lattice, not a prerequisite of it."""
+    import QuantLib as ql
+
+    from conftest import TREE_EXPECTED_VALUE, make_tree_inputs
+    from pricing_engine import _price
+
+    def refuses(*args):
+        raise RuntimeError("unknown binomial engine type: murex")
+    monkeypatch.setattr(ql, "BinomialVanillaEngine", refuses)
+    result = _price({"adapter": "crr_american_futures", "inputs": make_tree_inputs()})
+    assert math.isclose(result["value"], TREE_EXPECTED_VALUE, abs_tol=1e-9)
+    assert "value" not in result["quantlib_cross_check"]
+    assert "unknown binomial engine type" in result["quantlib_cross_check"]["error"]
+
+
+@pytest.mark.parametrize("override", [
+    {}, {"terminal_smoothing": "none"}, {"premium_style": "upfront"},
+    {"premium_style": "upfront", "terminal_smoothing": "none", "exercise_style": "european"},
+    {"option_type": "put", "strike": 55.0},
+])
+def test_the_independent_lattice_is_a_second_implementation_of_the_same_rules(override):
+    from conftest import make_tree_inputs
+    from independent_valuation import independent_value
+    inputs = make_tree_inputs(**override)
+    framework = price({"adapter": "crr_american_futures", "inputs": inputs})["value"]
+    independent = independent_value("crr_american_futures", inputs)["value"]
+    assert math.isclose(framework, independent, abs_tol=1e-12)
+
+
+# ---------------------------------------------------------------------------
 # Comparison. Four origins, and the alignment that has to hold between them.
 # ---------------------------------------------------------------------------
 
@@ -333,10 +437,37 @@ def test_a_nonfinite_cashflow_fails_its_own_request_only():
     serialisation time: its slot carries the finding, the good request prices."""
     from conftest import SWAP_EXPECTED_NPV, make_swap_inputs
 
+    # A legal but extreme projection factor: the first forward rate overflows.
+    # (A flat rate of -1e6 used to do this; it is now refused as a percentage.)
     exploding = make_swap_inputs()
-    exploding["discount_curve"] = {"type": "flat_continuous", "rate": -1e6, "day_count": "Actual365Fixed"}
+    exploding["legs"][1]["forward_curve"]["discount_factors"][2] = 1e-308
     good = make_swap_inputs()
     results = price_many([{"adapter": "fixed_float_irs", "inputs": exploding},
                           {"adapter": "fixed_float_irs", "inputs": good}])
     assert "Nonfinite cashflow" in results[0]["error"]
     assert math.isclose(results[1]["value"], SWAP_EXPECTED_NPV, rel_tol=1e-9)
+
+
+def test_a_floating_period_ending_on_a_weekend_projects_over_its_accrual_period():
+    """QuantLib's default at-par coupon projects the index to the rolled
+    payment date (two days more than the coupon accrues); the worker uses
+    indexed coupons so that QuantLib, the independent arithmetic and a
+    workbook projecting over the accrual period agree. Last accrual end
+    20 Jan 2029 is a Saturday; the TARGET payment rolls to Monday."""
+    import math
+    from independent_valuation import independent_value
+    curve = lambda rate: {"type": "flat_continuous", "rate": rate, "day_count": "Actual365Fixed"}
+    common = {"notional": 10_000_000, "day_count": "Actual360", "calendar": "TARGET",
+              "payment_convention": "ModifiedFollowing", "schedule": ["2028-01-20", "2028-07-20", "2029-01-20"]}
+    inputs = {"valuation_date": "2026-01-15", "settlement_date": "2026-01-15", "include_settlement_date_flows": False,
+              "currency": "EUR", "discount_curve": curve(0.024),
+              "legs": [{"type": "fixed", "payer": True, "rate": 0.0265, **common},
+                       {"type": "floating", "payer": False, "index": "EURIBOR_6M", "index_type": "term", "tenor": "6M",
+                        "fixing_days": 0, "fixings": {}, "index_convention": "Unadjusted", "end_of_month": False,
+                        "spread": 0.0, "gearing": 1, "forward_curve": curve(0.0272), **common}]}
+    framework = price({"adapter": "fixed_float_irs", "inputs": inputs})
+    independent = independent_value("fixed_float_irs", inputs)
+    last = framework["legs"][1]["cashflows"][-1]
+    assert last["payment_date"] == "2029-01-22"
+    assert math.isclose(framework["value"], independent["value"], abs_tol=1e-6)
+    assert math.isclose(last["amount"], independent["legs"][1]["cashflows"][-1]["amount"], abs_tol=1e-6)

@@ -1,0 +1,223 @@
+{
+ "reviewer": "Claude (test run for Tafara Kanyemba)",
+ "spend_usd": 0.0,
+ "results": [
+  {
+   "file": "k46_fixed_leg_thirty_360.xlsx",
+   "error": null,
+   "submission_id": "d07ac2efe8cc4933b2b575866bf5d367",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_leg_pv",
+   "model_name": "Fixed-rate cashflow leg discounted off a dated discount-factor curve",
+   "inference_error": null,
+   "cost_usd": 0.0832966,
+   "cached": true,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "36f9e926fbe146a2bfb99d546ff3f513",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "not_applicable": 2,
+    "passed": 25
+   },
+   "base_status": "passed",
+   "base_value": 604279.476241832,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 10.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true
+   },
+   "ok": true
+  },
+  {
+   "file": "k47_calendar_claimed_not_applied.xlsx",
+   "error": null,
+   "submission_id": "15287a67d943466cadca2cd249399033",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_leg_pv",
+   "model_name": "Fixed-rate cashflow stream (single fixed leg) discounted on a dated discount-factor curve",
+   "inference_error": null,
+   "cost_usd": 0.08995159999999999,
+   "cached": true,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "9b0d273c4ab54fbfaa72f57ea68ced57",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "failed": 1,
+    "not_applicable": 2,
+    "passed": 24
+   },
+   "base_status": "passed",
+   "base_value": 461001.6705664436,
+   "base_reason": "",
+   "excel_status": "failed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [
+    {
+     "id": "workbook_recalculation",
+     "reason": "461046.2380641126"
+    }
+   ],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 10.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true
+   },
+   "ok": true
+  },
+  {
+   "file": "k48_floating_leg_missing_past_fixing.xlsx",
+   "error": null,
+   "submission_id": "273d50f6eff84941b40f302b0ec7ae54",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "floating_leg_pv",
+   "model_name": "Term-index floating-rate cashflow stream (single leg PV)",
+   "inference_error": null,
+   "cost_usd": 0.1052446,
+   "cached": true,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "d8aad4174f654728a480f873b4095dc7",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "failed",
+   "counts": {
+    "failed": 10,
+    "passed": 4
+   },
+   "base_status": "failed",
+   "base_value": null,
+   "base_reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025",
+   "excel_status": null,
+   "excel_reason": null,
+   "independent_status": null,
+   "failed": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "notional_scaling",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "direction_reversal",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "discount_up",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "discount_down",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "projection_up",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "projection_down",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "zero_rates",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "negative_rates",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    },
+    {
+     "id": "spread_sensitivity",
+     "reason": "Missing JIBAR_3M-leg03M Actual/365 (Fixed) fixing for December 15th, 2025"
+    }
+   ],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 6.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true
+   },
+   "ok": true
+  },
+  {
+   "file": "k60_ten_year_quarterly_swap.xlsx",
+   "error": null,
+   "submission_id": "91b5cf14fe524a2aa873c0a2a607ea57",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "fixed_float_irs",
+   "model_name": "Fixed/floating interest rate swap (fixed leg vs JIBAR_3M term-index floating leg), net PV",
+   "inference_error": null,
+   "cost_usd": 0.1862502,
+   "cached": true,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "c13e73d093c8499baa6c94c6aa7ce3aa",
+   "pdf": true,
+   "pdf_error": null,
+   "validation_state": "completed",
+   "counts": {
+    "passed": 109
+   },
+   "base_status": "passed",
+   "base_value": 60356.376939116046,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "elapsed": 14.2,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true
+   },
+   "ok": true
+  }
+ ]
+}

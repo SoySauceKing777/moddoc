@@ -53,8 +53,27 @@ def citation(entry):
     """Researched content is printed as exactly that, with its sources."""
     if not isinstance(entry,dict) or entry.get('basis')!='researched': return ''
     refs=', '.join(str(r) for r in entry.get('evidence_refs') or [])
+    tail=entry.get('note') or 'not an implemented pricing path in this framework.'
     return ('<p class="source">Source-backed research'+((' ('+esc(refs)+')') if refs else '')
-            +'; not an implemented pricing path in this framework.</p>')
+            +'; '+esc(tail)+'</p>')
+
+
+def knowledge_block(k, key, heading):
+    """One researched subsection from the linked card, or nothing."""
+    entries=(k or {}).get(key) or []
+    if not entries: return ''
+    return ('<h2>'+esc(heading)+'</h2><p class="source">From the knowledge-graph card '
+            +esc(k.get('label'))+' ('+esc(k.get('basis_description'))+').</p>'+paras(entries))
+
+
+def knowledge_equations(k):
+    entries=(k or {}).get('equations') or []
+    if not entries: return ''
+    out=('<h2>Model equations from the knowledge graph</h2><p class="source">From the knowledge-graph card '
+         +esc(k.get('label'))+' ('+esc(k.get('basis_description'))+'). Reference material; the implemented calculation is stated above.</p>')
+    for equation in entries:
+        out+='<h3>'+esc(equation['name'])+'</h3>'+equation_html(equation)+f'<p>{esc(equation["interpretation"])}</p>'+citation(equation)
+    return out
 
 
 def paras(items): return ''.join('<p>'+esc(entry_text(item))+'</p>'+citation(item) for item in items)
@@ -75,35 +94,72 @@ def render(snapshot,toc_pages=None):
     title=d['title']; counts=v['counts']
     summary=[['Implemented model',d['scope']],['Identity evidence',d['identity']['basis']],
              ['Technical documentation',d['completeness']['technical']],
-             ['Documentation basis',{'implemented':'Implemented pricing path','researched':'Source-backed research; no pricing implementation','coverage_gap':'Coverage gap; no established methodology'}.get(d.get('content_basis'),'Implemented pricing path')],
+             ['Documentation basis',{'implemented':'Implemented pricing path','researched':'Source-backed research; no pricing implementation','coverage_gap':'Coverage gap; no established methodology',
+                                     'recipe':'Reviewer-approved QuantLib recipe; cross-checked within QuantLib'}.get(d.get('content_basis'),'Implemented pricing path')],
              ['Validation execution',v['state']],
              ['Test results',', '.join(f'{n} {s}' for s,n in counts.items())],['Review status','Draft; no model approval granted']]
     base=v['outputs'].get('base',{})
     if 'value' in base: summary.append(['Base valuation',f"{base['value']:,.8f} {base['currency']} ({base['sign_convention']})"])
+    lessons=(d.get('identity') or {}).get('lessons_version')
+    if lessons: summary.append(['Identification agent lessons',
+                                'none approved at the time' if lessons=='none' else f'version {lessons} (reviewer-approved)'])
     sections[0]=table(['Assessment','Result'],summary,[35,65])+'<p>'+esc(d['purpose'])+'</p>'
     if d['completeness']['gaps']:
         sections[0]+='<div class="notice">Documentation remains partial because the following information is unresolved: '+esc('; '.join(d['completeness']['gaps']))+'</div>'
     sections[1]=paras([d['purpose'],d['scope'],d['identity']['explanation'] or 'No model decision available.'])
     if d['identity']['evidence']:
         sections[1]+=table(['Workbook evidence','Observation'],[[f"{e['sheet']}!{e['cell']}",e['observation']] for e in d['identity']['evidence']],[27,73])
+    if d['identity'].get('notes'):
+        sections[1]+=paras(['Notes recorded at identification, for the reviewer: '+' '.join(d['identity']['notes'])])
+    kc=d.get('knowledge_card') or {}
+    link=kc.get('link') or {}
+    if kc.get('label'):
+        from model_documentation import LINK_DESCRIPTIONS
+        rows=[['Card',kc['label']],['How it was found',LINK_DESCRIPTIONS.get(link.get('basis'),'recorded at submission')],
+              ['Card revision',kc.get('revision')]]
+        if link.get('linked_by'): rows.append(['Linked by',f"{link['linked_by']} on {str(link.get('linked_at') or '')[:10]}"])
+        if kc.get('research_gaps'): rows.append(['Fields research has not established',', '.join(kc['research_gaps'])])
+        sections[1]+='<h2>Knowledge-graph card</h2>'+table(['Item','Value'],rows,[32,68])
+    else:
+        sections[1]+='<h2>Knowledge-graph card</h2><p>No knowledge-graph card documents this model.</p>'
+    k=d.get('knowledge')
     sections[2]=''
     for i,equation in enumerate(d['equations'],1):
         sections[2]+=f'<h2>{i}. {esc(equation["name"])}</h2>'+equation_html(equation)+f'<p>{esc(equation["interpretation"])}</p>'+citation(equation)
     if not d['equations']: sections[2]='<p>Equations have not been established for this model. The formula evidence is retained in the submission snapshot.</p>'
     if d.get('content_basis')!='researched':
         sections[2]+='<p class="source">Basis: cited workbook calculations, the versioned pricing and independent-valuation implementations, and the engine source listed in section 11.</p>'
-    sections[3]='<ol>'+''.join('<li>'+esc(entry_text(s))+citation(s)+'</li>' for s in d['methodology'])+'</ol><h2>Calibration and curve construction</h2><p>'+esc(d['calibration'])+'</p>'
+    sections[2]+=knowledge_equations(k)
+    sections[3]='<ol>'+''.join('<li>'+esc(entry_text(s))+citation(s)+'</li>' for s in d['methodology'])+'</ol>'
+    sections[3]+=knowledge_block(k,'methodology','Methodology described in the knowledge graph')
+    sections[3]+='<h2>Calibration and curve construction</h2><p>'+esc(d['calibration'])+'</p>'
+    sections[3]+=knowledge_block(k,'calibration','Calibration described in the knowledge graph')
+    sections[3]+=knowledge_block(k,'conventions','Conventions described in the knowledge graph')
     # Long vectors belong in their own row tables, not one over-height cell.
     scalars=[r for r in d['inputs'] if not isinstance(r['value'],(list,dict))]
-    sections[4]=table(['Parameter','Value','Unit / convention','Workbook source'],[[r['parameter'],r['value'],r['unit'],r['source']] for r in scalars],[29,24,22,25]) if scalars else '<p>No complete numeric specification is available.</p>'
+    cases=d.get('case_table')
+    if cases:
+        outcomes=', '.join(f'{n} {s}' for s,n in sorted(cases['outcomes'].items())) or 'none executed'
+        sections[4]=('<p>'+esc(f"This workbook carries {cases['cases']} cases in a table on {cases['sheet']} "
+                     f"(header row {cases['header_row']}). The full test catalogue, including the native Excel recalculation, "
+                     f"ran on the representative case {cases['representative']}, whose inputs are listed below. Every case "
+                     f"was then priced and compared with its declared value (column {cases['declared_column']})"
+                     + (f" and with the workbook's own computed value (column {cases['computed_column']})" if cases['computed_column'] else '')
+                     + f": {outcomes}. Each case is its own test in the case table group of the test results.")+'</p>')
+    else:
+        sections[4]=''
+    sections[4]+=table(['Parameter','Value','Unit / convention','Workbook source'],[[r['parameter'],r['value'],r['unit'],r['source']] for r in scalars],[29,24,22,25]) if scalars else '<p>No complete numeric specification is available.</p>'
     for row in d['inputs']:
         value=row['value']
         if not isinstance(value,(list,dict)): continue
         sections[4]+='<h2>'+esc(row['parameter'])+'</h2><p class="source">'+esc(row['source'])+'</p>'
         entries=list(value.items()) if isinstance(value,dict) else list(enumerate(value,1))
         sections[4]+=table(['Entry','Value'],entries or [['Empty object','Explicitly supplied; no fixing records']],[25,75])
+    # A lattice priced in the worker names itself, with the QuantLib it leaned on.
+    engine=('not run' if 'engine_version' not in base else 'QuantLib '+base['engine_version'] if base.get('engine','quantlib')=='quantlib'
+            else f"{base['engine']} (QuantLib {base['engine_version']})")
     sections[5]=table(['Implementation','Recorded value'],[['Workbook',snapshot['submission'].get('original_name')],
-                     ['Adapter',spec['adapter']],['Engine','QuantLib '+base.get('engine_version','not run')],
+                     ['Adapter',spec['adapter']],['Engine',engine],
                      ['Output quotation',d['output_measure']],['Mapped output cells',d['outputs']]], [32,68])
     outputs=[]
     for label in ('base','workbook'):
@@ -115,6 +171,8 @@ def render(snapshot,toc_pages=None):
         sections[5]+=table(['Payment date','Included','Cash flow','Discount factor','Signed PV'],
                           [[f['payment_date'],f['included'],f.get('amount'),f.get('discount_factor'),f['signed_pv']] for f in leg['cashflows']],[20,12,23,20,25])
     sections[6]='<h2>Assumptions</h2>'+paras(d['assumptions'])+'<h2>Limitations</h2>'+paras(d['limitations'])
+    sections[6]+=knowledge_block(k,'assumptions','Assumptions researched in the knowledge graph')
+    sections[6]+=knowledge_block(k,'limitations','Limitations researched in the knowledge graph')
     sections[7]=paras([d['validation_method'],v['approval_status']])+table(['Consistency policy','Definition'],[
         ['Policy identifier',v['numerical_policy']['id']],['Absolute tolerance',v['numerical_policy']['absolute']],
         ['Relative tolerance',v['numerical_policy']['relative']],['Scope',v['numerical_policy']['scope']],

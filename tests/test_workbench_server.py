@@ -270,6 +270,51 @@ def test_a_server_older_than_its_code_says_so(monkeypatch):
     assert server.stale_modules() == ["workbench_server.py"]
 
 
+def test_a_newly_approved_recipe_makes_the_server_stale(monkeypatch):
+    """The registry reads the recipes directory once, at start. A recipe
+    approved since then is code the server does not have, and the next POST
+    must say so exactly as it does for an edited module."""
+    import pricing_recipes as pr
+    monkeypatch.setattr(server, "_LOADED_RECIPES", None)
+    assert server.stale_modules() == []
+    pr.RECIPES_DIR.mkdir(parents=True, exist_ok=True)
+    (pr.RECIPES_DIR / "digital_option.json").write_text("{}", encoding="utf-8")
+    assert server.stale_modules() == ["pricing_recipes/digital_option.json"]
+    (pr.RECIPES_DIR / "digital_option.json").unlink()
+    assert server.stale_modules() == []
+
+
+def test_automatic_lesson_drafting_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("QM_LESSONS_AUTO", "0")
+    assert server.start_auto_drafting() is None
+
+
+def test_a_failing_drafting_tick_never_stops_the_timer(monkeypatch):
+    import workflow_api
+
+    class Locked:
+        def auto_draft_lessons(self):
+            raise RuntimeError("database is locked")
+    monkeypatch.setattr(workflow_api, "service", lambda: Locked())
+    assert server.auto_drafting_tick() == {}
+
+
+def test_the_drafting_timer_waits_then_checks_on_its_interval(monkeypatch):
+    import threading
+    monkeypatch.delenv("QM_LESSONS_AUTO_INTERVAL_MINUTES", raising=False)
+    slept, ticks, third = [], [], threading.Event()
+
+    def sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 3:
+            third.set()
+            threading.Event().wait()  # park the daemon thread for good
+    monkeypatch.setattr(server, "auto_drafting_tick", lambda: ticks.append(1) or {})
+    assert server.start_auto_drafting(sleep=sleep) is not None
+    assert third.wait(5)
+    assert slept == [server.AUTO_FIRST_CHECK_SECONDS, 900, 900] and len(ticks) == 2
+
+
 def test_deletion_maps_onto_the_archived_cli_delete():
     command = server.build_command("delete", query="Heston model",
                                    approver="A Reviewer", value="duplicate")
@@ -296,3 +341,32 @@ def test_a_deletion_refreshes_what_the_browser_renders(monkeypatch):
                                         approver="A Reviewer", value="")
     assert status == 200 and payload["exported"]
     assert calls[-1][-1] == "export"
+
+
+def test_the_view_is_re_exported_when_the_graph_is_newer_than_it(monkeypatch, tmp_path):
+    """A workbook upload writes a provisional card straight into the graph and
+    the research CLI writes it from outside the server; neither goes through
+    an action, so the export they should have triggered never ran and the
+    cards tabs showed a five-card graph that held thirteen."""
+    import os
+    view = tmp_path / "quant_model_view.json"
+    draft = tmp_path / "models_draft.ttl"
+    approved = tmp_path / "models_approved.ttl"
+    log = tmp_path / "research_log.jsonl"
+    monkeypatch.setattr(server.mg, "VIEW_JSON_PATH", view)
+    monkeypatch.setattr(server, "_EXPORT_SOURCES", (draft, approved, log))
+    calls = []
+    monkeypatch.setattr(server.subprocess, "run",
+                        lambda command, **kwargs: (calls.append(command), _completed(command, stdout="ok"))[1])
+    # No export yet: it runs.
+    draft.write_text("graph", encoding="utf-8")
+    assert server.ensure_view_export() and calls[-1][1:] == ["model_graph.py", "export"]
+    # Now the export is newer than every source: nothing runs.
+    view.write_text("{}", encoding="utf-8")
+    os.utime(draft, (1, 1))
+    assert not server.ensure_view_export() and len(calls) == 1
+    # The graph changes by any route: the next request re-exports.
+    draft.write_text("graph again", encoding="utf-8")
+    os.utime(draft, None)
+    os.utime(view, (1, 1))
+    assert server.ensure_view_export() and len(calls) == 2

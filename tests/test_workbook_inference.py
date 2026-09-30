@@ -175,8 +175,6 @@ def test_agent_failure_is_explicit_retryable_and_never_falls_back(inspected, tmp
     {"adapter": "unregistered", "candidate_adapters": ["unregistered"]},
     {"evidence": [{"sheet": "Calculation", "cell": "Z900", "observation": "Invented"}]},
     {"evidence": [{"sheet": "Calculation", "cell": "B5", "observation": "Currency"}]},
-    {"input_mappings": [{"parameter": "spot", "sheet": "Calculation", "cell": "B5"},
-                        {"parameter": "spot", "sheet": "Calculation", "cell": "B2"}]},
     {"status": "unsupported"},
     {"status": "ambiguous"},
     {"evidence": "not a list"},
@@ -222,6 +220,28 @@ def test_truncated_evidence_cannot_produce_an_automatic_match(inspected):
     assert any("truncated" in m for m in checked["missing_information"])
     # Demoted, so it can no longer bind without a named reviewer.
     assert wi.IDENTITY_BASIS[checked["status"]] == "presumed"
+
+
+def test_an_unsupported_models_inputs_are_kept_under_their_own_names(inspected):
+    """No adapter names the inputs of a model nobody implements, so the agent
+    names them; the pricer search prices from exactly those cells. A model
+    that IS registered still maps registered names only."""
+    request = wi.make_request(inspected)
+    unsupported = decision(status="unsupported", adapter=None, candidate_adapters=[],
+                           model_name="Overnight-compounded swap",
+                           input_mappings=[{"parameter": "currency", "sheet": "Calculation", "cell": "B5"},
+                                           {"parameter": "compounding_spread", "sheet": "Calculation", "cell": "B3"},
+                                           {"parameter": "Not A Name", "sheet": "Calculation", "cell": "B2"}])
+    validated = wi.validate_decision(unsupported, request)
+    assert [m["parameter"] for m in validated["input_mappings"]] == ["currency", "compounding_spread"]
+    assert any("Not A Name" in r for r in validated["rejected_mappings"])
+    applied = wi.apply_inference(inspected, {"decision": validated})
+    assert applied["pricer_search_available"] is True and applied["pricing_readiness"] == "blocked"
+    assert applied["suggested_inputs"]["compounding_spread"]["value"] == .075
+    assert applied["suggested_inputs"]["compounding_spread"]["proposed_by"] == "agent"
+    assert applied["specification"]["inputs"] == {}
+    identified = decision(input_mappings=[{"parameter": "compounding_spread", "sheet": "Calculation", "cell": "B3"}])
+    assert wi.validate_decision(identified, request)["input_mappings"] == []
 
 
 def test_unsupported_model_is_named_without_becoming_executable(inspected, tmp_path, monkeypatch):
@@ -370,3 +390,194 @@ def test_distinct_workbooks_do_not_queue_behind_each_others_agent_calls(inspecte
     for t in threads: t.join(timeout=30)
     assert all(r is not None and "error" not in r for r in results)
     assert results[0]["id"] != results[1]["id"]
+
+
+# ---------------------------------------------------------------------------
+# Failures that are bad luck, and commentary that is not a blocker. A Black-76
+# submission lost its whole identity because the agent ran out of turns once;
+# four complete, fully priced submissions read as "blocked" because the agent's
+# hedged notes were promoted to pricing blockers.
+# ---------------------------------------------------------------------------
+
+def test_a_transient_agent_failure_is_retried_once(inspected, tmp_path, monkeypatch):
+    calls = []
+
+    def flaky(request, config):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("Claude Code returned an error result: Reached maximum number of turns (3)")
+        return {"decision": decision(), "cost_usd": .03, "turns": 1}
+
+    monkeypatch.setattr(wi, "call_agent", flaky)
+    record = wi.infer(inspected, Store(tmp_path / "s.sqlite"))
+    assert "error" not in record and record["attempts"] == 2
+    assert len(calls) == 2
+
+
+def test_a_failure_that_is_a_finding_is_not_retried(inspected, tmp_path, monkeypatch):
+    calls = []
+
+    def broken(request, config):
+        calls.append(1)
+        raise RuntimeError("Invalid API key")
+
+    monkeypatch.setattr(wi, "call_agent", broken)
+    record = wi.infer(inspected, Store(tmp_path / "s.sqlite"))
+    assert "Invalid API key" in record["error"] and len(calls) == 1
+    assert wi.transient(TimeoutError()) and wi.transient(RuntimeError("api 529 overloaded"))
+    assert not wi.transient(RuntimeError("Agent returned an invalid decision shape"))
+
+
+def test_an_identified_models_notes_are_kept_for_the_reviewer_but_never_block(inspected, tmp_path, monkeypatch):
+    note = "No holiday calendar is stated, though none is needed for a closed form."
+    provide(monkeypatch, decision(missing_information=[note]))
+    result = wi.apply_inference(inspected, wi.infer(inspected, Store(tmp_path / "s.sqlite")))
+    assert note not in result["pricing_blockers"]
+    assert result["agent_notes"] == [note]
+    # Real gaps still come from the framework's own requirements check.
+    assert "Missing input: legs" in result["pricing_blockers"]
+
+
+def test_the_prompt_asks_for_the_output_measure_fields():
+    """Without them the native recalculation cannot be compared, and the agent
+    was leaving them unmapped as 'descriptive metadata'."""
+    for field in ("currency", "unit", "quotation_basis", "sign_convention"):
+        assert field in wi.SYSTEM_PROMPT
+    assert "Excel recalculation" in wi.SYSTEM_PROMPT
+
+
+def test_an_option_type_written_in_any_case_is_the_option_type(tmp_path, monkeypatch):
+    """"Put" was accepted by the label scan and refused by the validator."""
+    from workbook_specification import make_specification
+    wb = Workbook(); s = wb.active; s.title = "Calc"
+    rows = [("valuation date", datetime(2026, 3, 31)), ("expiry date", datetime(2026, 12, 31)),
+            ("delivery date", datetime(2027, 1, 5)), ("forward", 72.4), ("strike", 70.0),
+            ("volatility", 0.31), ("discount factor", 0.9412), ("option type", "Put"),
+            ("currency", "USD"), ("day count", "Actual365Fixed")]
+    for row, (label, value) in enumerate(rows, 1):
+        s.cell(row, 1, label); s.cell(row, 2, value)
+    s["D1"] = "=B7*(B5*NORM.S.DIST(-1,TRUE)-B4*NORM.S.DIST(-1.2,TRUE))"
+    path = tmp_path / "put.xlsx"; wb.save(path)
+    inspected = inspect_workbook(path)
+    assert inspected["suggested_inputs"]["option_type"]["value"] == "Put"
+    spec = make_specification(inspected, "black_forward")
+    assert spec["inputs"]["option_type"] == "put"
+    assert spec["input_issues"] == []
+
+
+# ---------------------------------------------------------------------------
+# A parameter proposed twice. An unnamed vanilla swap failed identification
+# twice in a row on "Duplicate input_mappings parameter": its legs each carry a
+# notional and a day count, in two cells holding the same value. A duplicate is
+# a mapping question, never grounds to discard the identity.
+# ---------------------------------------------------------------------------
+
+def test_the_same_cell_proposed_twice_is_one_proposal(inspected):
+    same = [{"parameter": "currency", "sheet": "Calculation", "cell": "B5"}] * 2
+    checked = wi.validate_decision(decision(input_mappings=same), wi.make_request(inspected))
+    assert checked["input_mappings"] == same[:1]
+    assert checked["rejected_mappings"] == []
+
+
+def test_two_cells_with_the_same_value_keep_the_first(tmp_path):
+    """The swap's shape: each leg states the notional, and they agree."""
+    wb = Workbook(); s = wb.active; s.title = "Trade"
+    s["A1"], s["B1"], s["C1"] = "notional", 10000000, 10000000
+    s["A2"], s["B2"] = "currency", "ZAR"
+    s["A3"], s["B3"] = "net value", "=B1-C1"
+    path = tmp_path / "legs.xlsx"; wb.save(path)
+    request = wi.make_request(inspect_workbook(path))
+    checked = wi.validate_decision(decision(
+        evidence=[{"sheet": "Trade", "cell": "B1", "observation": "notional"},
+                  {"sheet": "Trade", "cell": "B3", "observation": "net value"}],
+        input_mappings=[{"parameter": "notional", "sheet": "Trade", "cell": "B1"},
+                        {"parameter": "notional", "sheet": "Trade", "cell": "C1"},
+                        {"parameter": "currency", "sheet": "Trade", "cell": "B2"}],
+        output_mappings=[{"measure": "value", "sheet": "Trade", "cell": "B3"}]), request)
+    assert checked["status"] == "identified" and checked["adapter"] == "fixed_float_irs"
+    assert [(m["parameter"], m["cell"]) for m in checked["input_mappings"]] == [("notional", "B1"), ("currency", "B2")]
+    assert any("Trade!C1 as notional: duplicate of Trade!B1" in r for r in checked["rejected_mappings"])
+
+
+def test_conflicting_proposals_are_both_dropped_and_the_identity_stands(inspected):
+    conflicting = [{"parameter": "spot", "sheet": "Calculation", "cell": "B5"},
+                   {"parameter": "spot", "sheet": "Calculation", "cell": "B2"},
+                   {"parameter": "currency", "sheet": "Calculation", "cell": "B5"}]
+    checked = wi.validate_decision(decision(input_mappings=conflicting), wi.make_request(inspected))
+    assert checked["status"] == "identified"
+    assert [m["parameter"] for m in checked["input_mappings"]] == ["currency"]
+    assert sum("spot" in r and "neither is kept" in r for r in checked["rejected_mappings"]) == 2
+
+
+def test_a_decision_that_breaks_the_contract_is_asked_again_once(inspected, tmp_path, monkeypatch):
+    answers = [decision(evidence=[{"sheet": "Calculation", "cell": "Z900", "observation": "Invented"}]), decision()]
+    calls = []
+
+    def provider(request, config):
+        calls.append(1)
+        return {"decision": answers[len(calls) - 1], "cost_usd": .03, "turns": 1}
+
+    monkeypatch.setattr(wi, "call_agent", provider)
+    record = wi.infer(inspected, Store(tmp_path / "s.sqlite"))
+    assert "error" not in record and record["attempts"] == 2 and len(calls) == 2
+
+
+def test_a_decision_that_breaks_the_contract_twice_is_an_honest_failure(inspected, tmp_path, monkeypatch):
+    bad = decision(evidence=[{"sheet": "Calculation", "cell": "Z900", "observation": "Invented"}])
+    calls = provide(monkeypatch, bad)
+    record = wi.infer(inspected, Store(tmp_path / "s.sqlite"))
+    assert "absent from the evidence" in record["error"] and len(calls) == 2
+
+
+def test_a_citation_inside_a_summarised_region_is_dropped_not_fatal(inspected):
+    """The evidence said the region exists without listing it: citing it is not
+    fabrication, but a value never shown cannot ground the identification."""
+    inspected["workbook_evidence"]["unreferenced_sheets"] = [
+        {"sheet": "Calculation", "cells": 500, "listed": 60, "range": "Z100:Z600", "note": "sampled"}]
+    cited = decision()["evidence"] + [{"sheet": "Calculation", "cell": "Z150", "observation": "market data"}]
+    checked = wi.validate_decision(decision(evidence=cited), wi.make_request(inspected))
+    assert checked["status"] == "identified"
+    assert [e["cell"] for e in checked["evidence"]] == ["F11", "G11", "B16"]
+    assert any("Z150" in r and "summarised" in r for r in checked["rejected_mappings"])
+    beyond = decision()["evidence"] + [{"sheet": "Calculation", "cell": "Z900", "observation": "invented"}]
+    with pytest.raises(wi.InferenceError, match="absent from the evidence"):
+        wi.validate_decision(decision(evidence=beyond), wi.make_request(inspected))
+
+
+def test_an_empty_case_cell_can_be_cited_as_the_gap_but_not_mapped(tmp_path):
+    """A case table with a row missing its volatility lost its whole
+    identification when the agent cited the empty cell as the reason."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Book"
+    for row, (label, value) in enumerate([("valuation date", datetime(2026, 1, 2)), ("currency", "USD"),
+                                          ("day count", "Actual365Fixed")], 1):
+        sheet.cell(row, 1, label); sheet.cell(row, 2, value)
+    for c, header in enumerate(["Spot", "Strike", "Volatility", "Risk free rate", "Dividend yield",
+                                "Expiry date", "Option type", "Model value", "Declared value"], 1):
+        sheet.cell(5, c, header)
+    for r, vol in ((6, 0.2), (7, None)):
+        for c, value in enumerate([100, 100, vol, 0.05, 0.0, datetime(2027, 1, 2), "call"], 1):
+            if value is not None: sheet.cell(r, c, value)
+        sheet.cell(r, 8, f"=A{r}*NORM.S.DIST(C{r},TRUE)")
+        if vol: sheet.cell(r, 9, 10.45)
+    path = tmp_path / "broken_row.xlsx"
+    book.save(path)
+    request = wi.make_request(inspect_workbook(path))
+    choice = {"status": "identified", "model_name": "Black-Scholes-Merton", "adapter": "black_scholes_merton",
+              "candidate_adapters": ["black_scholes_merton"], "explanation": "Per-trade BSM table.",
+              "evidence": [{"sheet": "Book", "cell": "H6", "observation": "BSM formula"},
+                           {"sheet": "Book", "cell": "C7", "observation": "Row 7 has no volatility"}],
+              "missing_information": [],
+              "input_mappings": [{"parameter": "currency", "sheet": "Book", "cell": "B2"},
+                                 {"parameter": "volatility", "sheet": "Book", "cell": "C7"}],
+              "output_mappings": [{"measure": "value", "sheet": "Book", "cell": "H6"}]}
+    checked = wi.validate_decision(choice, request)
+    assert checked["status"] == "identified" and len(checked["evidence"]) == 2
+    assert [m["parameter"] for m in checked["input_mappings"]] == ["currency"]
+    assert any("Book!C7 as volatility" in r for r in checked["rejected_mappings"])
+
+
+def test_the_prompt_explains_blank_cells_and_the_evidence_summaries():
+    for phrase in ("type blank", "unreferenced_sheets", "case_rows"):
+        assert phrase in wi.SYSTEM_PROMPT

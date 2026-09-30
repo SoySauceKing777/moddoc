@@ -12,6 +12,28 @@ MISSING_TEXT = frozenset({'', 'not supplied', 'not available', 'missing', 'n/a',
 DAY_COUNTS = ('Actual365Fixed', 'Actual360', 'Thirty360BondBasis')
 CALENDARS = ('NullCalendar', 'SouthAfrica', 'TARGET', 'UnitedKingdom', 'UnitedStatesSettlement')
 CONVENTIONS = ('Following', 'ModifiedFollowing', 'Preceding', 'Unadjusted')
+# Lattice-option vocabulary. A futures-style premium is margined daily and
+# never discounted; an up-front premium is. The smoothing names the one the
+# validated Murex implementation uses: Black-76 in place of the last step.
+EXERCISE_STYLES = ('american', 'european')
+PREMIUM_STYLES = ('futures_style', 'upfront')
+SMOOTHINGS = ('none', 'black76_step_n_minus_1')
+STEP_RANGE = (2, 5000)
+# Rates and volatilities are decimals. A workbook storing 5 for 5% priced a
+# nonsense 36.99 in a stress run, independently "confirmed" because both sides
+# read the same wrong input - so a value past these bounds is refused, never
+# rescaled. 100% a year for a rate and 500% for a volatility are well beyond
+# any market this framework prices.
+RATE_BOUND = 1.0
+VOLATILITY_BOUND = 5.0
+
+
+def percent_issue(value, bound):
+    """Why `value` cannot be a decimal rate or volatility, or None."""
+    if not numeric(value) or abs(value) <= bound: return None
+    return f'{value:g} looks like a percentage; a decimal is required ({value / 100:g} for {value:g}%)'
+# Stored as text in a workbook, matched without regard to case.
+LOWERCASE_CHOICES = ('option_type', 'exercise_style', 'premium_style', 'terminal_smoothing')
 CURVE_FIELDS = {'type', 'rate', 'day_count', 'interpolation', 'dates', 'discount_factors'}
 LEG_FIELDS = {'type', 'payer', 'notional', 'schedule', 'day_count', 'calendar', 'payment_convention',
               'rate', 'index', 'index_type', 'tenor', 'fixing_days', 'fixings', 'spread', 'gearing',
@@ -152,16 +174,18 @@ def flatten_inputs(data, prefix=''):
     return result
 
 
-def validate_inputs(adapter, inputs):
+def validate_inputs(adapter, inputs, entry=None):
     """Full type/domain checks, separate from presence-only adapter requirements.
 
     Typed checks dispatch on the adapter's family. A family with no registered
     checks gets presence checks only: absent domain validation is a coverage
     gap the documentation reports, never grounds to invent an input failure.
+    `entry` stands in for the registry while a candidate recipe is dry-run.
     """
-    from pricing_engine import ADAPTERS, family_of, requirements
-    issues = requirements(adapter, inputs)
-    if adapter not in ADAPTERS: return issues
+    from pricing_engine import ADAPTERS, requirements
+    entry = entry or ADAPTERS.get(adapter)
+    issues = requirements(adapter, inputs, entry=entry)
+    if entry is None: return issues
     def problem(path, text): issues.append(f'{path}: {text}')
     def iso(value, path):
         try: return date.fromisoformat(value)
@@ -173,11 +197,14 @@ def validate_inputs(adapter, inputs):
         return True
     def choice(value, path, options):
         if value not in options: problem(path, 'expected ' + ', '.join(options))
+    def decimal(value, path, bound=RATE_BOUND):
+        issue = percent_issue(value, bound)
+        if issue: problem(path, issue)
     def curve(data, path):
         if not isinstance(data, dict): problem(path, 'curve object required'); return
         choice(data.get('day_count'), path+'.day_count', DAY_COUNTS)
         if data.get('type') == 'flat_continuous':
-            number(data.get('rate'), path+'.rate')
+            number(data.get('rate'), path+'.rate'); decimal(data.get('rate'), path+'.rate')
             return
         choice(data.get('interpolation'), path+'.interpolation', ('log_linear_discount',))
         dates, factors = data.get('dates'), data.get('discount_factors')
@@ -189,7 +216,8 @@ def validate_inputs(adapter, inputs):
         if dates[0] != inputs.get('valuation_date') or factors[0] != 1: problem(path, 'first node must be valuation_date with factor 1')
     asof = iso(inputs.get('valuation_date'), 'valuation_date')
     def swap_checks():
-        choice(inputs.get('currency'), 'currency', ('ZAR', 'EUR', 'USD', 'GBP'))
+        from pricing_engine import SWAP_CURRENCIES
+        choice(inputs.get('currency'), 'currency', SWAP_CURRENCIES)
         settlement = iso(inputs.get('settlement_date'), 'settlement_date')
         if asof and settlement and settlement < asof: problem('settlement_date', 'precedes valuation_date')
         if type(inputs.get('include_settlement_date_flows')) is not bool: problem('include_settlement_date_flows', 'Boolean required')
@@ -212,8 +240,9 @@ def validate_inputs(adapter, inputs):
             notionals = notionals if isinstance(notionals, list) else [notionals]
             if len(notionals) not in (1, len(schedule)-1): problem(path+'.notional', 'notional count differs from accrual periods')
             for value in notionals: number(value, path+'.notional', positive=True)
-            if leg.get('type') == 'fixed': number(leg.get('rate'), path+'.rate')
+            if leg.get('type') == 'fixed': number(leg.get('rate'), path+'.rate'); decimal(leg.get('rate'), path+'.rate')
             elif leg.get('type') == 'floating':
+                decimal(leg.get('spread'), path+'.spread')
                 choice(leg.get('index_type', 'term'), path+'.index_type', ('term',))
                 if missing(leg.get('index')): problem(path+'.index', 'reference index required')
                 if not re.fullmatch(r'[1-9]\d*[DWMY]', str(leg.get('tenor', ''))): problem(path+'.tenor', 'positive D/W/M/Y tenor required')
@@ -231,16 +260,58 @@ def validate_inputs(adapter, inputs):
         for key in ('spot', 'strike', 'forward', 'discount_factor', 'domestic_discount_factor', 'foreign_discount_factor'):
             if key in inputs: number(inputs[key], key, positive=True)
         for key in ('risk_free_rate', 'dividend_yield', 'domestic_rate', 'foreign_rate'):
-            if key in inputs: number(inputs[key], key)
+            if key in inputs: number(inputs[key], key); decimal(inputs[key], key)
         number(inputs.get('volatility'), 'volatility', nonnegative=True)
+        decimal(inputs.get('volatility'), 'volatility', VOLATILITY_BOUND)
         choice(inputs.get('option_type'), 'option_type', ('call', 'put'))
         expiry = iso(inputs.get('expiry_date'), 'expiry_date')
         delivery = iso(inputs.get('delivery_date', inputs.get('expiry_date')), 'delivery_date')
         if asof and expiry and expiry < asof: problem('expiry_date', 'precedes valuation_date')
         if expiry and delivery and delivery < expiry: problem('delivery_date', 'precedes expiry_date')
-    checks = {'interest_rate_swap': swap_checks, 'black_scholes': option_checks}.get(family_of(adapter))
+    def tree_checks():
+        option_checks()
+        number(inputs.get('risk_free_rate'), 'risk_free_rate')
+        choice(inputs.get('exercise_style'), 'exercise_style', EXERCISE_STYLES)
+        choice(inputs.get('premium_style'), 'premium_style', PREMIUM_STYLES)
+        choice(inputs.get('terminal_smoothing'), 'terminal_smoothing', SMOOTHINGS)
+        steps = inputs.get('steps')
+        if type(steps) is not int or not STEP_RANGE[0] <= steps <= STEP_RANGE[1]:
+            problem('steps', f'integer between {STEP_RANGE[0]} and {STEP_RANGE[1]} required')
+    def recipe_checks():
+        from pricing_recipes import validate_recipe_inputs
+        issues.extend(validate_recipe_inputs(entry['recipe'], inputs))
+    checks = {'interest_rate_swap': swap_checks, 'black_scholes': option_checks, 'binomial_tree': tree_checks,
+              'recipe': recipe_checks}.get(entry['family'])
     if checks: checks()
     return list(dict.fromkeys(issues))
+
+
+FX_RATE_INPUTS = ('domestic_rate', 'foreign_rate', 'rate_compounding')
+
+
+def normalise_values(values):
+    """Spellings a workbook stores that mean the same input.
+
+    "Put" is a put. The label scan accepted it in any case, the validator
+    then refused it, and a correctly identified Black-76 submission lost
+    every numerical test to a capital letter. The same for every stored
+    choice, and for a step count Excel hands over as the float 30.0.
+    """
+    values = dict(values)
+    for key in LOWERCASE_CHOICES:
+        if isinstance(values.get(key), str):
+            values[key] = values[key].strip().lower()
+    if type(values.get('steps')) is float and values['steps'].is_integer():
+        values['steps'] = int(values['steps'])
+    return values
+
+
+def case_inputs(adapter, constants, row_values):
+    """One case of a case table: the workbook's constants overlaid with the
+    row's own values, normalised and cut to what the adapter prices from."""
+    from pricing_engine import ADAPTERS
+    relevant = set(ADAPTERS.get(adapter, {}).get('required', ())) | set(FX_RATE_INPUTS)
+    return {k: v for k, v in normalise_values({**constants, **row_values}).items() if k in relevant}
 
 
 def make_specification(inspection, adapter, structured_mappings=()):
@@ -249,6 +320,7 @@ def make_specification(inspection, adapter, structured_mappings=()):
     structured, sources, rejected = extract_structured(inspection['workbook_evidence'], structured_mappings,
                                                        family_of(adapter) if adapter else None)
     values.update(structured)
+    values = normalise_values(values)
     provenance = {k: {**v, 'status': 'derived' if v.get('derived') else 'supplied'}
                   for k, v in inspection.get('suggested_inputs', {}).items() if k in values}
     provenance.update(sources)

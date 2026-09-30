@@ -405,6 +405,10 @@ def build_model_graph(record: dict, *, shared_pool: Optional[dict] = None) -> tu
                 if concept is not None:
                     graph.add((item_uri, QF.concept, concept))
 
+    # Which registered pricing adapters implement this model - the explicit,
+    # reviewer-made link between the knowledge graph and the pricing engine.
+    _write_pricing_links(graph, uri, record.get("pricing_links") or [])
+
     # Gap markers, sorted so the serialization cannot churn.
     for field in sorted(set(record.get("not_determined") or ())):
         graph.add((uri, QF.fieldNotDetermined, Literal(field)))
@@ -548,6 +552,9 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
         record.update(uri=str(uri), model_uri=str(uri), local_name=str(uri).rsplit("#", 1)[-1],
                       review_status=(_one(graph, uri, QF.reviewStatus) or "").rsplit("#", 1)[-1])
         record["approved_by"] = _one(graph, uri, QF.approvedBy)
+        # The triples are the source of truth for links: a link is added or
+        # moved without rewriting the card, so the payload may predate it.
+        record["pricing_links"] = read_pricing_links(graph, uri)
         # Enrich projected node URIs for the existing graph UI.
         for field in ms.LIST_FIELDS:
             for item in record.get(field, []):
@@ -639,7 +646,29 @@ def read_record(graph: Graph, uri: URIRef) -> dict:
                 entry["diagnostics"] = {"error": "invalid_diagnostics_json"}
         provenance[field] = entry
     record["field_provenance"] = provenance
+    record["pricing_links"] = read_pricing_links(graph, uri)
     return record
+
+
+def read_pricing_links(graph: Graph, uri) -> list[dict]:
+    """The adapters linked to a model, each with who linked it and when."""
+    links = []
+    for raw in graph.objects(uri, QF.pricingLink):
+        try:
+            link = json.loads(str(raw))
+        except json.JSONDecodeError:
+            continue
+        if isinstance(link, dict) and link.get("adapter"):
+            links.append(link)
+    return sorted(links, key=lambda one: one["adapter"])
+
+
+def _write_pricing_links(graph: Graph, uri, links: list[dict]) -> None:
+    graph.remove((uri, QF.implementedByAdapter, None))
+    graph.remove((uri, QF.pricingLink, None))
+    for link in sorted(links, key=lambda one: one["adapter"]):
+        graph.add((uri, QF.implementedByAdapter, Literal(link["adapter"])))
+        graph.add((uri, QF.pricingLink, Literal(json.dumps(link, sort_keys=True))))
 
 
 def all_models(graph: Graph) -> list[URIRef]:
@@ -945,6 +974,59 @@ def set_gap(label: str, fields: Iterable[str], *, kind: str = "not_determined",
             "review_status": result["review_status"], "issues": result["issues"]}
 
 
+def link_adapter(label: str, adapter: str, *, linked_by: str, unlink: bool = False) -> dict:
+    """Record, move or remove the link between a model and a pricing adapter.
+
+    The link is what tells the workflow which researched card documents a
+    priced model. It used to be inferred from an exact name match, and none
+    of the researched cards matched: "Black-Scholes Model" is not
+    "Black-Scholes-Merton", so the documentation was written from an empty
+    placeholder while fourteen researched fields sat unused.
+
+    An adapter implements one model, so linking it here moves it away from
+    wherever it was linked before, and the move is logged. A model may be
+    implemented by several adapters. The link is written to every partition
+    the model lives in, without rewriting the card, so an approved record
+    stays exactly as it was approved.
+    """
+    from pricing_engine import ADAPTERS
+    label = " ".join(str(label or "").split())
+    if adapter not in ADAPTERS:
+        return {"ok": False, "error": f"unknown pricing adapter {adapter!r}"}
+    if not linked_by or not linked_by.strip():
+        return {"ok": False, "error": "a reviewer must be named"}
+    partitions = (("draft", load_draft(), write_draft), ("approved", load_approved(), write_approved))
+    targets = {partition: {uri for uri in graph.subjects(RDFS.label, Literal(label))
+                           if (uri, RDF.type, QF.QuantitativeModel) in graph}
+               for partition, graph, _ in partitions}
+    if not any(targets.values()):
+        return {"ok": False, "error": f"no model named {label!r}"}
+
+    link = {"adapter": adapter, "linked_by": linked_by.strip(),
+            "linked_at": datetime.now(timezone.utc).isoformat()}
+    moved_from: list[str] = []
+    for partition, graph, writer in partitions:
+        changed = False
+        for uri in all_models(graph):
+            links = read_pricing_links(graph, uri)
+            kept = [one for one in links if one["adapter"] != adapter]
+            if uri in targets[partition] and not unlink:
+                kept.append(link)
+            elif len(kept) != len(links) and uri not in targets[partition]:
+                moved_from.append(_label_of(graph, uri))
+            if kept != links:
+                _write_pricing_links(graph, uri, kept)
+                changed = True
+        if changed:
+            writer(graph)
+    moved_from = sorted(set(moved_from))
+    append_research_log({"action": "unlink-adapter" if unlink else "link-adapter",
+                         "model": label, "adapter": adapter, "linked_by": linked_by.strip(),
+                         "moved_from": moved_from or None})
+    return {"ok": True, "model": label, "adapter": adapter, "linked": not unlink,
+            "moved_from": moved_from}
+
+
 DELETED_DIR_NAME = "deleted_models"
 
 
@@ -1192,6 +1274,12 @@ def build_parser():
                      help="why the field is empty, printed beside the gap")
     gap.add_argument("--entered-by", default="",
                      help="reviewer declaring the gap; required with --reason")
+    link = sub.add_parser(
+        "link-adapter", help="link a model to the pricing adapter that implements it")
+    link.add_argument("model")
+    link.add_argument("adapter")
+    link.add_argument("--linked-by", required=True)
+    link.add_argument("--unlink", action="store_true")
     delete = sub.add_parser(
         "delete", help="remove a model from both partitions (archived first)")
     delete.add_argument("model")
@@ -1242,6 +1330,12 @@ def main() -> None:
             kind="not_applicable" if args.applicable else "not_determined",
             clear=args.clear, reason=args.reason, entered_by=args.entered_by,
         )
+        print(json.dumps(result, indent=2))
+        raise SystemExit(0 if result.get("ok") else 1)
+
+    if args.command == "link-adapter":
+        result = link_adapter(args.model, args.adapter, linked_by=args.linked_by,
+                              unlink=args.unlink)
         print(json.dumps(result, indent=2))
         raise SystemExit(0 if result.get("ok") else 1)
 

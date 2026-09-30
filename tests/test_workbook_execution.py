@@ -485,3 +485,199 @@ def test_truncated_provenance_traces_are_reported_not_silent():
     visited = trace_output(inspection, {"sheet": "S", "cell": "A1"}, notes)
     assert ("S", "A1") in visited
     assert notes and "were not traced" in notes[0] and "B1:AZ9999" in notes[0]
+
+
+def test_a_workbook_excel_cannot_open_is_the_submissions_fault_not_the_environments(tmp_path, monkeypatch):
+    """openpyxl read the file; Excel refused it (a reserved defined name such as
+    R, with the repair prompt suppressed). "Rerun when resolved" sent a reviewer
+    to rerun it forever; it is a workbook fault with an action."""
+    import json
+    import win32com.client
+    from workbook_execution import _excel_worker
+
+    book = Workbook(); book.active["A1"] = 1; path = tmp_path / "bad.xlsx"; book.save(path)
+
+    class FakeWorkbooks:
+        def Open(self, *args, **kwargs):
+            raise RuntimeError("Open method of Workbooks class failed")
+
+    class FakeExcel:
+        Workbooks = FakeWorkbooks()
+        Hwnd = 0
+        Iteration = False
+        def Quit(self): pass
+
+    monkeypatch.setattr(win32com.client, "DispatchEx", lambda name: FakeExcel())
+    with pytest.raises(ValueError, match="Excel could not open the submitted workbook"):
+        _excel_worker({"path": str(path), "binding": {"input_cells": {}, "output_cells": {}},
+                       "inputs": {}, "timeout": 5})
+
+
+# ---------------------------------------------------------------------------
+# Repeated formula shapes. A lattice is one shape copied a thousand times;
+# sending every copy spent a whole agent budget on reading in a stress run.
+# ---------------------------------------------------------------------------
+
+def test_a_computed_result_column_is_not_a_second_declared_column(tmp_path):
+    """A case table with a live "Model value" formula column beside a stored
+    "Declared value" column: the formulas are the workbook computing each case,
+    not the developer's claim, and must not be read as declared outputs."""
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Book"
+    sheet["A1"], sheet["B1"] = "valuation date", "2026-01-02"
+    for c, header in enumerate(["Trade", "Spot", "Strike", "Volatility", "Model value", "Declared value"], 1):
+        sheet.cell(3, c, header)
+    for r, (spot, strike, vol, declared) in enumerate([(100, 95, .2, 9.1), (100, 105, .25, 6.2)], 4):
+        sheet.cell(r, 1, f"T-{r}")
+        sheet.cell(r, 2, spot); sheet.cell(r, 3, strike); sheet.cell(r, 4, vol)
+        sheet.cell(r, 5, f"=B{r}-C{r}+D{r}")
+        sheet.cell(r, 6, declared)
+    path = tmp_path / "book.xlsx"
+    book.save(path)
+    (table,) = inspect_workbook(path)["case_tables"]
+    assert table["declared_column"] == "F" and table["duplicate_declared"] == []
+    assert table["computed_columns"] == ["E"]
+    assert [row["declared"] for row in table["rows"]] == [9.1, 6.2]
+    assert not any("not a number" in b for row in table["rows"] for b in row["blockers"])
+
+
+def test_a_formula_shape_is_its_references_relative_to_its_cell():
+    from workbook_execution import formula_pattern
+    assert formula_pattern("=A3*(1+$B$1)^3", 3, 2) == "=R[0]C[-1]*(#+R1C2)^#"
+    assert formula_pattern("=A4*(1+$B$1)^4", 4, 2) == formula_pattern("=A3*(1+$B$1)^3", 3, 2)
+    assert formula_pattern("='Leg 3M'!L9+Curves!B$2", 1, 1) == "='Leg 3M'!R[8]C[11]+Curves!R2C[1]"
+    assert formula_pattern("=SUM(B3:B42)", 1, 5) == "=SUM(R[2]C[-3]:R[41]C[-3])"
+
+
+def test_a_repeated_formula_shape_is_sent_once_with_its_count(tmp_path):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Grid"
+    sheet["A1"], sheet["B1"] = "Rate", 0.05
+    for r in range(3, 43):
+        sheet[f"A{r}"], sheet[f"B{r}"] = r, f"=A{r}*(1+$B$1)^{r}"
+    sheet["D1"], sheet["E1"] = "Total", "=SUM(B3:B42)"
+    path = tmp_path / "grid.xlsx"
+    book.save(path)
+    result = inspect_workbook(path)
+    evidence = result["workbook_evidence"]
+    (shape,) = evidence["repeated_formulas"]
+    assert shape["count"] == 40 and shape["range"] == "B3:B42" and shape["examples"] == ["B3", "B4", "B42"]
+    assert shape["pattern"] == "=R[0]C[-1]*(#+R1C2)^#"
+    cells = {c["cell"] for c in evidence["cells"]}
+    assert {"B3", "B4", "B42", "E1", "A20"} <= cells, "every stored value and each distinct formula stays"
+    assert "B20" not in cells and evidence["summarised_cells"] == 37
+    assert not evidence["truncated"], "summarised is complete, not truncated"
+    assert len(result["formulas"]) == 41, "the tracer still walks every formula"
+
+
+def test_a_short_table_is_sent_cell_by_cell():
+    from workbook_execution import REPEAT_THRESHOLD, compact_evidence
+    gathered = [({"sheet": "S", "cell": f"B{r}", "value": f"=A{r}*2", "type": "f"}, False, r, 2)
+                for r in range(1, REPEAT_THRESHOLD)]
+    kept, repeated, summarised = compact_evidence(gathered)
+    assert len(kept) == REPEAT_THRESHOLD - 1 and repeated == [] and summarised == 0
+
+
+def test_a_fifty_step_lattice_fits_the_evidence_whole(tmp_path):
+    import importlib.util
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("stress", root / "samples" / "build_stress_workbooks.py")
+    stress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stress)
+    book = Workbook()
+    stress.k08_crr_put_european(book)
+    path = tmp_path / "tree.xlsx"
+    book.save(path)
+    evidence = inspect_workbook(path)["workbook_evidence"]
+    cells = {(c["sheet"], c["cell"]) for c in evidence["cells"]}
+    assert not evidence["truncated"] and len(evidence["cells"]) < 200
+    assert ("Tree", "B2") in cells and ("Inputs", "B30") in cells and ("Inputs", "B13") in cells
+    assert sum(s["count"] for s in evidence["repeated_formulas"]) > 1300
+
+
+def build_noise_first(tmp_path, *, pricer_reads_noise=False):
+    """A large market-data sheet ahead of a small pricer, as in the stress
+    workbook whose model was crowded out of the evidence entirely."""
+    book = Workbook()
+    data = book.active
+    data.title = "MarketData"
+    for r in range(1, 301):
+        for c in range(1, 31):
+            data.cell(r, c, 100 + (r * 7 + c * 13) % 97 / 3)
+    pricer = book.create_sheet("Pricer")
+    pricer["A1"], pricer["B1"] = "Spot", 100
+    pricer["A2"], pricer["B2"] = "Volatility", 0.2
+    pricer["A3"], pricer["B3"] = "Value", "=B1*NORM.S.DIST(B2,TRUE)" + ("+MarketData!A1*0" if pricer_reads_noise else "")
+    path = tmp_path / "noise.xlsx"
+    book.save(path)
+    return path
+
+
+def test_a_large_sheet_no_formula_reads_is_sampled_not_listed(tmp_path):
+    from workbook_execution import UNREFERENCED_SAMPLE_CELLS
+    evidence = inspect_workbook(build_noise_first(tmp_path))["workbook_evidence"]
+    sheets = [c["sheet"] for c in evidence["cells"]]
+    assert sheets.count("MarketData") == UNREFERENCED_SAMPLE_CELLS and sheets.count("Pricer") == 6
+    (summary,) = evidence["unreferenced_sheets"]
+    assert summary["sheet"] == "MarketData" and summary["cells"] == 9000 and summary["range"] == "A1:AD300"
+    assert not evidence["truncated"], "a described sheet is complete evidence, not truncation"
+
+
+def test_when_evidence_must_be_cut_the_model_sheet_goes_first(tmp_path):
+    """The pricer reads the data sheet, so the data sheet is listed in full
+    and the size limit applies: the pricer's cells survive the cut."""
+    evidence = inspect_workbook(build_noise_first(tmp_path, pricer_reads_noise=True),
+                                evidence_limit=100)["workbook_evidence"]
+    assert evidence["unreferenced_sheets"] == [] and evidence["truncated"]
+    cells = {(c["sheet"], c["cell"]) for c in evidence["cells"]}
+    assert {("Pricer", "B1"), ("Pricer", "B2"), ("Pricer", "B3")} <= cells
+    assert evidence["cells"][0]["sheet"] == "Pricer"
+
+
+def test_a_small_workbook_keeps_its_sheet_order(tmp_path):
+    book = Workbook()
+    book.active.title = "Notes"
+    book.active["A1"] = "read me"
+    pricer = book.create_sheet("Pricer")
+    pricer["A1"], pricer["B1"] = "Spot", 100
+    pricer["A2"], pricer["B2"] = "Value", "=B1*2"
+    path = tmp_path / "small.xlsx"
+    book.save(path)
+    evidence = inspect_workbook(path)["workbook_evidence"]
+    assert [c["sheet"] for c in evidence["cells"]] == ["Notes", "Pricer", "Pricer", "Pricer", "Pricer"]
+
+
+def test_a_long_case_table_lists_its_first_and_last_rows(tmp_path):
+    from workbook_execution import CASE_ROWS_LISTED_FIRST
+    rows = [(100 + i, 100, 0.2, 0.05, 0.0, 10.0 + i) for i in range(40)]
+    evidence = inspect_workbook(build_case_table(tmp_path, rows=rows))["workbook_evidence"]
+    (summary,) = evidence["case_rows"]
+    assert summary["rows"] == 40 and summary["range"] == "A9:F48"
+    assert summary["rows_listed"] == list(range(9, 9 + CASE_ROWS_LISTED_FIRST)) + [48]
+    listed_rows = {int(c["cell"][1:]) for c in evidence["cells"] if c["sheet"] == "Cases" and c["cell"][0] in "ABCDEF"}
+    assert 20 not in listed_rows and {9, 13, 48} <= listed_rows
+    assert not evidence["truncated"]
+
+
+def test_an_empty_case_table_cell_is_listed_so_the_gap_can_be_cited(tmp_path):
+    rows = [(100, 100, 0.2, 0.05, 0.0, 10.450584), (110, 100, None, 0.05, 0.0, None)]
+    evidence = inspect_workbook(build_case_table(tmp_path, rows=rows))["workbook_evidence"]
+    blanks = {c["cell"]: c for c in evidence["cells"] if c["type"] == "blank"}
+    assert set(blanks) == {"C10", "F10"} and blanks["C10"]["value"] is None
+
+
+def test_an_empty_slot_beside_an_input_label_is_listed_but_not_beside_a_value(tmp_path):
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Pricer"
+    sheet["A1"] = "Volatility"                      # the value is missing
+    sheet["A2"], sheet["B2"] = "Unit", "currency"   # "currency" also reads as a label
+    sheet["A4"], sheet["B4"], sheet["C4"] = "Year", "Discount factor", "Survival"  # a header row
+    sheet["A5"], sheet["B5"] = "Value", "=1+1"
+    path = tmp_path / "gaps.xlsx"
+    book.save(path)
+    blanks = [c["cell"] for c in inspect_workbook(path)["workbook_evidence"]["cells"] if c["type"] == "blank"]
+    assert blanks == ["B1"]

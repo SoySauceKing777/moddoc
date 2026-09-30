@@ -1,0 +1,136 @@
+{
+ "workbooks": {
+  "k22_fx_option_rates_and_delivery.xlsx": {
+   "adapter": "garman_kohlhagen",
+   "priced": true,
+   "clean": true,
+   "why": "Rates instead of discount factors (explicitly continuous), delivery two days after expiry"
+  },
+  "k23_forward_option_with_payment_date.xlsx": {
+   "adapter": "black_forward",
+   "priced": true,
+   "clean": true,
+   "why": "Stored discount factor and a payment date after expiry"
+  },
+  "k24_actual_360_option.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Actual/360 day count throughout"
+  },
+  "k25_legacy_normsdist.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "NORMSDIST is not an allowed function: the workbook structure is refused"
+  },
+  "k26_futures_tree_smoothed_put_100.xlsx": {
+   "adapter": "crr_american_futures",
+   "priced": true,
+   "clean": true,
+   "why": "American put, futures-style, Black-76 smoothing, 100 steps"
+  },
+  "k27_amortising_swap.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "why": "A notional per period: the notional is a vector, not a scalar"
+  },
+  "k28_fixed_leg_following_south_africa.xlsx": {
+   "adapter": "fixed_leg_pv",
+   "priced": true,
+   "clean": true,
+   "why": "Payment dates roll Following over weekends on the South African calendar; discount factors interpolated between nodes"
+  },
+  "k29_floating_leg_gearing_half.xlsx": {
+   "adapter": "floating_leg_pv",
+   "priced": true,
+   "clean": true,
+   "why": "Gearing 0.5 and a 100bp spread"
+  },
+  "k30_coupon_on_settlement_date.xlsx": {
+   "adapter": "fixed_leg_pv",
+   "priced": true,
+   "clean": true,
+   "why": "A coupon paid exactly on the settlement date, explicitly included"
+  },
+  "k31_hidden_calculation_sheet.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "The calculation lives on a hidden sheet"
+  },
+  "k32_merged_label_cells.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Labels in merged cells, values two columns across"
+  },
+  "k33_named_ranges_no_labels.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Inputs carry no labels, only defined names"
+  },
+  "k34_numbers_stored_as_text.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Spot and strike are text converted with VALUE(): not numeric inputs"
+  },
+  "k35_misleading_swap_title.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Titled as a swap; the mathematics is an option"
+  },
+  "k36_zero_volatility.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": false,
+   "why": "The workbook divides by zero at zero volatility; the framework prices the intrinsic value and must report the workbook's failure"
+  },
+  "k37_expiry_on_valuation_date.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": false,
+   "why": "Zero time: the workbook divides by zero; the framework prices intrinsic and must report it"
+  },
+  "k38_negative_rate_put.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "A negative risk-free rate"
+  },
+  "k39_one_step_tree.xlsx": {
+   "adapter": "crr_american_futures",
+   "priced": false,
+   "clean": null,
+   "why": "One lattice step is below the two the framework accepts"
+  },
+  "k40_case_table_ten_trades.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": null,
+   "clean": null,
+   "why": "Ten trades in a case table with declared values: observational"
+  },
+  "k41_apostrophe_sheet_names.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Sheet names with an apostrophe and brackets in cross-sheet references"
+  },
+  "u05_empty_workbook.xlsx": {
+   "adapter": null,
+   "priced": false,
+   "clean": null,
+   "why": "An empty workbook: nothing to identify, and nothing may crash"
+  }
+ },
+ "refusals": {
+  "u01_macro_workbook.xlsm": "Only .xlsx submissions are supported",
+  "u02_external_link.xlsx": "external links",
+  "u03_array_formula.xlsx": "Array/data-table formulas require manual conversion",
+  "u04_corrupt.xlsx": "Not a readable .xlsx workbook"
+ }
+}

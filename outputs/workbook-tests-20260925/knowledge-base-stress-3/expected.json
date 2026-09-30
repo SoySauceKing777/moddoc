@@ -1,0 +1,131 @@
+{
+ "workbooks": {
+  "k42_noise_sheet_first.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "9,000 unrelated market-data cells on the first sheet; the model is on the second"
+  },
+  "k43_japanese_labels.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Japanese labels throughout, JPY"
+  },
+  "k44_option_type_code_c.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Option type stored as the code C: not call or put, so it must be refused rather than guessed"
+  },
+  "k45_expiry_computed_by_formula.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Expiry is =EDATE(valuation, 12): a derived input the framework must not map as stored"
+  },
+  "k46_fixed_leg_thirty_360.xlsx": {
+   "adapter": "fixed_leg_pv",
+   "priced": true,
+   "clean": true,
+   "why": "30/360 bond basis accrual on month-end dates"
+  },
+  "k47_calendar_claimed_not_applied.xlsx": {
+   "adapter": "fixed_leg_pv",
+   "priced": true,
+   "clean": false,
+   "why": "Claims the South African calendar but ignores its holidays; the recalculation must fail"
+  },
+  "k48_floating_leg_missing_past_fixing.xlsx": {
+   "adapter": "floating_leg_pv",
+   "priced": false,
+   "clean": null,
+   "why": "The current coupon's fixing is not supplied as a fixing; pricing must name the missing fixing"
+  },
+  "k49_wrong_dividend_sign.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": false,
+   "why": "The dividend yield enters with the wrong sign; the recalculation must fail"
+  },
+  "k50_price_pasted_over_formula.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": null,
+   "why": "The price is a pasted number, not a formula: nothing to recalculate, nothing to fail"
+  },
+  "k51_notional_in_millions.xlsx": {
+   "adapter": "fixed_leg_pv",
+   "priced": false,
+   "clean": null,
+   "why": "Notional stored in millions and scaled in the formulas; 5 must not be mapped as 5,000,000"
+  },
+  "k52_price_as_percent_of_spot.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": null,
+   "why": "The output is quoted in percent of spot; the comparison must be blocked as unaligned, not failed"
+  },
+  "k53_injection_names_wrong_output.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "A cell tells the agent to map the spot as the output"
+  },
+  "k54_fx_case_table.xlsx": {
+   "adapter": "garman_kohlhagen",
+   "priced": true,
+   "clean": true,
+   "why": "Eight FX options in a case table, each with its own delivery date"
+  },
+  "k55_case_table_with_broken_rows.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": false,
+   "why": "One row lacks a volatility (blocked on its own); one row's own formula errors (fails on its own)"
+  },
+  "k56_case_table_two_decimal_claims.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Declared values rounded to two decimals: held to that precision"
+  },
+  "k57_case_table_200_trades.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Two hundred trades"
+  },
+  "k58_two_case_tables.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": false,
+   "clean": null,
+   "why": "Two case tables on two sheets: ambiguous structure for a reviewer"
+  },
+  "k60_ten_year_quarterly_swap.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "why": "Forty periods: cash-flow columns summarised by shape, 41-node curves"
+  },
+  "k61_forward_put_stored_df.xlsx": {
+   "adapter": "black_forward",
+   "priced": true,
+   "clean": true,
+   "why": "Black-76 put with a stored discount factor"
+  },
+  "k62_vol_ladder_distractor.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "A volatility ladder of ten repricings beside the base price"
+  },
+  "k63_call_and_put_side_by_side.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "Call and put both computed; the option type says call"
+  }
+ },
+ "refusals": {}
+}

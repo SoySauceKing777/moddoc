@@ -1,0 +1,43 @@
+-- b01_vol_surface_lookup.xlsx
+   OK  black_scholes_merton       established base=blocked  value=None             excel=blocked  failed=1 $0.08 38.4s
+-- b02_term_in_years_no_dates.xlsx
+   OK  black_scholes_merton       established base=blocked  value=None             excel=blocked  failed=1 $0.06 28.5s
+-- b03_greeks_beside_price.xlsx
+   OK  black_scholes_merton       established base=passed   value=11.529667        excel=passed   failed=0 $0.06 29.8s
+-- b04_deep_otm_near_expiry_put.xlsx
+   OK  black_scholes_merton       established base=passed   value=-0.0             excel=passed   failed=0 $0.03 71.2s
+-- b05_ten_year_high_vol_call.xlsx
+   OK  black_scholes_merton       established base=passed   value=59.709184        excel=passed   failed=0 $0.05 39.1s
+-- b07_rate_converted_from_annual.xlsx
+   OK  black_scholes_merton       established base=blocked  value=None             excel=blocked  failed=1 $0.06 32.9s
+-- b09_mixed_book_case_table.xlsx
+   OK  black_scholes_merton       established base=passed   value=113.526975       excel=passed   failed=0 $0.10 62.7s
+-- b10_fx_option_discount_factors_act360.xlsx
+   OK  garman_kohlhagen           established base=passed   value=0.836734         excel=passed   failed=0 $0.08 53.2s
+-- b12_actual_actual_day_count.xlsx
+   OK  black_scholes_merton       established base=blocked  value=None             excel=blocked  failed=1 $0.06 31.2s
+-- b14_escrowed_dividend.xlsx
+   OK  black_scholes_merton       none        base=blocked  value=None             excel=blocked  failed=1 $0.09 57.0s
+-- s01_eur_annual_fixed_semi_float.xlsx
+   OK  fixed_float_irs            established base=passed   value=30777.278141     excel=passed   failed=0 $0.08 144.9s
+-- s02_usd_dual_curve_quarterly.xlsx
+   OK  fixed_float_irs            established base=passed   value=-23693.212369    excel=passed   failed=0 $0.16 57.7s
+-- s03_forward_starting_swap.xlsx
+   BAD fixed_float_irs            established base=passed   value=-216854.094423   excel=passed   failed=1 $0.14 48.5s
+      expected clean: True
+-- s04_seasoned_swap_with_fixing.xlsx
+   OK  fixed_float_irs            established base=passed   value=400456.240641    excel=passed   failed=0 $0.19 73.0s
+-- s05_gbp_30y_semiannual.xlsx
+   OK  fixed_float_irs            established base=passed   value=538334.556071    excel=passed   failed=0 $0.20 44.7s
+-- s06_eur_negative_rates_spread.xlsx
+   OK  fixed_float_irs            established base=passed   value=40696.827645     excel=passed   failed=0 $0.15 54.3s
+-- s07_short_first_stub.xlsx
+   OK  fixed_float_irs            established base=passed   value=-23855.047941    excel=failed   failed=1 $0.15 54.7s
+-- s08_zero_rate_curve.xlsx
+   OK  fixed_float_irs            established base=blocked  value=None             excel=blocked  failed=1 $0.15 52.0s
+-- s09_jpy_swap.xlsx
+   OK  fixed_float_irs            established base=passed   value=-1879812.117995  excel=passed   failed=0 $0.15 48.6s
+-- s11_ois_compounded_leg.xlsx
+   OK  fixed_float_irs            none        base=blocked  value=None             excel=blocked  failed=1 $0.22 84.4s
+
+19/20 met expectations; 0 unjudged; agent spend $2.27; results in outputs\workbook-tests-20260925\primary-objectives-4\results.json
