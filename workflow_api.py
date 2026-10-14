@@ -1,14 +1,15 @@
 """HTTP compatibility layer for the new workflow, leaving internal tools intact."""
 from __future__ import annotations
 import json
-from urllib.parse import urlparse
+import re
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 import model_cards
 import model_schema as ms
 from workbench_store import MissingRecord
 from workflow_service import Workflow
 from pricing_engine import ADAPTERS
-from report_templates import render_report, export_pdf
+from report_templates import render_report, export_pdf, pdf_is_current
 
 _service = None
 
@@ -24,6 +25,15 @@ def service():
         except sqlite3.DatabaseError as exc:
             raise RuntimeError(f"Store unavailable ({exc}); move {DEFAULT_DATABASE} aside and restart") from exc
     return _service
+
+
+def _send(handler, content, mime, *, attachment=None):
+    handler.send_response(200)
+    handler.send_header("Content-Type", mime)
+    if attachment: handler.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
+    handler.send_header("Content-Length", str(len(content)))
+    handler.end_headers(); handler.wfile.write(content)
+    return True
 
 
 def need(payload, key):
@@ -53,14 +63,26 @@ def handle(handler, method):
                     content, mime = render_report(snapshot).encode("utf-8"), "text/html; charset=utf-8"
                 elif parts[2]=="pdf":
                     # Reports are immutable, so an existing artifact is the
-                    # same bytes a re-render would produce - serve it instead
-                    # of re-driving a browser on the HTTP thread every time.
+                    # same bytes a re-render would produce - until the
+                    # rendering code changes (equations were once printed as
+                    # pseudo-code). A PDF older than that code is re-exported;
+                    # otherwise it is served instead of re-driving a browser.
                     target = workflow.pdf_path(snapshot["id"])
-                    if not target.exists(): export_pdf(snapshot,target)
+                    if not pdf_is_current(target): export_pdf(snapshot,target)
                     content, mime = target.read_bytes(), "application/pdf"
+                elif parts[2]=="xlsx":
+                    # The run rebuilt in live Excel formulas. Written with the
+                    # analysis; re-written here when missing or older than the
+                    # code that lays it out, like the PDF.
+                    _, target = workflow.audit_workbook(snapshot["id"])
+                    content = target.read_bytes()
+                    mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    stem = Path(str((snapshot.get("submission") or {}).get("original_name") or "workbook")).stem
+                    disposition = f'attachment; filename="{re.sub(r"[^A-Za-z0-9 ._-]", "_", stem)} - audit - {snapshot["id"][:8]}.xlsx"'
                 else: raise MissingRecord("Unknown export format")
                 handler.send_response(200)
                 handler.send_header("Content-Type",mime)
+                if parts[2]=="xlsx": handler.send_header("Content-Disposition",disposition)
                 handler.send_header("Content-Length",str(len(content)))
                 handler.end_headers(); handler.wfile.write(content)
                 return True
@@ -84,6 +106,32 @@ def handle(handler, method):
             elif resource == "lessons":
                 import agent_lessons
                 result = agent_lessons.overview(workflow.store)
+            elif resource == "threads": result = workflow.threads()
+            elif resource == "submission" and identifier and len(parts) == 4 and parts[2] == "image":
+                content, mime = workflow.evidence_image(identifier, parts[3])
+                return _send(handler, content, mime)
+            elif resource == "thread" and identifier and len(parts) > 2 and parts[2] == "market-data-template":
+                content, name = workflow.market_data_template(identifier)
+                return _send(handler, content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             attachment=name)
+            elif resource == "submission" and identifier and len(parts) > 2 and parts[2] == "rebuild":
+                # The framework's copy of the workbook from the latest reading check.
+                target = workflow.rebuild_path(identifier)
+                stem = Path(str(workflow.store.get("submission", identifier).get("original_name") or "workbook")).stem
+                return _send(handler, target.read_bytes(),
+                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             attachment=f'{re.sub(r"[^A-Za-z0-9 ._-]", "_", stem)} - framework copy.xlsx')
+            elif resource == "thread" and identifier and len(parts) > 2 and parts[2] == "log":
+                fmt = (parse_qs(urlparse(handler.path).query).get("format") or ["md"])[0]
+                text, name, mime = workflow.run_log(identifier, fmt)
+                content = text.encode("utf-8")
+                handler.send_response(200)
+                handler.send_header("Content-Type", mime)
+                handler.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                handler.send_header("Content-Length", str(len(content)))
+                handler.end_headers(); handler.wfile.write(content)
+                return True
+            elif resource == "thread" and identifier: result = workflow.thread(identifier)
             elif resource in ("submission","binding","job","report","benchmark","card_snapshot","pricing_run","recipe_candidate",
                               "lesson_proposal","agent_run"):
                 result = workflow.store.get(resource,identifier) if identifier else workflow.store.list(resource)
@@ -95,9 +143,45 @@ def handle(handler, method):
             if resource=="submission" and identifier is None:
                 # The agent decision runs off this thread; the submission
                 # returns immediately in state `inferring` and settles itself.
-                result = workflow.upload(need(payload,"name"),need(payload,"content"),defer_inference=True)
+                result = workflow.upload(need(payload,"name"),need(payload,"content"),defer_inference=True,
+                                         auto_analyse=bool(payload.get("auto_analyse")),
+                                         submission_type=payload.get("submission_type") or "model",
+                                         note=payload.get("note"), submitted_by=payload.get("submitted_by"))
             elif resource=="submission" and identifier and parts[-1]=="reinspect":
                 result = workflow.reinspect(identifier,defer_inference=True)
+            elif resource=="thread" and identifier and parts[-1]=="as-evidence":
+                result = workflow.convert_to_evidence(identifier, requested_by=need(payload,"requested_by"))
+            elif resource=="thread" and identifier and parts[-1]=="read-screenshots":
+                result = workflow.read_screenshots(identifier, requested_by=need(payload,"requested_by"),
+                                                   case_ids=payload.get("case_ids"))
+            elif resource=="thread" and identifier and len(parts)==5 and parts[2]=="case" and parts[4]=="confirm":
+                result = workflow.confirm_case(identifier, parts[3], reviewer=need(payload,"reviewer"),
+                                               corrections=payload.get("corrections"))
+            elif resource=="thread" and identifier and parts[-1]=="market-data":
+                result = workflow.attach_market_data(identifier, content=need(payload,"content"),
+                                                     uploaded_by=need(payload,"uploaded_by"))
+            elif resource=="thread" and identifier and parts[-1]=="propose-recipes":
+                result = workflow.propose_forward_recipes(identifier, requested_by=need(payload,"requested_by"))
+            elif resource=="thread" and identifier and parts[-1]=="run-evidence":
+                result = workflow.run_evidence(identifier, reviewed_by=need(payload,"reviewed_by"))
+            elif resource=="thread" and identifier and parts[-1]=="ask":
+                result = workflow.ask(identifier, author=need(payload,"author"), text=need(payload,"text"))
+            elif resource=="thread" and identifier and parts[-1]=="confirm":
+                result = workflow.confirm(identifier, reviewer=need(payload,"reviewer"))
+            elif resource=="thread" and identifier and len(parts)==5 and parts[2]=="reading" and parts[4]=="adopt":
+                result = workflow.adopt_reading(identifier, parts[3], reviewer=need(payload,"reviewer"), background=True)
+            elif resource=="thread" and identifier and len(parts)==4 and parts[2]=="reading" and parts[3]=="retry":
+                result = workflow.retry_reading(identifier, requested_by=need(payload,"requested_by"))
+            elif resource=="thread" and identifier and len(parts)==4 and parts[2]=="reading" and parts[3]=="recheck":
+                result = workflow.recheck_reading(identifier, background=True)
+            elif resource=="thread" and identifier and len(parts)==4 and parts[2]=="reading" and parts[3]=="validate":
+                result = workflow.validate_anyway(identifier, reviewer=need(payload,"reviewer"))
+            elif resource=="thread" and identifier and parts[-1]=="reidentify":
+                budget = payload.get("budget_usd")
+                if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float))):
+                    raise ValueError("budget_usd must be a number")
+                result = workflow.reinspect(identifier, defer_inference=True, guidance=payload.get("guidance"),
+                                            requested_by=need(payload,"requested_by"), budget_usd=budget)
             elif resource=="submission" and identifier and parts[-1]=="analyse":
                 result = workflow.analyse(identifier,reviewed_by=payload.get('reviewed_by'))
             elif resource=="submission" and identifier and parts[-1]=="search-pricer":

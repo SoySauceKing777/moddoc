@@ -171,3 +171,29 @@ def test_a_known_unpriced_family_documents_from_the_researched_card(card_builder
     assert "Source-backed research" in html
     assert "not an implemented pricing path" in html
     assert "BLOCKED" in html
+
+
+def test_a_vba_project_is_a_stated_limitation_of_the_documentation():
+    from conftest import make_swap_submission
+    from model_documentation import build_documentation
+    from model_validation import run_validation
+    submission = make_swap_submission(macro_project={"part": "xl/vbaProject.bin", "bytes": 2048})
+    documentation = build_documentation(submission, run_validation(submission), {})
+    texts = [l["text"] if isinstance(l, dict) else l for l in documentation["limitations"]]
+    assert any("VBA project (2,048 bytes) that was never executed" in t for t in texts)
+    assert documentation["completeness"]["technical"] == "complete", "a macro project is not a documentation gap"
+
+
+def test_guidance_that_steered_the_identification_is_disclosed_in_the_report():
+    submission = make_swap_submission()
+    submission["reviewer_guidance"] = [
+        {"by": "A Reviewer", "text": "The swap is on the Trade sheet", "at": "2026-10-12T09:00:00+00:00", "source": "submission"},
+        {"by": "B Reviewer", "text": "B7 is the fixed rate", "at": "2026-10-12T09:05:00+00:00"}]
+    documentation, validation = documentation_for(submission)
+    assert [(g["by"], g["source"]) for g in documentation["identity"]["guidance"]] == [
+        ("A Reviewer", "submission"), ("B Reviewer", "correction")]
+    html = render_report({"template": "model_validation", "documentation": documentation,
+                          "run": {"validation": validation, "id": "run"},
+                          "submission": submission, "created_at": "2026-10-12T09:10:00+00:00"})
+    assert "Identification was guided by A Reviewer, with the workbook" in html
+    assert "The swap is on the Trade sheet" in html and "B Reviewer, in a correction" in html

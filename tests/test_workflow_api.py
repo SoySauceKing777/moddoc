@@ -112,6 +112,22 @@ def test_an_api_upload_defers_inference_off_the_http_thread(api, tmp_path):
     assert settled["state"] != "inferring"
 
 
+def test_an_upload_carries_its_note_and_refuses_an_unsigned_one(api, tmp_path):
+    status, body = call("/api/workflow/submission", {"name": "u.xlsx", "content": upload_content(tmp_path),
+                                                     "note": "D1 is the value", "submitted_by": "A Reviewer"})
+    assert status == 200
+    assert body["result"]["submission_note"]["text"] == "D1 is the value"
+    assert body["result"]["reviewer_guidance"][0] == {**body["result"]["reviewer_guidance"][0],
+                                                      "by": "A Reviewer", "text": "D1 is the value", "source": "submission"}
+    api.wait_for_inference(body["result"]["id"], timeout=30)
+    status, body = call("/api/workflow/submission", {"name": "u.xlsx", "content": upload_content(tmp_path),
+                                                     "note": "D1 is the value"})
+    assert status == 422 and "name" in body["error"]
+    status, body = call("/api/workflow/submission", {"name": "u.xlsx", "content": upload_content(tmp_path),
+                                                     "note": "x" * 2001, "submitted_by": "A"})
+    assert status == 422 and "2000" in body["error"]
+
+
 def test_a_code_fault_is_an_honest_500_with_a_nonempty_message(api, monkeypatch):
     def broken(kind):
         raise KeyError("wrong key in a dict, not a missing record")
@@ -204,3 +220,101 @@ def test_show_in_folder_exports_a_missing_pdf_first(api, tmp_path, monkeypatch):
     monkeypatch.setattr(report_templates, "export_pdf", stub)
     api.reveal(report["id"])
     assert exported == [report["id"]] and target.exists()
+
+
+def test_a_pdf_exported_before_the_renderer_changed_is_exported_again(api, tmp_path, monkeypatch):
+    """Report snapshots are immutable but their rendering is not: PDFs from
+    before equations were typeset still printed pseudo-code, and were served
+    from disk forever. One older than the rendering code is re-exported."""
+    import os
+    import report_templates
+    import workflow_service
+    report, target = _analysis_report(api, tmp_path)
+    monkeypatch.setattr(workflow_service.subprocess, "Popen", lambda args, **kw: None)
+    exported = []
+
+    def stub(snapshot, path, logo_uri=None):
+        path.write_bytes(b"%PDF-1.7 fresh"); exported.append(snapshot["id"])
+
+    monkeypatch.setattr(report_templates, "export_pdf", stub)
+    newest = max(s.stat().st_mtime for s in report_templates.RENDER_SOURCES)
+    os.utime(target, (newest + 60, newest + 60))
+    assert report_templates.pdf_is_current(target)
+    api.reveal(report["id"])
+    assert exported == [], "a current PDF is served as it is"
+    os.utime(target, (newest - 60, newest - 60))
+    assert not report_templates.pdf_is_current(target)
+    api.reveal(report["id"])
+    assert exported == [report["id"]] and target.read_bytes() == b"%PDF-1.7 fresh"
+
+
+class DownloadHandler(FakeHandler):
+    """Records a file response, which handle() writes directly."""
+
+    def __init__(self, path):
+        super().__init__(path)
+        self.status, self.sent, self.wfile = None, {}, io.BytesIO()
+
+    def send_response(self, status): self.status = status
+    def send_header(self, key, value): self.sent[key] = value
+    def end_headers(self): pass
+
+
+def test_the_audit_workbook_downloads_for_a_model_validation_report_only(api, tmp_path, monkeypatch):
+    """Written on demand when the analysis did not leave one, named after the
+    submitted workbook; an evidence report has none, and says so."""
+    import audit_workbook
+    report, pdf = _analysis_report(api, tmp_path)
+    written = []
+
+    def stub(snapshot, target, calculate=True):
+        target.write_bytes(b"PK audit"); written.append(snapshot["id"])
+        return {"check": {"state": "verified"}}
+
+    monkeypatch.setattr(audit_workbook, "write_audit_workbook", stub)
+    handler = DownloadHandler(f"/api/workflow/report/{report['id']}/xlsx")
+    assert workflow_api.handle(handler, "GET")
+    assert handler.status == 200 and handler.wfile.getvalue() == b"PK audit"
+    assert handler.sent["Content-Type"].endswith("spreadsheetml.sheet")
+    assert handler.sent["Content-Disposition"] == f'attachment; filename="02_vanilla_contract - audit - {report["id"][:8]}.xlsx"'
+    assert written == [report["id"]] and pdf.with_suffix(".xlsx").exists()
+    doc = next(r for r in api.documents() if r["id"] == report["id"])
+    assert doc["audit"]["exists"] and doc["audit"]["check"] == {"state": "verified"}
+    handle = DownloadHandler(f"/api/workflow/report/{report['id']}/xlsx")
+    workflow_api.handle(handle, "GET")
+    assert written == [report["id"]], "a current audit workbook is served as it is"
+    evidence = api.store.put("report", {"template": "system_test_evidence", "submission": {}, "results": {}})
+    status, body = call(f"/api/workflow/report/{evidence['id']}/xlsx")
+    assert status == 404 and "model-validation" in body["error"]
+
+
+def test_threads_are_listed_and_read_as_one_conversation(api, tmp_path):
+    submission = api.upload("u.xlsx", upload_content(tmp_path))
+    status, body = call("/api/workflow/threads")
+    assert status == 200 and body["result"][0]["id"] == submission["id"]
+    status, body = call(f"/api/workflow/thread/{submission['id']}")
+    assert status == 200
+    assert [i["kind"] for i in body["result"]["items"]][:2] == ["upload", "inspection"]
+    status, body = call("/api/workflow/thread/nope")
+    assert status == 404
+
+
+def test_thread_actions_name_their_missing_pieces(api, tmp_path):
+    submission = api.upload("u.xlsx", upload_content(tmp_path))
+    base = f"/api/workflow/thread/{submission['id']}"
+    status, body = call(base + "/ask", {"text": "Why?"})
+    assert status == 422 and "author" in body["error"]
+    status, body = call(base + "/confirm", {})
+    assert status == 422 and "reviewer" in body["error"]
+    # Not identified, so there is nothing to confirm - the caller's 422, never a 500.
+    status, body = call(base + "/confirm", {"reviewer": "A Reviewer"})
+    assert status == 422
+    status, body = call(base + "/reidentify", {"requested_by": "A Reviewer", "budget_usd": "lots"})
+    assert status == 422 and "budget_usd" in body["error"]
+    status, body = call(base + "/reidentify", {"requested_by": "A Reviewer", "guidance": ["not", "text"]})
+    assert status == 422
+    status, body = call(base + "/reidentify", {"requested_by": "A Reviewer", "guidance": "D1 is the value"})
+    assert status == 200 and body["result"]["state"] == "inferring"
+    api.wait_for_inference(submission["id"])
+    record = api.store.get("submission", submission["id"])
+    assert record["reviewer_guidance"][0] == {**record["reviewer_guidance"][0], "by": "A Reviewer", "text": "D1 is the value"}

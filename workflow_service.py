@@ -1,8 +1,10 @@
 """Local end-to-end submission service with persistent, cancellable jobs."""
 from __future__ import annotations
 import base64
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -16,10 +18,10 @@ import model_schema as ms
 import pricing_recipes as recipes
 import workbook_inference
 from pricing_engine import ADAPTERS, FAMILY_TEMPLATES, HAND_WRITTEN, compare, price, price_many, requirements
-from workbook_execution import (ExcelUnavailable, inspect_workbook, validate_binding,
+from workbook_execution import (ExcelUnavailable, WORKBOOK_SUFFIXES, inspect_workbook, validate_binding,
                                 validate_binding_structure, validate_case_inputs,
                                 execute_workbook)
-from workbench_store import Store, digest, now
+from workbench_store import MissingRecord, Store, digest, now
 
 ROOT = Path(__file__).parent
 ARTIFACTS = ROOT / "output" / "workbench"
@@ -101,56 +103,151 @@ class Workflow:
             inspection = inspect_workbook(path, evidence_limit=6000, evidence_chars_limit=600000)
         return inspection
 
-    def inspect_submission(self, path):
-        inspection = self._inspect(path)
-        return workbook_inference.apply_inference(inspection, self.infer_model(inspection, self.store))
+    def inspect_submission(self, path, extra=None):
+        """Inspect and identify on this thread. `extra` carries a reviewer's
+        guidance and budget into the identification request."""
+        inspection = {**self._inspect(path), **(extra or {})}
+        applied = workbook_inference.apply_inference(inspection, self.infer_model(inspection, self.store))
+        applied.pop("inference_budget_usd", None)
+        return applied
 
-    def upload(self, name, content, *, defer_inference=False):
-        if Path(name).suffix.lower() != ".xlsx": raise ValueError("Only .xlsx submissions are supported")
+    def upload(self, name, content, *, defer_inference=False, auto_analyse=False, submission_type="model",
+               note=None, submitted_by=None):
+        """Store and inspect a workbook. With `auto_analyse`, an identity the
+        mathematics established goes straight on to validation; a presumed,
+        unsupported or failed one stops and waits for the reviewer, because a
+        report on an identity nobody settled documents nothing.
+
+        `submission_type="evidence"` says up front that the workbook records
+        system tests - Murex did the calculating - so no model is looked for:
+        it is read as test cases instead (`evidence_intake`).
+
+        `note` is what the submitter typed with the workbook ("the swap is on
+        Trade", "B7 is the forward"). On a model workbook it is the first
+        reviewer guidance the identification agent reads, exactly as a later
+        Re-identify would add it, so the first reading already follows it. It
+        is signed: a note without the submitter's name is refused."""
+        if submission_type not in ("model", "evidence"): raise ValueError("submission_type is model or evidence")
+        if not isinstance(note or "", str) or not isinstance(submitted_by or "", str):
+            raise ValueError("The note and the submitter's name must be text")
+        note = (note or "").strip() or None
+        submitted_by = (submitted_by or "").strip() or None
+        if note and len(note) > 2000: raise ValueError("The note must be at most 2000 characters")
+        if note and not submitted_by: raise ValueError("Put your name to the note; guidance to the agent is signed")
+        signed = {"by": submitted_by, "text": note, "at": now()} if note else None
+        # Only when there is a note: a request without guidance stays
+        # byte-identical, so every cached decision for it is still found.
+        extra = {"reviewer_guidance": [{**signed, "source": "submission"}]} if signed else {}
+        suffix = Path(name).suffix.lower()
+        if suffix not in WORKBOOK_SUFFIXES: raise ValueError("Only .xlsx or .xlsm submissions are supported")
         payload = base64.b64decode(content, validate=True)
         if len(payload)>50*1024*1024: raise ValueError("Upload exceeds 50 MB")
         identifier = uuid.uuid4().hex
-        path = self.artifacts / (identifier + ".xlsx")
+        # The artifact keeps the submission's extension; Excel judges a
+        # package by it and refuses a macro-enabled one named .xlsx.
+        path = self.artifacts / (identifier + suffix)
         path.write_bytes(payload)
         # A refused inspection must not strand its artifact on disk.
         try:
+            if submission_type == "evidence":
+                return self._upload_evidence(identifier, name, path, note=signed)
+            hint = self._evidence_hint(path)
             if defer_inference:
-                inspection = self._inspect(path)
-                record = {**workbook_inference.pending_inference(inspection),
-                          "original_name": Path(name).name, "path": str(path.resolve()), "created_at": now()}
+                inspection = {**self._inspect(path), **extra}
+                record = {**workbook_inference.pending_inference(inspection), "evidence_hint": hint,
+                          "original_name": Path(name).name, "path": str(path.resolve()), "created_at": now(),
+                          **({"submission_note": signed} if signed else {})}
                 saved = self.store.put("submission", record, identifier)
-                self._start_inference(identifier, inspection)
+                self._start_inference(identifier, inspection, auto_analyse=auto_analyse)
                 return saved
-            inspection = self.inspect_submission(path)
+            inspection = self.inspect_submission(path, extra)
         except Exception:
             path.unlink(missing_ok=True)
             raise
-        record = {**inspection, "original_name": Path(name).name, "path": str(path.resolve()), "created_at": now()}
+        record = {**inspection, "evidence_hint": hint, "original_name": Path(name).name, "path": str(path.resolve()),
+                  "created_at": now(), **({"submission_note": signed} if signed else {})}
         self._attach_card(record)
+        saved = self.store.put("submission", record, identifier)
+        self._record_identification(saved)
+        if self._check_reading(identifier, auto_analyse=auto_analyse) is None:
+            return saved
+        return self.store.get("submission", identifier)
+
+    @staticmethod
+    def _evidence_hint(path):
+        """Does a workbook uploaded as a model look like system-test evidence?
+        Test-case blocks with screenshots inside them. Deterministic and free;
+        it only changes what the run suggests, never what it does."""
+        import zipfile
+        import evidence_intake
+        try:
+            # No pictures, no screenshots: most model workbooks stop here, unparsed.
+            with zipfile.ZipFile(path) as archive:
+                if not any(n.startswith("xl/media/") for n in archive.namelist()): return None
+            parsed = evidence_intake.parse(path)
+        except Exception:
+            return None
+        cases = [c for c in parsed["cases"] if c["images"]]
+        if not cases: return None
+        return {"cases": len(parsed["cases"]), "with_screenshots": len(cases), "images": parsed["images"],
+                "products": parsed["products"]}
+
+    def _upload_evidence(self, identifier, name, path, note=None):
+        """Inspect for safety, then read test cases; no identification agent.
+        A prompt submitted with it is recorded, shown, and given to the
+        screenshot reader when the cases are read."""
+        import evidence_intake
+        inspection = self._inspect(path)
+        evidence = evidence_intake.parse(path)
+        record = {**inspection, "submission_type": "evidence", "evidence": evidence,
+                  "state": "evidence", "identity_basis": "none", "inferred_model_name": None,
+                  "adapter_candidates": [], "inference": None, "pricing_readiness": "blocked",
+                  "pricing_blockers": [], "original_name": Path(name).name, "path": str(path.resolve()),
+                  "created_at": now(), **({"submission_note": note} if note else {})}
         return self.store.put("submission", record, identifier)
 
-    def _start_inference(self, identifier, inspection):
+    def _start_inference(self, identifier, inspection, *, auto_analyse=False, requested_by=None, analyse_as=None):
         """Run the agent decision off the HTTP thread; write it back only when
-        the submission is still the one the decision was made about."""
+        the submission is still the one the decision was made about. The
+        reading check follows on the same thread, and only a reading it did
+        not hold goes on to validation (`_check_reading`)."""
+        budget = inspection.get("inference_budget_usd")
         def work():
             try:
                 applied = workbook_inference.apply_inference(inspection, self.infer_model(inspection, self.store))
             except Exception as exc:
                 applied = workbook_inference.apply_inference(
                     inspection, {"error": f"Inference failed ({type(exc).__name__}: {exc})"[:300]})
+            # A raised budget is for the one identification it was asked for;
+            # a plain retry later goes back to the default.
+            applied.pop("inference_budget_usd", None)
             self._attach_card(applied)
             def merge(current):
                 if current.get("binding_id") or current.get("state") != "inferring":
                     raise ValueError("Submission changed during inference")
                 if current.get("workbook_sha256") != applied.get("workbook_sha256"):
                     raise ValueError("Workbook hash changed during inference")
-                return {**current, **applied, "inspected_at": now()}
-            try: self.store.transact("submission", identifier, merge)
-            except (KeyError, ValueError): pass
+                # A check of, or a choice between, the previous readings says nothing about this one.
+                kept = {k: v for k, v in current.items() if k not in ("reading_check", "reading_choice")}
+                return {**kept, **applied, "inspected_at": now()}
+            try: merged = self.store.transact("submission", identifier, merge)
+            except (KeyError, ValueError): return
+            self._record_identification(merged, author=requested_by, budget_usd=budget)
+            self._check_reading(identifier, auto_analyse=auto_analyse, analyse_as=analyse_as)
         thread = threading.Thread(target=work, daemon=True)
         with self.lock: self.inference_threads[identifier] = thread
         thread.start()
         return thread
+
+    def _record_identification(self, submission, *, author=None, budget_usd=None):
+        """Keep what this identification said, so a later re-identification
+        does not overwrite the conversation that led to it."""
+        import workflow_threads
+        item = workflow_threads.identification_item(submission)
+        if item.get("state") == "pending": return None
+        return self.store.put("thread_message", {"submission_id": submission["id"], "kind": "identification",
+                                                 "author": author, "budget_usd": budget_usd, "item": item,
+                                                 "created_at": now()})
 
     def wait_for_inference(self, identifier, timeout=330):
         with self.lock: thread = self.inference_threads.get(identifier)
@@ -174,31 +271,502 @@ class Workflow:
             record["card_link"] = link
         return record
 
-    def reinspect(self, identifier, *, defer_inference=False):
-        """Refresh an unbound upload after improvements to the inference rules."""
+    def reinspect(self, identifier, *, defer_inference=False, guidance=None, requested_by=None, budget_usd=None,
+                  guidance_source=None, analyse_after=False):
+        """Refresh an unbound upload after improvements to the inference rules,
+        or ask again with a named reviewer's correction and/or a larger budget.
+
+        Guidance accumulates on the submission: each re-identification sees
+        every correction made so far, in order, with who made it.
+
+        `guidance_source="reading_check"` marks guidance the framework measured
+        rather than a person wrote (`retry_reading`); `analyse_after` lets a
+        reading the check confirms go on to validation under the requester.
+        """
         submission = self.store.get("submission", identifier)
         if submission.get("binding_id"):
             raise ValueError("Bound submissions are frozen; upload a new revision")
+        if submission.get("state") == "inferring":
+            raise ValueError("Identification is already running; wait for it to finish")
+        if any(j.get("submission_id") == identifier and j.get("mode") == "analysis" and j["state"] in ACTIVE_STATES
+               for j in self.store.list("job")):
+            raise ValueError("A validation of this submission is running; wait for it to finish or cancel it first")
+        if not isinstance(guidance or "", str) or not isinstance(requested_by or "", str):
+            raise ValueError("Guidance and the reviewer's name must be text")
+        guidance = (guidance or "").strip() or None
+        requested_by = (requested_by or "").strip() or None
+        if guidance and len(guidance) > 2000: raise ValueError("Guidance must be at most 2000 characters")
+        if (guidance or budget_usd is not None) and not requested_by:
+            raise ValueError("A named reviewer is required to correct the identification or raise its budget")
+        extra = {"reviewer_guidance": list(submission.get("reviewer_guidance") or [])}
+        if guidance:
+            extra["reviewer_guidance"].append({"by": requested_by, "text": guidance, "at": now(),
+                                               **({"source": guidance_source} if guidance_source else {})})
+        if budget_usd is not None:
+            extra["inference_budget_usd"] = budget_usd
+            workbook_inference.budget_override(extra)       # refuses a budget outside (0, 5]
+        if not extra["reviewer_guidance"]: del extra["reviewer_guidance"]
+        def note_correction():
+            if guidance or budget_usd is not None:
+                self.store.put("thread_message", {"submission_id": identifier, "kind": "correction", "author": requested_by,
+                                                  "text": guidance, "budget_usd": budget_usd, "created_at": now(),
+                                                  **({"source": guidance_source} if guidance_source else {})})
+        analyse_as = requested_by if analyse_after else None
         if defer_inference:
-            inspection = self._inspect(submission["path"])
+            inspection = {**self._inspect(submission["path"]), **extra}
             if inspection["workbook_sha256"] != submission["workbook_sha256"]:
                 raise ValueError("Workbook hash changed; upload a new revision")
             pending = workbook_inference.pending_inference(inspection)
+            pending.pop("inference_budget_usd", None)
             def hold(current):
                 if current.get("binding_id"): raise ValueError("Bound submissions are frozen; upload a new revision")
+                if current.get("state") == "inferring": raise ValueError("Identification is already running; wait for it to finish")
                 return {**current, **pending, "inspected_at": now()}
+            note_correction()
             record = self.store.transact("submission", identifier, hold)
-            self._start_inference(identifier, inspection)
+            self._start_inference(identifier, inspection, requested_by=requested_by,
+                                  auto_analyse=analyse_after, analyse_as=analyse_as)
             return record
-        inspection = self.inspect_submission(submission["path"])
+        note_correction()
+        inspection = self.inspect_submission(submission["path"], extra)
         if inspection["workbook_sha256"] != submission["workbook_sha256"]:
             raise ValueError("Workbook hash changed; upload a new revision")
         record = {**submission, **inspection, "inspected_at": now()}
+        record.pop("reading_check", None)       # both were about the previous reading
+        record.pop("reading_choice", None)
         self._attach_card(record)
         with self.lock:
             if self.store.get("submission", identifier).get("binding_id"):
                 raise ValueError("Submission was bound during inference; upload a new revision")
-            return self.store.put("submission", record, identifier)
+            saved = self.store.put("submission", record, identifier)
+        self._record_identification(saved, author=requested_by, budget_usd=budget_usd)
+        if self._check_reading(identifier, auto_analyse=analyse_after, analyse_as=analyse_as) is None:
+            return saved
+        return self.store.get("submission", identifier)
+
+    # -- The reading check ----------------------------------------------------
+
+    # After these an established identity goes on to validation as it always
+    # did. A reading that prices differently from the workbook, or not at all,
+    # waits for the reviewer instead (the user's rule: no match, no validation).
+    READING_PROCEEDS = ("confirmed", "not_checked", "not_checkable", "error")
+
+    def _check_reading(self, identifier, *, auto_analyse=False, analyse_as=None):
+        """Rebuild the current reading in Excel and compare it with the workbook.
+
+        Free: Excel time, no agent. The result is kept on the submission (the
+        latest) and in the conversation (every one), and nothing about the
+        reading changes here - the alternatives it lists wait for a click
+        (`adopt_reading`, `retry_reading`). Returns the check, or None when the
+        submission moved on while it ran."""
+        import reading_check
+        submission = self.store.get("submission", identifier)
+        stamp = submission.get("inspected_at")
+        ok, why = reading_check.applicable(submission)
+        def keep(check):
+            def mutate(current):
+                if current.get("binding_id") or current.get("state") == "inferring" or current.get("inspected_at") != stamp:
+                    raise ValueError("The reading changed while it was being checked")
+                return {**current, "reading_check": check}
+            return self.store.transact("submission", identifier, mutate)
+        base = {"version": reading_check.VERSION, "inspected_at": stamp}
+        if ok:
+            try: keep({**base, "state": "running", "at": now()})
+            except (KeyError, ValueError): return None
+            try: check = reading_check.run_check(submission, self.artifacts)
+            except Exception as exc:
+                check = {**base, "at": now(), "state": "error",
+                         "reason": f"The check itself failed ({type(exc).__name__}: {exc})"[:500]}
+        else:
+            check = {**base, "at": now(), "state": "not_checkable", "reason": why}
+        try: saved = keep(check)
+        except (KeyError, ValueError): return None
+        if ok:
+            self.store.put("thread_message", {"submission_id": identifier, "kind": "reading_check", "check": check,
+                                              "choice": submission.get("reading_choice"), "created_at": now()})
+        if auto_analyse and saved.get("state") == "identified" and check["state"] in self.READING_PROCEEDS:
+            try: self.analyse(identifier, reviewed_by=analyse_as)
+            except ValueError: pass    # someone started one in the meantime
+        return check
+
+    def _reading_held(self, identifier):
+        submission = self.store.get("submission", identifier)
+        if submission.get("binding_id"): raise ValueError("Bound submissions are frozen; upload a new revision")
+        if submission.get("state") == "inferring": raise ValueError("Identification is still running; wait for it to finish")
+        check = submission.get("reading_check") or {}
+        if check.get("state") == "running": raise ValueError("The reading is still being checked; wait for it to finish")
+        if any(j.get("submission_id") == identifier and j.get("mode") == "analysis" and j["state"] in ACTIVE_STATES
+               for j in self.store.list("job")):
+            raise ValueError("A validation of this submission is running; wait for it to finish or cancel it first")
+        return submission, check
+
+    def adopt_reading(self, identifier, alternative, *, reviewer, background=False):
+        """A named reviewer adopts one of the alternative readings the check
+        tried. It is re-applied from the agent's own decision (no agent is
+        asked, nothing is spent), checked again, and - if the copy now
+        reproduces the workbook - validated under the reviewer's name.
+        `background` runs the new check off the caller's thread (the API)."""
+        import reading_check
+        reviewer = reviewer.strip() if isinstance(reviewer, str) else ""
+        if not reviewer: raise ValueError("A named reviewer is required to choose a reading")
+        submission, check = self._reading_held(identifier)
+        offered = {a["id"]: a for a in check.get("alternatives") or []}
+        if alternative not in offered:
+            raise ValueError("That reading is not one the last check offered; check the reading again")
+        variant = next((v for v in reading_check.variants(submission) if v["id"] == alternative), None)
+        if variant is None: raise ValueError("That reading no longer applies to this identification")
+        applied = reading_check.apply_variant(submission, variant)
+        choice = {"by": reviewer, "at": now(), "id": variant["id"], "label": variant["label"],
+                  "detail": variant.get("detail"), "offered": {k: offered[alternative].get(k) for k in
+                                                               ("state", "copy_value", "workbook_value", "difference")}}
+        stamp = submission.get("inspected_at")
+        def mutate(current):
+            if current.get("binding_id") or current.get("state") == "inferring" or current.get("inspected_at") != stamp:
+                raise ValueError("The submission changed; look at the reading again")
+            # Shown as running at once: the check of the adopted reading follows.
+            return {**current, **applied, "inspected_at": now(), "reading_choice": choice,
+                    "reading_check": {"version": reading_check.VERSION, "state": "running", "at": now()}}
+        saved = self.store.transact("submission", identifier, mutate)
+        # The choice is the record of the changed reading: the identification
+        # above it still shows what the agent read, and this says what changed.
+        self._note(identifier, "reading_choice", reviewer,
+                   "; ".join(filter(None, (variant["label"], variant.get("detail")))), alternative=variant["id"])
+        work = lambda: self._check_reading(identifier, auto_analyse=True, analyse_as=reviewer)
+        if not background:
+            work()
+            return self.store.get("submission", identifier)
+        thread = threading.Thread(target=work, daemon=True)
+        with self.lock: self.inference_threads["reading:" + identifier] = thread
+        thread.start()
+        return saved
+
+    def recheck_reading(self, identifier, *, background=False):
+        """Check the current reading again: after Excel was unavailable, or the
+        server stopped mid-check. Free, so it needs no name; it changes nothing
+        but the check, and never starts a validation."""
+        import reading_check
+        self._reading_held(identifier)
+        ok, why = reading_check.applicable(self.store.get("submission", identifier))
+        if not ok: raise ValueError(why)
+        work = lambda: self._check_reading(identifier)
+        if not background:
+            work()
+            return self.store.get("submission", identifier)
+        def running(current):
+            return {**current, "reading_check": {**(current.get("reading_check") or {}), "state": "running", "at": now()}}
+        saved = self.store.transact("submission", identifier, running)
+        thread = threading.Thread(target=work, daemon=True)
+        with self.lock: self.inference_threads["reading:" + identifier] = thread
+        thread.start()
+        return saved
+
+    def wait_for_reading(self, identifier, timeout=600):
+        with self.lock: thread = self.inference_threads.get("reading:" + identifier)
+        if thread: thread.join(timeout)
+        return self.store.get("submission", identifier)
+
+    def retry_reading(self, identifier, *, requested_by):
+        """Ask the identification agent again, telling it what the check
+        measured. It spends the allowance, so it is named and never automatic."""
+        import reading_check
+        requested_by = requested_by.strip() if isinstance(requested_by, str) else ""
+        if not requested_by: raise ValueError("A named requester is required; asking the agent again spends the Claude allowance")
+        submission, check = self._reading_held(identifier)
+        if check.get("state") not in ("differs", "incomplete"):
+            raise ValueError("Only a reading the check could not confirm is sent back to the agent")
+        return self.reinspect(identifier, defer_inference=True, guidance=reading_check.feedback(check),
+                              requested_by=requested_by, guidance_source=reading_check.FEEDBACK_SOURCE,
+                              analyse_after=True)
+
+    def validate_anyway(self, identifier, *, reviewer):
+        """Validate a reading the check could not confirm, under a reviewer's
+        name. The report carries the check as a failed `reading_rebuild` test."""
+        reviewer = reviewer.strip() if isinstance(reviewer, str) else ""
+        if not reviewer: raise ValueError("A named reviewer is required to validate an unconfirmed reading")
+        submission, check = self._reading_held(identifier)
+        if check.get("state") not in ("differs", "incomplete"):
+            raise ValueError("The reading is not held; run the validation as usual")
+        said = now()
+        job = self.analyse(identifier, reviewed_by=reviewer)
+        self.store.put("thread_message", {"submission_id": identifier, "kind": "confirmation", "author": reviewer,
+                                          "text": "Validate although the framework's copy did not reproduce the workbook",
+                                          "job_id": job["id"], "created_at": said})
+        return job
+
+    def rebuild_path(self, identifier):
+        """The framework's copy from the latest reading check, if one was built."""
+        check = self.store.get("submission", identifier).get("reading_check") or {}
+        path = Path(check.get("copy_path") or "")
+        if not check.get("copy_path") or not path.is_file() or path.resolve().parent != self.artifacts.resolve():
+            raise MissingRecord("No copy of this workbook was built")
+        return path
+
+    # -- The conversation around one submission ------------------------------
+
+    def threads(self):
+        import workflow_threads
+        return workflow_threads.threads(self.store)
+
+    def thread(self, identifier):
+        import workflow_threads
+        return workflow_threads.thread(self.store, identifier)
+
+    # -- System-test evidence -------------------------------------------------
+
+    def _evidence(self, identifier):
+        sub = self.store.get("submission", identifier)
+        if sub.get("submission_type") != "evidence":
+            raise ValueError("This run is not system-test evidence; re-read it as evidence first")
+        return sub
+
+    def _note(self, identifier, kind, author, text, **extra):
+        return self.store.put("thread_message", {"submission_id": identifier, "kind": kind, "author": author,
+                                                 "text": text, "created_at": now(), **extra})
+
+    def convert_to_evidence(self, identifier, *, requested_by):
+        """Re-read an uploaded workbook as system-test evidence: Murex did the
+        calculating, so there is no model to identify. Nothing is re-uploaded."""
+        import evidence_intake
+        requested_by = (requested_by or "").strip() if isinstance(requested_by, str) else ""
+        if not requested_by: raise ValueError("A named reviewer is required to re-read a run as evidence")
+        sub = self.store.get("submission", identifier)
+        if sub.get("binding_id"): raise ValueError("Bound submissions are frozen; upload a new revision")
+        if sub.get("state") == "inferring": raise ValueError("Identification is still running; wait for it to finish")
+        if sub.get("submission_type") == "evidence": raise ValueError("This run is already read as evidence")
+        evidence = evidence_intake.parse(sub["path"])
+        def mutate(current):
+            return {**current, "submission_type": "evidence", "evidence": evidence, "state": "evidence",
+                    "identity_basis": "none", "pricing_readiness": "blocked", "pricing_blockers": [],
+                    "converted_from_model_at": now()}
+        record = self.store.transact("submission", identifier, mutate)
+        self._note(identifier, "note", requested_by,
+                   f"Re-read as system-test evidence by {requested_by}: {len(evidence['cases'])} test case(s), "
+                   f"{evidence['images']} screenshot(s).")
+        return record
+
+    def evidence_image(self, identifier, image):
+        """One screenshot's bytes. The part comes from the parsed evidence, never the request."""
+        import evidence_intake
+        sub = self._evidence(identifier)
+        found = next((i for c in sub["evidence"]["cases"] for i in c["images"] if i["image"] == image), None)
+        if not found: raise MissingRecord(f"Unknown image: {image}")
+        return evidence_intake.read_image(sub["path"], found["part"]), found.get("media_type") or "application/octet-stream"
+
+    def read_screenshots(self, identifier, *, requested_by, case_ids=None):
+        """Read every (or the named) case's screenshots, as a job. Spends the allowance; named."""
+        requested_by = requested_by.strip() if isinstance(requested_by, str) else ""
+        if not requested_by: raise ValueError("A named requester is required; reading the screenshots spends the Claude allowance")
+        sub = self._evidence(identifier)
+        cases = {c["case_id"]: c for c in sub["evidence"]["cases"]}
+        wanted = list(case_ids) if case_ids else [cid for cid, c in cases.items() if c["images"]]
+        unknown = [cid for cid in wanted if cid not in cases]
+        if unknown: raise ValueError(f"Unknown test case(s): {', '.join(unknown)}")
+        if not wanted: raise ValueError("No test case has screenshots to read")
+        with self.lock:
+            if any(j.get("submission_id") == identifier and j.get("mode") in ("evidence_extraction", "evidence_run")
+                   and j["state"] in ACTIVE_STATES for j in self.store.list("job")):
+                raise ValueError("A step on this run is still in progress")
+            # The submitter's prompt, as the reader will be given it; kept on
+            # the job so the run shows what steered this reading.
+            guidance = workbook_inference.guidance_texts(sub)
+            job = self.store.put("job", {"state": "queued", "mode": "evidence_extraction", "submission_id": identifier,
+                                        "case_ids": wanted, "requested_by": requested_by, "created_at": now(),
+                                        "events": [], "deadline_seconds": min(3600, 300 + 240 * len(wanted)),
+                                        **({"guidance": guidance} if guidance else {})})
+        return self._launch_job(job)
+
+    def confirm_case(self, identifier, case_id, *, reviewer, corrections=None):
+        """A named reviewer confirms what was read for one case - correcting any
+        value against the screenshot - and only then is it a Murex reference."""
+        import evidence_intake
+        reviewer = reviewer.strip() if isinstance(reviewer, str) else ""
+        if not reviewer: raise ValueError("A named reviewer is required to confirm Murex's figures")
+        sub = self._evidence(identifier)
+        case = next((c for c in sub["evidence"]["cases"] if c["case_id"] == case_id), None)
+        if not case: raise MissingRecord(f"Unknown test case: {case_id}")
+        reading = ((sub.get("readings") or {}).get(case_id) or {}).get("reading")
+        if not reading: raise ValueError("Read this case's screenshots first")
+        corrections = corrections or {}
+        if not isinstance(corrections, dict): raise ValueError("corrections must be an object")
+        booked = {k: dict(v) for k, v in reading["booked"].items()}
+        figures = [dict(f) for f in reading["figures"]]
+        changed = []
+        for field, value in (corrections.get("booked") or {}).items():
+            if field not in booked and field not in ("quantity", "price", "side", "instrument", "settlement_type"):
+                raise ValueError(f"Unknown ticket field: {field}")
+            old = (booked.get(field) or {}).get("value")
+            booked[field] = {**(booked.get(field) or {}), "value": str(value), "corrected_by": reviewer}
+            changed.append(f"{field}: {old!r} -> {value!r}")
+        for measure, value in (corrections.get("figures") or {}).items():
+            amount = evidence_intake.number(value)
+            if amount is None: raise ValueError(f"{measure}: {value!r} is not a number")
+            target = next((f for f in figures if f["measure"] == measure and f.get("tab") != "closing"), None)
+            if not target: raise ValueError(f"No {measure} was read for this case; it cannot be corrected, only confirmed as read")
+            changed.append(f"{measure}: {target['value']!r} -> {amount!r}")
+            target.update(value=amount, shown=str(value), corrected_by=reviewer)
+        confirmed = {"by": reviewer, "at": now(), "booked": booked, "valuation": reading["valuation"], "figures": figures,
+                     "price_basis": reading["price_basis"], "notes": reading.get("notes") or [],
+                     "reading_issues": reading.get("issues") or [], "corrections": changed,
+                     "reading_id": ((sub.get("readings") or {}).get(case_id) or {}).get("reading_id")}
+        confirmed["booking_findings"] = evidence_intake.booking_findings(case, booked)
+        self.store.transact("submission", identifier, lambda current: {
+            **current, "confirmed_cases": {**(current.get("confirmed_cases") or {}), case_id: confirmed}})
+        self._note(identifier, "case_confirmation", reviewer,
+                   f"Confirmed {case_id}: {len(figures)} figure(s)" + (f", corrected {len(changed)}" if changed else ""),
+                   case_id=case_id, corrections=changed, findings=len(confirmed["booking_findings"]))
+        return confirmed
+
+    def market_data_template(self, identifier):
+        import market_data
+        sub = self._evidence(identifier)
+        stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(sub.get("original_name") or "run").stem).strip("_")[:50] or "run"
+        return market_data.template(sub), f"market-data_{stem}_{identifier[:8]}.xlsx"
+
+    def attach_market_data(self, identifier, *, content, uploaded_by):
+        """The reviewer's market data for this run. Replaces any earlier upload."""
+        import market_data
+        uploaded_by = uploaded_by.strip() if isinstance(uploaded_by, str) else ""
+        if not uploaded_by: raise ValueError("Put your name to the market data")
+        sub = self._evidence(identifier)
+        raw = base64.b64decode(content, validate=True)
+        if len(raw) > 10 * 1024 * 1024: raise ValueError("The market-data file exceeds 10 MB")
+        parsed = market_data.parse(raw)
+        known = {c["case_id"] for c in sub["evidence"]["cases"]}
+        stray = sorted(set(parsed["cases"]) - known)
+        if stray: parsed["issues"].append(f"Rows for unknown test case(s) ignored: {', '.join(stray)}")
+        parsed["cases"] = {k: v for k, v in parsed["cases"].items() if k in known}
+        stored = {**parsed, "uploaded_by": uploaded_by, "uploaded_at": now(), "sha256": hashlib.sha256(raw).hexdigest()}
+        self.store.transact("submission", identifier, lambda current: {**current, "market_data": stored})
+        blocked = {c["case_id"]: market_data.case_requests(c, stored) for c in sub["evidence"]["cases"]
+                   if c["product"] in market_data.PRICED_PRODUCTS}
+        missing = {cid: plan["missing"] for cid, plan in blocked.items() if plan["missing"]}
+        self._note(identifier, "market_data", uploaded_by,
+                   f"Market data for {len(parsed['cases'])} case(s)", issues=parsed["issues"], missing=missing)
+        return {"cases": len(parsed["cases"]), "issues": parsed["issues"], "missing": missing}
+
+    def propose_forward_recipes(self, identifier, *, requested_by):
+        """Dry-run the shipped QuantLib forward recipes on this run's market data
+        and record them as candidates. A named reviewer approves them in Pricers;
+        nothing here approves anything."""
+        import market_data
+        requested_by = requested_by.strip() if isinstance(requested_by, str) else ""
+        if not requested_by: raise ValueError("A named requester is required")
+        sub = self._evidence(identifier)
+        if not sub.get("market_data"): raise ValueError("Upload the market data first: the proposals are dry-run on it")
+        proposals = {}
+        for case in sub["evidence"]["cases"]:
+            if case["product"] not in market_data.PRICED_PRODUCTS: continue
+            plan = market_data.case_requests(case, sub["market_data"])
+            for request in plan["requests"]:
+                proposals.setdefault(request["adapter"], (case["case_id"], request["inputs"]))
+        if not proposals:
+            raise ValueError("No forward case has complete market data yet; the proposals are dry-run on a complete one")
+        records = []
+        for adapter, (case_id, inputs) in sorted(proposals.items()):
+            recipe = json.loads((ROOT / "quant_model_sources" / "recipe_proposals" /
+                                 ("equity_forward_yield.json" if adapter == market_data.YIELD_RECIPE
+                                  else "equity_forward_cash_dividends.json")).read_text(encoding="utf-8"))
+            recipes.validate_recipe(recipe, reserved=HAND_WRITTEN)
+            gaps = recipes.validate_recipe_inputs(recipe, inputs)
+            if gaps:
+                dry = {"inputs_sha256": digest(inputs), "error": "; ".join(gaps), "fault": "inputs"}
+            else:
+                slot = price_many([{"recipe": recipe, "adapter": adapter, "inputs": inputs}])[0]
+                dry = ({"inputs_sha256": digest(inputs), "error": slot["error"], "fault": "recipe"} if "error" in slot else
+                       {"inputs_sha256": digest(inputs), "value": slot["value"], "engine": slot.get("engine"),
+                        "quotation_basis": slot.get("quotation_basis"), "cross_check": slot.get("cross_check"),
+                        "volatility_independence": slot.get("volatility_independence"), "error": None, "fault": None})
+            record = recipes.candidate_record(recipe, submission_id=identifier, model_name="Equity forward",
+                                              proposed_by={"source": "shipped proposal", "case": case_id},
+                                              requested_by=requested_by, dry_run=dry)
+            try:
+                existing = self.store.get("recipe_candidate", record["id"])
+                if existing.get("state") in ("approved", "rejected"):
+                    records.append(existing); continue
+            except MissingRecord:
+                pass
+            records.append(self.store.put("recipe_candidate", record, record["id"]))
+        self._note(identifier, "recipe_proposal", requested_by,
+                   "Proposed the QuantLib forward recipe(s) " + ", ".join(r["adapter"] for r in records)
+                   + " for review under Pricers", candidates=[{"id": r["id"], "adapter": r["adapter"], "state": r["state"],
+                                                              "dry_run": r.get("dry_run")} for r in records])
+        return records
+
+    def run_evidence(self, identifier, *, reviewed_by):
+        reviewed_by = reviewed_by.strip() if isinstance(reviewed_by, str) else ""
+        if not reviewed_by: raise ValueError("A named reviewer is required to run the comparison")
+        sub = self._evidence(identifier)
+        if not sub.get("confirmed_cases"): raise ValueError("Confirm at least one test case's Murex figures first")
+        with self.lock:
+            if any(j.get("submission_id") == identifier and j.get("mode") in ("evidence_extraction", "evidence_run")
+                   and j["state"] in ACTIVE_STATES for j in self.store.list("job")):
+                raise ValueError("A step on this run is still in progress")
+            job = self.store.put("job", {"state": "queued", "mode": "evidence_run", "submission_id": identifier,
+                                        "reviewed_by": reviewed_by, "artifact_dir": str(self.artifacts.resolve()),
+                                        "created_at": now(), "events": [], "deadline_seconds": 900})
+        return self._launch_job(job)
+
+    def run_log(self, identifier, fmt="md"):
+        """The full record of one run as (text, file name, media type)."""
+        import run_logs
+        if fmt not in ("md", "json"): raise ValueError("A run log is md or json")
+        log = run_logs.collect(self.store, identifier, artifacts=self.artifacts)
+        text = run_logs.to_json(log) if fmt == "json" else run_logs.markdown(log)
+        mime = "application/json; charset=utf-8" if fmt == "json" else "text/markdown; charset=utf-8"
+        return text, run_logs.filename(log, fmt), mime
+
+    def confirm(self, identifier, *, reviewer):
+        """A named reviewer accepts the presumed identity and validation runs
+        under their name. The confirmation is recorded in the conversation."""
+        reviewer = reviewer.strip() if isinstance(reviewer, str) else ""
+        if not reviewer: raise ValueError("A named reviewer is required to confirm an identity")
+        submission = self.store.get("submission", identifier)
+        if submission.get("identity_basis") not in ("established", "presumed"):
+            raise ValueError("Only an identified or presumed model can be confirmed; correct the identification first")
+        said = now()        # the confirmation reads before the run it started
+        job = self.analyse(identifier, reviewed_by=reviewer)
+        self.store.put("thread_message", {"submission_id": identifier, "kind": "confirmation", "author": reviewer,
+                                          "text": f"Confirmed {submission.get('inferred_model_name') or 'the identity'}",
+                                          "job_id": job["id"], "created_at": said})
+        return job
+
+    def ask(self, identifier, *, author, text):
+        """A reviewer's question about this run, answered in the background by
+        an agent that reads only what the framework recorded and never acts."""
+        if not isinstance(author or "", str) or not isinstance(text or "", str):
+            raise ValueError("The question and the name must be text")
+        author, text = (author or "").strip(), (text or "").strip()
+        if not author: raise ValueError("Put your name to the question; the answer spends the Claude allowance")
+        if not text: raise ValueError("Ask something")
+        if len(text) > 2000: raise ValueError("A question must be at most 2000 characters")
+        self.store.get("submission", identifier)
+        with self.lock:
+            waiting = next((m for m in self.store.list("thread_message") if m.get("submission_id") == identifier
+                            and m.get("kind") == "question" and m.get("state") == "pending"), None)
+            if waiting: raise ValueError("The previous question is still being answered")
+            message = self.store.put("thread_message", {"submission_id": identifier, "kind": "question", "author": author,
+                                                        "text": text, "state": "pending", "created_at": now()})
+        def work():
+            try:
+                answer = {**self.answer_question(identifier, message["id"]), "at": now()}
+                state = "answered"
+            except Exception as exc:
+                answer, state = {"error": f"{type(exc).__name__}: {exc}"[:400], "at": now()}, "failed"
+            try: self.store.transact("thread_message", message["id"], lambda m: {**m, "state": state, "answer": answer})
+            except (KeyError, ValueError): pass
+        thread = threading.Thread(target=work, daemon=True)
+        with self.lock: self.inference_threads["ask:" + message["id"]] = thread
+        thread.start()
+        return message
+
+    def answer_question(self, identifier, message_id):
+        import thread_assistant
+        return thread_assistant.answer(self.store, identifier, message_id)
+
+    def wait_for_answer(self, message_id, timeout=330):
+        with self.lock: thread = self.inference_threads.get("ask:" + message_id)
+        if thread: thread.join(timeout)
+        return self.store.get("thread_message", message_id)
 
     def bind(self, identifier, payload):
         with self.lock:
@@ -514,6 +1082,29 @@ class Workflow:
         job = next((j for j in self.store.list("job") if j.get("report_id") == report_id and j.get("pdf_path")), None)
         return Path(job["pdf_path"]) if job else self.artifacts / f"{report_id}.pdf"
 
+    def audit_path(self, report_id):
+        """Where a report's audit workbook lives: beside its PDF, under the same name."""
+        job = next((j for j in self.store.list("job") if j.get("report_id") == report_id and j.get("audit_path")), None)
+        return Path(job["audit_path"]) if job else self.pdf_path(report_id).with_suffix(".xlsx")
+
+    def audit_workbook(self, report_id):
+        """The audit workbook for a model-validation report, written (and calculated) if missing or stale."""
+        from audit_workbook import is_current, write_audit_workbook
+        report = self.store.get("report", report_id)
+        if report.get("template") != "model_validation":
+            raise MissingRecord("Only a model-validation report has an audit workbook")
+        target = self.audit_path(report_id)
+        if not is_current(target):
+            built = write_audit_workbook(report, target)
+            job = next((j for j in self.store.list("job") if j.get("report_id") == report_id), None)
+            if job:
+                # Where the artifact is and what Excel made of it - never the
+                # job's state, which update_job keeps final once it is reached.
+                fields = {"audit_path": str(target), "audit_error": None, "audit_check": built["check"]}
+                try: self.store.transact("job", job["id"], lambda record: {**record, **fields})
+                except (KeyError, ValueError): pass
+        return report, target
+
     def documents(self):
         """One summary row per finished report, newest first.
 
@@ -529,7 +1120,13 @@ class Workflow:
             run = report.get("run") or {}
             path = Path(job["pdf_path"]) if job.get("pdf_path") else self.artifacts / f"{report['id']}.pdf"
             exists = path.exists()
-            if report.get("template") == "model_validation":
+            if report.get("template") == "system_test_evidence":
+                summary = (report.get("results") or {}).get("summary") or {}
+                row = {"kind": "evidence", "title": f"System test evidence: {submission.get('original_name') or 'workbook'}",
+                       "model": f"{summary.get('priced', 0)} priced with QuantLib, {summary.get('no_adapter', 0)} without an adapter",
+                       "state": "completed" if summary.get("comparisons") else "partial",
+                       "counts": summary.get("statuses") or {}, "completeness": None, "gaps": 0, "card": None}
+            elif report.get("template") == "model_validation":
                 doc = report.get("documentation") or {}
                 validation = run.get("validation") or {}
                 known = doc.get("knowledge_card") or {}
@@ -549,6 +1146,10 @@ class Workflow:
                        "counts": {k: v for k, v in summary.items() if k != "total" and v} or {},
                        "completeness": None, "gaps": 0,
                        "card": {"label": card.get("label"), "basis": None} if card.get("label") else None}
+            if report.get("template") == "model_validation":
+                audit = Path(job["audit_path"]) if job.get("audit_path") else path.with_suffix(".xlsx")
+                row["audit"] = {"path": str(audit.resolve()), "exists": audit.exists(), "error": job.get("audit_error"),
+                                "check": job.get("audit_check")}
             rows.append({**row, "id": report["id"], "template": report.get("template"),
                          "created_at": report.get("created_at"), "review_status": report.get("review_status"),
                          "workbook": submission.get("original_name"), "submission_id": submission.get("id"),
@@ -563,12 +1164,14 @@ class Workflow:
 
         The path comes from the store, never from the request: the report id
         only selects a record, so a caller cannot point this at another file.
-        A PDF that was never exported is exported first, so the folder has
-        something to show.
+        A PDF that was never exported, or was exported before the rendering
+        code last changed, is exported first, so the folder shows what a
+        re-render would.
         """
         report = self.store.get("report", report_id)
         target = self.pdf_path(report["id"]).resolve()
-        if not target.exists():
+        from report_templates import pdf_is_current
+        if not pdf_is_current(target):
             from report_templates import export_pdf
             export_pdf(report, target)
         if os.name == "nt":
@@ -586,6 +1189,14 @@ class Workflow:
                 self._kill_recorded_worker(job)
                 try:
                     update_job(self.store, job["id"], {"state": "interrupted", "error": "Server restarted; rerun explicitly."})
+                except (KeyError, ValueError): pass
+        for sub in self.store.list("submission"):
+            if (sub.get("reading_check") or {}).get("state") == "running":
+                def stopped(current):
+                    if (current.get("reading_check") or {}).get("state") != "running": return current
+                    return {**current, "reading_check": {**current["reading_check"], "state": "not_checked", "at": now(),
+                                                         "reason": "The server stopped while the reading was being checked"}}
+                try: self.store.transact("submission", sub["id"], stopped)
                 except (KeyError, ValueError): pass
         sweep_excel_leftovers()
 
@@ -623,6 +1234,10 @@ def execute_job(store, identifier):
         return execute_pricer_search_job(store, identifier)
     if mode == 'lesson_proposal':
         return execute_lesson_job(store, identifier)
+    if mode == 'evidence_extraction':
+        return execute_evidence_extraction_job(store, identifier)
+    if mode == 'evidence_run':
+        return execute_evidence_run_job(store, identifier)
     started = time.monotonic()
     job = store.get("job", identifier)
     budget = job.get("deadline_seconds") or 600
@@ -796,6 +1411,106 @@ def execute_lesson_job(store, identifier):
             pass  # already terminal; never displace a cancellation or timeout verdict
 
 
+def execute_evidence_extraction_job(store, identifier):
+    """Read each named case's screenshots; one case's failure is that case's."""
+    import evidence_agent
+    import evidence_intake
+    def event(message):
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    try:
+        job = store.get('job', identifier)
+        submission = store.get('submission', job['submission_id'])
+        cases = {c['case_id']: c for c in submission['evidence']['cases']}
+        done, failed, spent = 0, 0, 0.0
+        for case_id in job['case_ids']:
+            if store.get('job', identifier)['state'] not in ACTIVE_STATES: return
+            case = cases[case_id]
+            event(f"Reading {case_id}: {len(case['images'])} screenshot(s)")
+            images = [{**i, 'data': evidence_intake.read_image(submission['path'], i['part'])}
+                      for i in case['images'] if i.get('media_type')]
+            try:
+                record = evidence_agent.read_case(case, images, store, requested_by=job['requested_by'],
+                                                  guidance=job.get('guidance'))
+                entry = {'reading': record['reading'], 'reading_id': record['id'], 'cached': record.get('cached'),
+                         'cost_usd': None if record.get('cached') else record.get('cost_usd'), 'at': now(), 'error': None}
+                done += 1
+                spent += entry['cost_usd'] or 0.0
+            except Exception as exc:
+                entry = {'reading': None, 'error': f"{type(exc).__name__}: {exc}"[:500], 'at': now()}
+                failed += 1
+            store.transact('submission', submission['id'], lambda current, case_id=case_id, entry=entry: {
+                **current, 'readings': {**(current.get('readings') or {}), case_id: entry}})
+        update_job(store, identifier, {'state': 'completed', 'read': done, 'failed': failed, 'cost_usd': round(spent, 4)})
+    except Exception as exc:
+        try: update_job(store, identifier, {'state': 'failed', 'error': str(exc) or type(exc).__name__})
+        except (KeyError, ValueError): pass
+
+
+def execute_evidence_run_job(store, identifier):
+    """Price what QuantLib can, recalculate the tester's checks, compare with Murex, report."""
+    import evidence_run
+    from report_templates import export_pdf
+    from workbook_execution import recalculate_cells
+    def event(message):
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    try:
+        job = store.get('job', identifier)
+        submission = store.get('submission', job['submission_id'])
+        requests, plans = evidence_run.plan_pricing(submission, set(ADAPTERS))
+        priced = []
+        if requests:
+            event(f"Pricing {len(requests)} QuantLib request(s)")
+            priced = price_many(requests, timeout=240)
+        checks = {c['cell']: {'sheet': c['sheet'], 'cell': c['coordinate']}
+                  for case in submission['evidence']['cases'] if case['case_id'] in (submission.get('confirmed_cases') or {})
+                  for c in case.get('tester_checks') or []}
+        tester_values, tester_error = {}, None
+        if checks:
+            event(f"Recalculating {len(checks)} tester check(s) in Excel, macros disabled")
+            try: tester_values = recalculate_cells(submission['path'], checks)
+            except Exception as exc: tester_error = f"{type(exc).__name__}: {exc}"[:400]
+        event('Comparing with Murex and writing the report')
+        results = evidence_run.assemble(submission, priced, plans, tester_values, tester_error, compare)
+        report = store.put('report', evidence_run.report_record(submission, results, run_by=job.get('reviewed_by')))
+        event('Rendering and exporting the PDF')
+        target = Path(job['artifact_dir']) / (report['id'] + '.pdf')
+        pdf_error = None
+        try: export_pdf(report, target)
+        except Exception as exc: pdf_error = f"{type(exc).__name__}: {exc}"[:500]
+        update_job(store, identifier, {'state': 'completed', 'report_id': report['id'],
+                                       'pdf_path': None if pdf_error else str(target), 'pdf_error': pdf_error,
+                                       'summary': results['summary']})
+        store.transact('submission', submission['id'], lambda latest: {**latest, 'latest_report_id': report['id']})
+    except Exception as exc:
+        try: update_job(store, identifier, {'state': 'failed', 'error': str(exc) or type(exc).__name__})
+        except (KeyError, ValueError): pass
+
+
+def binding_for(submission):
+    """How a submission's reading maps onto its workbook's cells: the inputs
+    that may be written, the structured ranges, and the outputs read back."""
+    spec = submission['specification']
+    scalar_cells = {k: {'sheet': v['sheet'], 'cell': v['cell'], 'scale': v.get('scale', 1)}
+                    for k, v in submission.get('suggested_inputs', {}).items()
+                    if k in spec['inputs'] and v.get('sheet') and not v.get('derived')}
+    # `read_only` marks cells that are read and never written: computed by
+    # the workbook's own formulas, or translated on the way in.
+    structured = [{k: v[k] for k in ('path', 'sheet', 'range', 'read_only') if k in v}
+                  for v in spec['provenance'].values() if v.get('path')]
+    return {'adapter': spec['adapter'], 'workbook_sha256': submission['workbook_sha256'],
+            'input_cells': scalar_cells, 'structured_cells': structured, 'output_cells': spec['outputs'],
+            'conventions': spec['inputs'], 'output_measure': spec['output_measure']}
+
+
+# What the PDF export and the audit workbook are left of an analysis job's deadline.
+EXPORT_RESERVE_SECONDS=150
+# What the documentation step is left when the workbook's scenario
+# recalculations decide whether to start another Excel run.
+DOCUMENTATION_RESERVE_SECONDS=240
+
+
 def execute_analysis_job(store, identifier):
     """Always record a substantive report; blocked numerical checks remain visible."""
     from model_validation import run_validation
@@ -805,6 +1520,7 @@ def execute_analysis_job(store, identifier):
     def event(message):
         update_job(store, identifier, lambda record: {'state': 'running',
             'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    began=time.monotonic()
     try:
         job=store.get('job',identifier)
         submission=store.get('submission',job['submission_id'])
@@ -812,14 +1528,8 @@ def execute_analysis_job(store, identifier):
         actual=inspect_workbook(submission['path'])
         if actual['workbook_sha256'] != submission['workbook_sha256']: raise ValueError('Workbook hash changed; upload a new revision')
         spec=submission['specification']
-        scalar_cells={k:{'sheet':v['sheet'],'cell':v['cell'],'scale':v.get('scale',1)}
-                      for k,v in submission.get('suggested_inputs',{}).items()
-                      if k in spec['inputs'] and v.get('sheet') and not v.get('derived')}
-        structured=[{k:v[k] for k in ('path','sheet','range')}
-                    for v in spec['provenance'].values() if v.get('path')]
-        binding={'adapter':spec['adapter'],'workbook_sha256':submission['workbook_sha256'],
-                 'input_cells':scalar_cells,'structured_cells':structured,'output_cells':spec['outputs'],
-                 'conventions':spec['inputs'],'output_measure':spec['output_measure']}
+        binding=binding_for(submission)
+        scalar_cells,structured=binding['input_cells'],binding['structured_cells']
         from model_validation import case_table_plan
         plan=case_table_plan(submission)
         documented=submission
@@ -835,13 +1545,45 @@ def execute_analysis_job(store, identifier):
                                              **plan['case_cells']},
                      'output_cells':rspec['outputs'],'conventions':rspec['inputs']}
         event('Executing static, independent-pricing, Excel and model-behaviour tests')
+        from model_validation import saved_inputs
+        from workbook_execution import choice_lists, scenario_binding
+        dspec=documented['specification']
+        # The workbook's own drop-downs, so a choice the scenarios flip is
+        # written in the workbook's vocabulary rather than the framework's.
+        vocabulary=choice_lists(submission['path'],[m for k,m in binding['input_cells'].items() if isinstance(dspec['inputs'].get(k),str)])
         def recalculate(values):
-            return execute_workbook(submission['path'],binding,values,timeout=120)
+            # Only what the scenario changes is written, in the workbook's own
+            # spelling; the base run writes nothing and recalculates the
+            # workbook as it was built. What cannot be written faithfully
+            # raises NotWritable, and the scenario is not run in the workbook.
+            call_binding,call_inputs=scenario_binding(binding,dspec['inputs'],values,dspec.get('provenance'),vocabulary)
+            # The formula-driven inputs are read back in the same pass, so the
+            # values the file saved can be confirmed against the recalculation.
+            read={path:{'sheet':s['sheet'],'range':s.get('range') or s.get('cell')}
+                  for path,s in saved_inputs(dspec).items()}
+            # Every output's formula error is collected, so a scenario under
+            # which the value itself fails says so, not the first Greek read.
+            got=execute_workbook(submission['path'],call_binding,call_inputs,timeout=120,errors_as_values=True,
+                                 **({'read_ranges':read} if read else {}))
+            errors=got.get('errors') or {}
+            if 'value' in errors:
+                where=call_binding['output_cells']['value']
+                others=sorted(k for k in errors if k!='value')
+                shown=lambda text: text.split(': ',1)[1] if text.startswith('Excel formula error: ') else 'not a number'
+                raise ValueError(f"The workbook's value in {where['sheet']}!{where['cell']} is {shown(errors['value'])}"
+                                 +(f"; so is {' and '.join(others)}" if len(others)==1 else
+                                   f"; so are {', '.join(others[:-1])} and {others[-1]}" if others else ''))
+            return got
         def read_cases(cells):
             return execute_workbook(submission['path'],{**binding,'input_cells':{},'structured_cells':[],'output_cells':cells},
                                     {},timeout=180,errors_as_values=True)
         validation=run_validation(submission,execute_excel=recalculate,reviewed_by=job.get('reviewed_by'),
-                                  case_plan=plan,read_workbook_cases=read_cases if plan else None)
+                                  case_plan=plan,read_workbook_cases=read_cases if plan else None,
+                                  excel_writable={m['path'] for m in structured if not m.get('read_only')},
+                                  workbook_scenarios=True,
+                                  # No scenario recalculation is started that could run the job past its deadline.
+                                  time_left=lambda: (job.get('deadline_seconds') or 900)-(time.monotonic()-began)
+                                                    -EXPORT_RESERVE_SECONDS-DOCUMENTATION_RESERVE_SECONDS)
         event('Writing model methodology, input provenance, test results and findings')
         # The card is resolved again NOW, not taken from the upload: a link
         # made after the workbook was submitted must reach the next document
@@ -864,6 +1606,17 @@ def execute_analysis_job(store, identifier):
                 'representative':plan['representative']['label'],'declared_column':plan['declared_column'],
                 'computed_column':plan['computed_column'],'columns':plan['columns'],
                 'outcomes':dict(Counter(t['status'] for t in case_tests))}
+        # The template and the card describe the model; this makes the document
+        # describe the workbook, and checks it against the run's own record.
+        # It never fails the job: without it the template is printed as it is,
+        # and the report says so.
+        event("Writing the documentation for this workbook and checking it against the run's record")
+        import documentation_review
+        # The PDF and the audit workbook still have to be written inside the
+        # job's deadline; the agent gets what is left after their share.
+        left=(job.get('deadline_seconds') or 900)-(time.monotonic()-began)-EXPORT_RESERVE_SECONDS
+        documentation=documentation_review.tailor(documentation, validation, store, documented, time_left=left)
+        event(documentation_review.describe(documentation['tailoring']))
         dspec=documented['specification']
         run=store.put('pricing_run',{'mode':'analysis','state':validation['state'],'adapter':dspec['adapter'],
                                     'inputs':dspec['inputs'],'validation':validation,'comparisons':[],
@@ -880,8 +1633,20 @@ def execute_analysis_job(store, identifier):
         pdf_error=None
         try: export_pdf(report,target)
         except Exception as exc: pdf_error=f"{type(exc).__name__}: {exc}"[:500]
+        # The same run laid out in live Excel formulas, for an auditor to trace.
+        # Like the PDF it is a rendering of the report, so a failure here is
+        # recorded beside the finished analysis rather than failing it.
+        event('Writing the audit workbook and calculating it in Excel')
+        audit_target=target.with_suffix('.xlsx')
+        audit_error=audit_check=None
+        try:
+            from audit_workbook import write_audit_workbook
+            audit_check=write_audit_workbook(report,audit_target)['check']
+        except Exception as exc: audit_error=f"{type(exc).__name__}: {exc}"[:500]
         update_job(store, identifier, {'state':'completed','run_id':run['id'],'report_id':report['id'],
                                        'pdf_path':None if pdf_error else str(target),'pdf_error':pdf_error,
+                                       'audit_path':None if audit_error else str(audit_target),
+                                       'audit_error':audit_error,'audit_check':audit_check,
                                        'validation_state':validation['state']})
         store.transact('submission', submission['id'], lambda latest: {**latest,
             'latest_report_id':report['id'],

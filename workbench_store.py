@@ -9,8 +9,9 @@ from pathlib import Path
 
 DEFAULT_DATABASE = Path(__file__).parent / "output" / "murex_validation.sqlite"
 KINDS = frozenset({"card_snapshot", "submission", "binding", "job", "pricing_run", "report", "benchmark", "proposal", "inference",
-                   "recipe_candidate", "agent_run", "lesson_proposal"})
-IMMUTABLE = frozenset({"card_snapshot", "binding", "pricing_run", "report", "benchmark", "inference"})
+                   "recipe_candidate", "agent_run", "lesson_proposal", "thread_message", "evidence_reading",
+                   "documentation_tailoring"})
+IMMUTABLE = frozenset({"card_snapshot", "binding", "pricing_run", "report", "benchmark", "inference", "evidence_reading"})
 
 
 def canonical(data):

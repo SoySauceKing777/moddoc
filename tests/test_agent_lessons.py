@@ -118,7 +118,7 @@ def test_identification_reads_its_lessons_and_records_every_run(tmp_path, store,
     (run,) = store.list("agent_run")
     assert run["agent"] == "identification" and run["outcome"] == "success" and run["ref"] == first["id"]
     assert kinds(run) == ["agent_contract", "mapping_rejected"]
-    assert "not a stored scalar input" in run["faults"][1]["detail"]
+    assert "a formula with no saved value" in run["faults"][1]["detail"]
 
     # A saved decision is not a run: nothing is recorded, nothing is spent.
     assert wi.infer(inspection, store)["cached"]
@@ -486,7 +486,7 @@ def test_the_lessons_api_reports_and_refuses_honestly(tmp_path, monkeypatch):
     service = Workflow(tmp_path / "w.sqlite", tmp_path / "a", inference=offline_inference)
     monkeypatch.setattr(workflow_api, "_service", service)
     status, body = call("/api/workflow/lessons")
-    assert status == 200 and set(body["result"]) == {"identification", "pricer_search", "research"}
+    assert status == 200 and set(body["result"]) == {"identification", "pricer_search", "research", "evidence", "documentation"}
     assert body["result"]["identification"]["version"] == "none" and body["result"]["research"]["summary"]["runs"] == 0
     assert call("/api/workflow/lessons/pricing/propose", {"requested_by": "A Reviewer"})[0] == 422
     status, body = call("/api/workflow/lesson_proposal/nope/approve", {})

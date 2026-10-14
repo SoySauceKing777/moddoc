@@ -294,3 +294,16 @@ def test_the_missing_fixing_scenario_is_live_on_a_forward_starting_swap():
     assert trial['settlement_date'] == inputs['valuation_date']
     slot = price_many([{'adapter': 'fixed_float_irs', 'inputs': trial}])[0]
     assert 'fixing' in slot.get('error', '').lower(), slot
+
+
+def test_a_vba_project_is_reported_as_unassessed_not_failed():
+    """Nothing executed it and nothing assessed it: the reviewer reads it in
+    the findings table, and the workbook's numbers are judged as usual."""
+    from conftest import make_swap_submission
+    submission = make_swap_submission(macro_project={"part": "xl/vbaProject.bin", "bytes": 2048})
+    validation = run_validation(submission)
+    tests = {t["id"]: t for t in validation["tests"]}
+    assert tests["vba_project"]["status"] == "unassessed" and tests["vba_project"]["category"] == "static"
+    assert "never executed" in tests["vba_project"]["actual"]
+    assert tests["base_valuation"]["status"] == "passed"
+    assert not validation["counts"].get("failed")

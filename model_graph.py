@@ -1199,6 +1199,25 @@ def export_view_data() -> dict:
             # way to tell a declared gap from a field nobody has reached yet.
             record = ms.migrate_card(read_record(graph, uri))
             record["partition"] = partition
+            # Typeset once here, sanitised, so the workbench draws the formula
+            # rather than printing LaTeX source. Export only: never written back.
+            # An equation a researcher recorded without LaTeX is typeset from
+            # its definition when the whole of that parses as one formula, and
+            # every item's definition is rendered as prose, so a formula quoted
+            # in a sentence is drawn there too.
+            from math_render import prose, shorthand_to_latex, to_mathml
+            if record.get("definition"):
+                record["definition_html"] = prose(record["definition"])
+            for field in ms.LIST_FIELDS:
+                items = record.get(field)
+                for item in items if isinstance(items, list) else []:
+                    if not isinstance(item, dict):
+                        continue
+                    if item.get("definition"):
+                        item["definition_html"] = prose(item["definition"])
+                    latex = item.get("latex") or (field == "equations" and shorthand_to_latex(item.get("definition")))
+                    if latex:
+                        item["mathml"] = to_mathml(latex)
             record["validation"] = {
                 "draft": ms.validate_record(record, stage="draft"),
                 "approval": ms.validate_record(record, stage="approval"),

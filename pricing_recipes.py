@@ -33,14 +33,17 @@ RECIPES_DIR = Path(os.environ.get("QM_RECIPES_DIR") or ROOT / "quant_model_sourc
 # The one QuantLib release every number in this repository was checked against.
 QUANTLIB_VERSION = "1.43"
 RECIPE_VERSION = "pricing-recipe.v1"
-RECIPE_INTERPRETER_VERSION = "recipe-interpreter.v3"
+RECIPE_INTERPRETER_VERSION = "recipe-interpreter.v4"
 # Interpreters whose approved recipes this one builds and prices identically.
 # v3 only added kinds and shapes, and refuses zero volatility up front for
 # engines that already refused it (or priced it wrongly); every v2 recipe
-# builds the same objects from the same inputs. An interpreter that changes
-# how an existing shape builds must not be listed here: its recipes are then
-# re-dry-run and re-approved.
-COMPATIBLE_INTERPRETERS = ("recipe-interpreter.v2",)
+# builds the same objects from the same inputs. v4 only adds: a price may sum
+# weighted legs (a composite of QuantLib instruments), and kinds and shapes
+# for discount factors, cash dividends and a volatility the value must not
+# depend on. A single-instrument recipe prices exactly as before. An
+# interpreter that changes how an existing shape builds must not be listed
+# here: its recipes are then re-dry-run and re-approved.
+COMPATIBLE_INTERPRETERS = ("recipe-interpreter.v3", "recipe-interpreter.v2")
 RECIPE_FAMILY = "recipe"
 COMMON = ("valuation_date", "currency")
 RESERVED_IDS = ("asof",)
@@ -173,6 +176,21 @@ KINDS = {
                             "a positive model parameter: a mean-reversion speed, a volatility of volatility, a jump intensity or a jump volatility"),
     "correlation": Kind(lambda v: _number(v) or (None if -1 <= v <= 1 else "correlation between -1 and 1 required"),
                         lambda v, h: h["number"](v, "correlation"), False, "a correlation between -1 and 1"),
+    "discount_factor": Kind(lambda v: _number(v, positive=True) or (None if v <= 1.5 else "a discount factor above 1.5 is not plausible"),
+                            lambda v, h: h["number"](v, "discount factor", True), False,
+                            "a risk-free discount factor from the valuation date to a date, such as 0.8677"),
+    "amounts": Kind(lambda v: None if isinstance(v, list) and v and all(_number(a, nonnegative=True) is None for a in v)
+                    else "expected a non-empty list of non-negative amounts",
+                    lambda v, h: [h["number"](a, "amount") for a in v], False,
+                    "a list of non-negative cash amounts, such as dividends per share, in the order of their dates"),
+    # Literal only. A parity composite (call minus put at one strike) needs a
+    # process to build, but its value does not depend on the volatility; the
+    # interpreter proves that on every pricing by pricing again at another
+    # volatility and refusing if the value moves.
+    "nuisance_volatility": Kind(lambda v: _number(v, positive=True) or (None if v <= VOLATILITY_BOUND else
+                                                                         f"volatility above {VOLATILITY_BOUND} is not plausible"),
+                                lambda v, h: h["number"](v, "volatility", True) * h.get("nuisance_scale", 1.0), True,
+                                "a literal volatility the recipe's value provably does not depend on (a parity composite only)"),
 }
 
 
@@ -209,6 +227,27 @@ def _constant_vol(ql, h, volatility, day_count):
 
 def _american(ql, h, latest):
     return ql.AmericanExercise(h["asof"], latest)
+
+
+def _discount_curve(ql, h, maturity, factor):
+    # Two nodes, exact at the one given. Between them QuantLib interpolates
+    # log-linearly, i.e. at the flat continuously compounded rate the factor
+    # implies; a recipe using it says so in its limitations.
+    return ql.YieldTermStructureHandle(ql.DiscountCurve([h["asof"], maturity], [1.0, factor], ql.Actual365Fixed()))
+
+
+def _zero_curve(ql, h):
+    return ql.YieldTermStructureHandle(ql.FlatForward(h["asof"], 0.0, ql.Actual365Fixed()))
+
+
+def _nuisance_vol(ql, h, volatility):
+    return ql.BlackVolTermStructureHandle(ql.BlackConstantVol(h["asof"], ql.NullCalendar(), volatility, ql.Actual365Fixed()))
+
+
+def _dividends(ql, h, dates, amounts):
+    if len(dates) != len(amounts):
+        raise ValueError(f"{len(dates)} dividend date(s) but {len(amounts)} amount(s)")
+    return ql.DividendVector(dates, amounts)
 
 
 def _constructor(name):
@@ -384,7 +423,33 @@ SHAPES = {
                                   _constructor("FdBatesVanillaEngine"),
                                   "Finite differences on the Bates partial integro-differential equation: (model, time steps, "
                                   "spot steps, variance steps); European or American exercise."),
+    # Forwards as composites (interpreter v4): discounting to one date, cash
+    # dividends, and the volatility a parity composite does not depend on.
+    "DiscountCurve": Shape(("date", "discount_factor"), "yield_ts", None, False, _discount_curve,
+                           "A risk-free curve from one discount factor to one date, exact at that date; between the "
+                           "valuation date and it, the flat continuously compounded rate the factor implies."),
+    "ZeroYieldCurve": Shape((), "yield_ts", None, False, _zero_curve,
+                            "A zero-rate curve: the dividend curve when dividends are given as cash amounts instead."),
+    "NuisanceConstantVol": Shape(("nuisance_volatility",), "vol_ts", None, False, _nuisance_vol,
+                                 "A constant volatility for a parity composite (call minus put at one strike), whose value "
+                                 "does not depend on it; the interpreter refuses the recipe on any pricing where it does."),
+    "DividendSchedule": Shape(("dates", "amounts"), "dividends", None, False, _dividends,
+                              "Cash dividends: (ex-dates, amounts per share, in the same order)."),
+    "AnalyticDividendEuropeanEngine": Shape(("process", "dividends"), "engine", "analytic", False,
+                                            _constructor("AnalyticDividendEuropeanEngine"),
+                                            "Closed-form Black-Scholes with cash dividends (escrowed): (process, dividends); "
+                                            "European exercise only."),
+    "FdBlackScholesVanillaEngineWithDividends": Shape(("process", "dividends", "steps", "steps"), "engine", "finite_difference",
+                                                      False, lambda ql, h, process, dividends, t, x:
+                                                      ql.FdBlackScholesVanillaEngine(process, dividends, t, x),
+                                                      "QuantLib's FdBlackScholesVanillaEngine given cash dividends: (process, "
+                                                      "dividends, time steps, space steps); cross-checks the dividend engine."),
 }
+# The QuantLib class each shape constructs, where the shape's own name is not
+# one: what the catalogue checks the installed library for.
+SHAPE_CLASSES = {"ZeroYieldCurve": "FlatForward", "NuisanceConstantVol": "BlackConstantVol",
+                 "DividendSchedule": "DividendVector",
+                 "FdBlackScholesVanillaEngineWithDividends": "FdBlackScholesVanillaEngine"}
 NUMERICAL_CLASSES = tuple(sorted({s.numerical_class for s in SHAPES.values() if s.numerical_class}))
 
 
@@ -451,6 +516,47 @@ def _reachable(objects, *roots):
     return inputs
 
 
+MAX_LEGS = 8
+
+
+def price_legs(price, inputs, built):
+    """The instruments a price sums, each with its weight.
+
+    One instrument (`{instrument, engine, result}`) is a single leg of weight
+    1. A composite (`{legs, engine, result}`) sums weighted QuantLib NPVs, all
+    priced by the same engine: a forward is a call minus a put at the trade
+    price. A weight is a literal number, or a declared `number` input,
+    optionally negated (`{"input": "quantity", "scale": -1}`).
+    """
+    if isinstance(price, dict) and "legs" in price:
+        if set(price) != {"legs", "engine", "result"}:
+            raise RecipeError("a composite price gives legs, engine and result")
+        legs = price["legs"]
+        if not isinstance(legs, list) or not 2 <= len(legs) <= MAX_LEGS:
+            raise RecipeError(f"a composite price sums between 2 and {MAX_LEGS} legs")
+        for position, leg in enumerate(legs, 1):
+            if not isinstance(leg, dict) or set(leg) != {"instrument", "weight"}:
+                raise RecipeError(f"leg {position} gives exactly instrument and weight")
+            if built.get(leg["instrument"]) != "instrument":
+                raise RecipeError(f"leg {position}: instrument must name an object that builds an instrument")
+            weight = leg["weight"]
+            if isinstance(weight, dict):
+                if set(weight) - {"input", "scale"} or "input" not in weight or weight.get("scale", 1) not in (1, -1):
+                    raise RecipeError(f"leg {position}: weight is a number or {{\"input\": name, \"scale\": 1 or -1}}")
+                spec = inputs.get(weight["input"])
+                if spec is None or spec["kind"] != "number":
+                    raise RecipeError(f"leg {position}: weight input {weight['input']!r} must be a declared input of kind number")
+            elif isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight) or weight == 0:
+                raise RecipeError(f"leg {position}: a literal weight must be a finite non-zero number")
+        if len({leg["instrument"] for leg in legs}) != len(legs):
+            raise RecipeError("each leg prices a different instrument")
+        return legs
+    if not isinstance(price, dict) or set(price) != {"instrument", "engine", "result"}:
+        raise RecipeError("price must give instrument, engine and result (or legs, engine and result)")
+    if built.get(price["instrument"]) != "instrument": raise RecipeError("price.instrument must name an object that builds an instrument")
+    return [{"instrument": price["instrument"], "weight": 1}]
+
+
 def validate_recipe(recipe, *, reserved=()):
     """Refuse anything the interpreter would not build exactly as written."""
     if not isinstance(recipe, dict): raise RecipeError("Recipe must be an object")
@@ -473,6 +579,8 @@ def validate_recipe(recipe, *, reserved=()):
             raise RecipeError(f"Input name {name!r} is not allowed ({', '.join(COMMON)} are always present)")
         if not isinstance(spec, dict) or set(spec) - {"kind", "description"} or spec.get("kind") not in KINDS:
             raise RecipeError(f"Input {name!r} needs a kind from {', '.join(sorted(KINDS))}")
+        if spec["kind"] == "nuisance_volatility":
+            raise RecipeError(f"Input {name!r}: a nuisance volatility is written into the recipe as a literal, never read from a workbook")
     objects = recipe.get("objects")
     if not isinstance(objects, list) or not objects or len(objects) > LIMITS["objects"]:
         raise RecipeError(f"objects must list between 1 and {LIMITS['objects']} QuantLib objects in build order")
@@ -481,11 +589,13 @@ def validate_recipe(recipe, *, reserved=()):
         shapes[obj["id"] if isinstance(obj, dict) else None] = _check_object(obj, inputs, built, role="pricing")
         built[obj["id"]] = SHAPES[obj["shape"]].builds
     price = recipe.get("price")
-    if not isinstance(price, dict) or set(price) != {"instrument", "engine", "result"}:
-        raise RecipeError("price must give instrument, engine and result")
-    if built.get(price["instrument"]) != "instrument": raise RecipeError("price.instrument must name an object that builds an instrument")
+    legs = price_legs(price, inputs, built)
     if built.get(price["engine"]) != "engine": raise RecipeError("price.engine must name an object that builds an engine")
     if price["result"] != "NPV": raise RecipeError("Only NPV is a supported result")
+    weighted = {leg["weight"]["input"] for leg in legs if isinstance(leg["weight"], dict)}
+    nuisance = [o["id"] for o in objects if o["shape"] == "NuisanceConstantVol"]
+    if nuisance and len(legs) < 2:
+        raise RecipeError(f"{', '.join(nuisance)}: a nuisance volatility is only for a composite of legs whose sum does not depend on it")
     primary = shapes[price["engine"]]
     cross = recipe.get("cross_check")
     if not isinstance(cross, dict) or set(cross) != {"object", "numerical_class"}:
@@ -507,8 +617,8 @@ def validate_recipe(recipe, *, reserved=()):
     def named_inputs(items):
         return {a["input"] for o in items for a in (o.get("args") or []) if isinstance(a, dict) and "input" in a}
     pricing_objects = [o for o in objects if o["id"] != xobj.get("id")]
-    priced = named_inputs(pricing_objects)
-    reachable = _reachable(objects, price["instrument"], price["engine"])
+    priced = named_inputs(pricing_objects) | weighted
+    reachable = _reachable(objects, *[leg["instrument"] for leg in legs], price["engine"]) | weighted
     only_cross = {a for a in named_inputs([xobj]) if a not in priced} | {a for a in priced if a not in reachable}
     if only_cross:
         raise RecipeError(f"input(s) {', '.join(sorted(only_cross))} are read only by the cross_check (or by objects the "
@@ -584,33 +694,62 @@ def execute_recipe(ql, recipe, inputs, helpers):
 
     if zero_refusal(engine_shape): raise ValueError(zero_refusal(engine_shape))
 
-    def resolve(arg, kind):
+    def resolve(arg, kind, objects):
         if isinstance(arg, dict) and "input" in arg: return KINDS[kind].convert(inputs[arg["input"]], h)
-        if isinstance(arg, dict) and "ref" in arg: return built[arg["ref"]]
+        if isinstance(arg, dict) and "ref" in arg: return objects[arg["ref"]]
         return KINDS[kind].convert(arg, h)
 
-    def construct(obj):
+    def construct(obj, objects=None):
         shape = SHAPES[obj["shape"]]
-        return shape.factory(ql, h, *[resolve(arg, kind) for arg, kind in zip(obj["args"], shape.args)])
+        objects = built if objects is None else objects
+        return shape.factory(ql, h, *[resolve(arg, kind, objects) for arg, kind in zip(obj["args"], shape.args)])
+
+    legs = price_legs(recipe["price"], recipe["inputs"], {o["id"]: SHAPES[o["shape"]].builds for o in recipe["objects"]})
+
+    def weight(leg):
+        w = leg["weight"]
+        return float(w) if not isinstance(w, dict) else float(inputs[w["input"]]) * w.get("scale", 1)
+
+    def value_with(engine, objects):
+        # One leg of weight 1 is exactly instrument.NPV(), as before v4.
+        total = 0.0
+        for leg in legs:
+            instrument = objects[leg["instrument"]]
+            instrument.setPricingEngine(engine)
+            npv = instrument.NPV()
+            total = npv if len(legs) == 1 and leg["weight"] == 1 else total + weight(leg) * npv
+        return total
 
     for obj in recipe["objects"]: built[obj["id"]] = construct(obj)
-    instrument = built[recipe["price"]["instrument"]]
-    instrument.setPricingEngine(built[recipe["price"]["engine"]])
-    value = instrument.NPV()
+    value = value_with(built[recipe["price"]["engine"]], built)
     if not math.isfinite(value): raise ValueError("Nonfinite pricing result")
+    details = {}
+    if any(o["shape"] == "NuisanceConstantVol" for o in recipe["objects"]):
+        # The composite's value must not depend on the volatility it was built
+        # with. Proven here, on every pricing, not assumed.
+        h["nuisance_scale"] = 1.75
+        again = {"asof": helpers["asof"]}
+        for obj in recipe["objects"]: again[obj["id"]] = construct(obj, again)
+        moved = value_with(again[recipe["price"]["engine"]], again)
+        h["nuisance_scale"] = 1.0
+        if abs(moved - value) > 1e-10 * max(1.0, abs(value)):
+            raise ValueError(f"The composite's value moves with its nuisance volatility ({value!r} vs {moved!r}); "
+                             "it is not volatility-independent")
+        details["volatility_independence"] = {"scale": 1.75, "value_at_scale": moved}
     cross = {"engine": f"quantlib:{cross_shape}", "numerical_class": recipe["cross_check"]["numerical_class"]}
     try:
         if zero_refusal(cross_shape): raise RuntimeError(zero_refusal(cross_shape))
-        instrument.setPricingEngine(construct(recipe["cross_check"]["object"]))
-        cross["value"] = instrument.NPV()
+        cross["value"] = value_with(construct(recipe["cross_check"]["object"]), built)
         if not math.isfinite(cross["value"]): raise RuntimeError("nonfinite cross-check value")
     except RuntimeError as exc:
         # The cross-check is evidence about the recipe, never a prerequisite.
         cross.pop("value", None)
         cross["error"] = str(exc)
     quotation = recipe["quotation"]
+    if len(legs) > 1:
+        details["legs"] = [{"instrument": leg["instrument"], "weight": weight(leg)} for leg in legs]
     return value, quotation["quotation_basis"], quotation["sign_convention"], None, {
-        "engine": f"quantlib:{engine_shape}", "recipe_sha256": recipe_digest(recipe), "cross_check": cross}
+        "engine": f"quantlib:{engine_shape}", "recipe_sha256": recipe_digest(recipe), "cross_check": cross, **details}
 
 
 # ---------------------------------------------------------------------------

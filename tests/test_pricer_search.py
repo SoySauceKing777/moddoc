@@ -92,6 +92,20 @@ def test_the_same_question_is_answered_from_the_store_not_the_agent(store, catal
     assert fresh["state"] == "not_expressible"
 
 
+def test_the_submitters_prompt_reaches_the_search_and_its_absence_changes_nothing(store, catalogue, monkeypatch):
+    """The prompt typed with the workbook, and a later correction, steer the
+    search as they steer identification; an unguided request is the one every
+    existing candidate was cached under."""
+    assert "reviewer_guidance" not in ps.make_request(submission_for(), catalogue)
+    guided = submission_for(reviewer_guidance=[{"by": "A", "text": "The option is American", "source": "submission"},
+                                               {"by": "B", "text": "B7 is the spot"}])
+    seen = []
+    monkeypatch.setattr(ps, "call_agent", agent([proposal_from_recipe(make_recipe())], seen))
+    record = ps.search(guided, store, requested_by="A Reviewer", catalogue=catalogue)
+    assert seen[0]["reviewer_guidance"] == ["The option is American", "B7 is the spot"]
+    assert record["guidance"] == ["The option is American", "B7 is the spot"]
+
+
 def test_a_hallucinated_shape_is_fed_back_and_the_second_answer_accepted(store, catalogue, monkeypatch):
     bad = proposal_from_recipe(make_recipe())
     bad["recipe"]["objects"][-1]["shape"] = "MurexSmoothedEngine"

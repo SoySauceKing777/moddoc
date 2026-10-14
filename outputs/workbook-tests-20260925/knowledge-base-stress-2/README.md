@@ -46,7 +46,8 @@ factors.
 | k39 | One lattice step | Refused: at least two steps |
 | k40 | Ten trades in a case table, with a live "Model value" column beside the declared values | See below |
 | k41 | Sheet names with an apostrophe and brackets | BSM, 9/9 |
-| u01–u04 | Macro file, external link, array formula, corrupt file | Refused at upload with the reason named |
+| u01 | A genuine macro-enabled workbook (`.xlsm` with a VBA project) | Refused at upload until 2026-09-30. Now accepted: BSM, 9.425153 three ways, the project recorded as an *unassessed* finding and a stated limitation, never executed. (The original fixture was `.xlsx` bytes renamed, which Excel itself refuses; rebuilt as a real package.) |
+| u02–u04 | External link, array formula, corrupt file | Refused at upload with the reason named |
 | u05 | Empty workbook | Named "unknown"; nothing crashes |
 
 ## The one framework fault found, and fixed

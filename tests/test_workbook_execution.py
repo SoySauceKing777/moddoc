@@ -57,12 +57,20 @@ def binding_for(path, **overrides):
 # Inspection.
 # ---------------------------------------------------------------------------
 
-def test_only_a_formula_based_xlsx_is_accepted(tmp_path):
-    other = tmp_path / "submission.xlsm"
-    other.write_bytes(b"not a workbook")
+def test_only_open_xml_workbooks_are_accepted(tmp_path):
+    """The binary and legacy formats cannot be inspected without executing
+    Excel on untrusted content; .xlsx and .xlsm are read as packages."""
+    for name in ("submission.xls", "submission.xlsb", "submission.csv"):
+        other = tmp_path / name
+        other.write_bytes(b"not a workbook")
+        with pytest.raises(ValueError) as caught:
+            inspect_workbook(other)
+        assert ".xlsx or .xlsm" in str(caught.value)
+    unreadable = tmp_path / "submission.xlsm"
+    unreadable.write_bytes(b"not a workbook")
     with pytest.raises(ValueError) as caught:
-        inspect_workbook(other)
-    assert ".xlsx" in str(caught.value)
+        inspect_workbook(unreadable)
+    assert "Not a readable" in str(caught.value)
 
 
 def test_inspection_reports_the_hash_the_binding_will_be_pinned_to(tmp_path):
@@ -103,13 +111,35 @@ def test_an_external_workbook_reference_is_blocked(tmp_path):
     assert inspect_workbook(path)["blocked"]
 
 
-def test_a_workbook_carrying_macros_is_refused_outright(tmp_path):
-    path = build(tmp_path)
+def test_a_vba_project_is_accepted_never_executed_and_named(tmp_path):
+    """Every Excel recalculation runs with macros force-disabled, so a VBA
+    project cannot influence a number here; refusing the file only sent the
+    desk's real workbooks away. The project is recorded for the reviewer."""
+    path = build(tmp_path, name="submission.xlsm")
     with zipfile.ZipFile(path, "a") as archive:
-        archive.writestr("xl/vbaProject.bin", b"\x00")
+        archive.writestr("xl/vbaProject.bin", b"\x00" * 1536)
+    inspection = inspect_workbook(path)
+    assert inspection["macro_project"] == {"part": "xl/vbaProject.bin", "bytes": 1536}
+    assert "black_scholes_merton" in inspection["adapter_candidates"]
+    assert not inspection["blocked"], "the project itself blocks nothing"
+    assert inspect_workbook(build(tmp_path))["macro_project"] is None
+
+
+def test_a_formula_calling_a_macro_function_is_blocked_by_name(tmp_path):
+    path = build(tmp_path, name="submission.xlsm", formula="=MyPricer(B5,B6)")
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/vbaProject.bin", b"\x00" * 512)
+    blocked = inspect_workbook(path)["blocked"]
+    assert any("MYPRICER" in b for b in blocked), blocked
+
+
+def test_excel_4_macro_sheets_stay_refused(tmp_path):
+    path = build(tmp_path, name="submission.xlsm")
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/macrosheets/sheet1.xml", b"<xm/>")
     with pytest.raises(ValueError) as caught:
         inspect_workbook(path)
-    assert "Macros" in str(caught.value)
+    assert "macro sheets" in str(caught.value)
 
 
 def test_an_unrecognisable_workbook_stays_unidentified(tmp_path):
@@ -472,9 +502,98 @@ def test_active_content_parts_are_refused_and_passive_parts_are_findings(tmp_pat
     passive = build(tmp_path, name="passive.xlsx")
     with zipfile.ZipFile(passive, "a") as archive:
         archive.writestr("customXml/item1.xml", b"<data/>")
+        archive.writestr("xl/pivotCache/pivotCacheDefinition1.xml", b"<pivotCacheDefinition/>")
     inspection = inspect_workbook(passive)
-    assert any("custom XML" in b for b in inspection["blocked"])
+    # Custom XML cannot compute or feed a cell: described, never a blocker.
+    assert not any("custom XML" in b for b in inspection["blocked"])
+    assert inspection["custom_xml"]["parts"] == [{"part": "customXml/item1.xml", "root": "data", "namespace": None,
+                                                  "kind": "unrecognised", "recognised": False}]
+    # A pivot cache can feed GETPIVOTDATA and refresh: still held for review.
+    assert any("pivot-cache" in b for b in inspection["blocked"])
     assert inspection["state"] == "needs_review"
+
+
+SHAREPOINT_PARTS = {
+    "customXml/item1.xml": b'<?xml version="1.0"?><ct:contentTypeSchema ct:_="" ma:_="" '
+                           b'xmlns:ct="http://schemas.microsoft.com/office/2006/metadata/contentType" '
+                           b'xmlns:ma="http://schemas.microsoft.com/office/2006/metadata/properties/metaAttributes"/>',
+    "customXml/item2.xml": '<?xml version="1.0"?><FormTemplates xmlns="http://schemas.microsoft.com/sharepoint/v3/contenttype/forms">'
+                           '<Display>DocumentLibraryForm</Display></FormTemplates>'.encode("utf-16"),
+    "customXml/item3.xml": b'<!-- saved by SharePoint --><p:properties '
+                           b'xmlns:p="http://schemas.microsoft.com/office/2006/metadata/properties"><documentManagement/></p:properties>',
+    "customXml/itemProps1.xml": b'<ds:datastoreItem xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>',
+}
+
+
+def test_sharepoint_metadata_is_recognised_and_blocks_nothing(tmp_path):
+    path = build(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        for name, data in SHAREPOINT_PARTS.items(): archive.writestr(name, data)
+    inspection = inspect_workbook(path)
+    assert inspection["blocked"] == []
+    assert inspection["state"] == "identified"
+    custom = inspection["custom_xml"]
+    assert custom["recognised"] and not custom["xml_maps"]
+    assert [p["kind"] for p in custom["parts"]] == ["SharePoint content-type schema", "SharePoint form templates",
+                                                    "SharePoint document properties"]
+
+
+def test_custom_xml_with_a_doctype_is_never_parsed_and_not_recognised(tmp_path):
+    path = build(tmp_path)
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("customXml/item1.xml", b'<!DOCTYPE x [<!ENTITY a "aaaa">]><x xmlns="http://schemas.microsoft.com/office/x">&a;</x>')
+    part = inspect_workbook(path)["custom_xml"]["parts"][0]
+    assert part["recognised"] is False and part["root"] is None
+
+
+def greeks_book(tmp_path, *, price="=B5*NORM.S.DIST(B6,TRUE)", greek="=MthNormal(B6)", delta="=E2*2"):
+    """A premium that reads only built-ins, and a Greek block that calls a macro function."""
+    path = build(tmp_path, name="greeks.xlsm", formula=price, extra=(("E2", greek), ("E3", delta), ("F1", "=SUM(A:A)")))
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/vbaProject.bin", b"\x00" * 512)
+    return path
+
+
+def test_a_macro_cell_the_valuation_does_not_read_is_set_aside(tmp_path):
+    from workbook_execution import scope_unsupported
+    inspection = inspect_workbook(greeks_book(tmp_path))
+    assert any("MTHNORMAL" in b for b in inspection["blocked"]), "blocking until the outputs are known"
+    scope = scope_unsupported(inspection, {"value": {"sheet": "Pricing", "cell": "D1"}})
+    assert scope["scoped"] and scope["blocking"] == []
+    assert [c["cell"] for c in scope["set_aside"]] == ["E2"]
+    # A Greek that reads it is not validated, rather than failing the recalculation.
+    scope = scope_unsupported(inspection, {"value": {"sheet": "Pricing", "cell": "D1"},
+                                           "delta": {"sheet": "Pricing", "cell": "E3"}})
+    assert scope["blocking"] == [] and [u["measure"] for u in scope["unvalidated"]] == ["delta"]
+    assert "MTHNORMAL" in scope["unvalidated"][0]["reason"]
+
+
+def test_a_macro_cell_the_valuation_reads_still_blocks(tmp_path):
+    from workbook_execution import scope_unsupported
+    inspection = inspect_workbook(greeks_book(tmp_path, price="=E2*B5"))
+    scope = scope_unsupported(inspection, {"value": {"sheet": "Pricing", "cell": "D1"}})
+    assert not scope["scoped"] and scope["blocking"] == ["Pricing!E2: unsupported ['MTHNORMAL']"]
+
+
+def test_scoping_fails_closed_when_the_trace_is_incomplete(tmp_path):
+    from workbook_execution import scope_unsupported
+    # The premium sums a whole column, which the trace cannot follow cell by cell.
+    inspection = inspect_workbook(greeks_book(tmp_path, price="=SUM(E:E)"))
+    scope = scope_unsupported(inspection, {"value": {"sheet": "Pricing", "cell": "D1"}})
+    assert not scope["scoped"] and scope["blocking"] and "could not be traced" in scope["reason"]
+    # And with no valuation output mapped there is nothing to scope against.
+    assert not scope_unsupported(inspection, {})["scoped"]
+    assert not scope_unsupported(inspection, {"delta": {"sheet": "Pricing", "cell": "E3"}})["scoped"]
+
+
+def test_a_bound_output_that_reads_a_macro_cell_is_named(tmp_path):
+    from workbook_execution import validate_binding_structure
+    path = greeks_book(tmp_path)
+    clean = validate_binding_structure(path, binding_for(path))
+    assert not any("MTHNORMAL" in issue for issue in clean)
+    issues = validate_binding_structure(path, binding_for(path, output_cells={
+        "value": {"sheet": "Pricing", "cell": "D1", "scale": 1}, "delta": {"sheet": "Pricing", "cell": "E3", "scale": 1}}))
+    assert any(issue.startswith("delta at Pricing!E3 reads") and "remove it" in issue for issue in issues)
 
 
 def test_truncated_provenance_traces_are_reported_not_silent():

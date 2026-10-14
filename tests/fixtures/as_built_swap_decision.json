@@ -1,0 +1,427 @@
+{
+ "status": "identified",
+ "model_name": "Single-curve fixed-for-floating interest rate swap (pay fixed/receive floating), continuously compounded zero curve",
+ "adapter": "fixed_float_irs",
+ "candidate_adapters": [
+  "fixed_float_irs",
+  "fixed_leg_pv",
+  "floating_leg_pv",
+  "term_basis_swap"
+ ],
+ "explanation": "The workbook values a vanilla fixed/floating IRS. The fixed leg (semi-annual, 30/360, notional x fixed rate x accrual fraction) is discounted with DF=EXP(-z*t), t=ACT/365 from the valuation date, with zero rates linearly interpolated on the Curve sheet. The floating leg is a single 3M-index leg (quarterly, ACT/360) whose coupons are forwards implied by the same curve, (DF start/DF end - 1)/accrual, plus a spread of 0bp. The net valuation Swap!G7 = Dir*(PV float - PV fixed), with Dir=+1 for Pay fixed/Receive floating, i.e. receive-minus-pay NPV to the stated position. Both legs and a net valuation are present, so fixed_float_irs rather than a one-legged adapter. Checks reconcile (G17 vs G18, net cash flows vs NPV). Intended-versus-calculated: the fixed rate 4.1% is close to the computed par rate 4.109%; the DV01 and bump columns are risk extras, not the base valuation. Dates are unadjusted (EDATE), no fixings, no stub.",
+ "evidence": [
+  {
+   "sheet": "Swap",
+   "cell": "G7",
+   "observation": "Net valuation =Dir*(G6-G5): PV floating less PV fixed, signed by position; selected base value."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "G5",
+   "observation": "PV of fixed leg: sum of discounted fixed coupons from the Fixed Leg sheet."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "G6",
+   "observation": "PV of floating leg: sum of discounted projected floating coupons."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C5",
+   "observation": "Position text 'Pay fixed / Receive floating' drives Dir and the sign."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C31",
+   "observation": "Dir = +1 when position is pay fixed, otherwise -1."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C7",
+   "observation": "Notional 100,000,000 used by both legs."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C13",
+   "observation": "Fixed rate stored as decimal 0.041."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C18",
+   "observation": "Floating spread over index in basis points (0)."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C8",
+   "observation": "Valuation date."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C9",
+   "observation": "Effective date, start of the first accrual period."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C6",
+   "observation": "Currency label USD."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C15",
+   "observation": "Fixed leg day count 30/360."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C20",
+   "observation": "Floating leg day count ACT/360."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C19",
+   "observation": "Floating payment/reset frequency Quarterly (3M index)."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C14",
+   "observation": "Fixed payment frequency Semi-annual."
+  },
+  {
+   "sheet": "Swap",
+   "cell": "C17",
+   "observation": "Floating index label '3M reference rate'."
+  },
+  {
+   "sheet": "Curve",
+   "cell": "A7",
+   "observation": "Curve tenor (years) vector start A7:A16."
+  },
+  {
+   "sheet": "Curve",
+   "cell": "B8",
+   "observation": "Zero rate input node; B7 anchors to B8."
+  },
+  {
+   "sheet": "Curve",
+   "cell": "B7",
+   "observation": "Zero rate for time zero, =B8 (held flat)."
+  },
+  {
+   "sheet": "Curve",
+   "cell": "D8",
+   "observation": "Discount factor EXP(-C8*A8): continuous compounding."
+  },
+  {
+   "sheet": "Curve",
+   "cell": "C8",
+   "observation": "Zero rate after parallel shift (shift 0)."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "C6",
+   "observation": "Fixed accrual end/payment date via EDATE, unadjusted."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "B6",
+   "observation": "Fixed accrual start (previous end)."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "E6",
+   "observation": "Fixed accrual fraction YEARFRAC basis 0 (30/360)."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "F6",
+   "observation": "Time to payment (date - ValDate)/365: ACT/365."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "H6",
+   "observation": "Linear interpolation of zero rates between curve nodes."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "I6",
+   "observation": "Discount factor EXP(-H*F)."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "K6",
+   "observation": "Fixed coupon = Notional x FixedRate x accrual."
+  },
+  {
+   "sheet": "Fixed Leg",
+   "cell": "L6",
+   "observation": "PV of fixed coupon."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "C6",
+   "observation": "Floating accrual end/payment date via EDATE, unadjusted."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "B6",
+   "observation": "Floating accrual start."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "E6",
+   "observation": "Floating accrual fraction YEARFRAC basis 2 (ACT/360)."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "J6",
+   "observation": "Forward rate (DF start/DF end - 1)/accrual implied by the curve."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "K6",
+   "observation": "Spread = Spread/10000, zero."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "M6",
+   "observation": "Floating coupon = Notional x (forward + spread) x accrual."
+  },
+  {
+   "sheet": "Floating Leg",
+   "cell": "N6",
+   "observation": "PV of floating coupon."
+  },
+  {
+   "sheet": "Notes",
+   "cell": "B7",
+   "observation": "States single-curve valuation: one curve discounts and projects."
+  }
+ ],
+ "missing_information": [
+  "No explicit settlement date cell; the valuation date Swap!C8 is used (flows before it are absent, none occur).",
+  "include_settlement_date_flows is not stored; the framework neutral convention applies.",
+  "No holiday calendar, business-day convention or fixing lag stored (dates unadjusted, stated in Notes).",
+  "No explicit unit cell for the NPV output beyond the currency label."
+ ],
+ "input_mappings": [
+  {
+   "parameter": "valuation_date",
+   "sheet": "Swap",
+   "cell": "C8",
+   "unit": "as_stored"
+  },
+  {
+   "parameter": "settlement_date",
+   "sheet": "Swap",
+   "cell": "C8",
+   "unit": "as_stored"
+  },
+  {
+   "parameter": "currency",
+   "sheet": "Swap",
+   "cell": "C6",
+   "unit": "as_stored"
+  },
+  {
+   "parameter": "sign_convention",
+   "sheet": "Swap",
+   "cell": "C5",
+   "unit": "as_stored"
+  }
+ ],
+ "output_mappings": [
+  {
+   "measure": "value",
+   "sheet": "Swap",
+   "cell": "G7"
+  }
+ ],
+ "structured_mappings": [
+  {
+   "path": "discount_curve.times",
+   "sheet": "Curve",
+   "range": "A7:A16"
+  },
+  {
+   "path": "discount_curve.zero_rates",
+   "sheet": "Curve",
+   "range": "B7:B16"
+  },
+  {
+   "path": "legs[0].payer",
+   "sheet": "Swap",
+   "range": "C5"
+  },
+  {
+   "path": "legs[1].payer",
+   "sheet": "Swap",
+   "range": "C5"
+  },
+  {
+   "path": "legs[0].notional",
+   "sheet": "Swap",
+   "range": "C7"
+  },
+  {
+   "path": "legs[1].notional",
+   "sheet": "Swap",
+   "range": "C7"
+  },
+  {
+   "path": "legs[0].rate",
+   "sheet": "Swap",
+   "range": "C13"
+  },
+  {
+   "path": "legs[0].day_count",
+   "sheet": "Swap",
+   "range": "C15"
+  },
+  {
+   "path": "legs[0].accrual_starts",
+   "sheet": "Fixed Leg",
+   "range": "B6:B45"
+  },
+  {
+   "path": "legs[0].accrual_ends",
+   "sheet": "Fixed Leg",
+   "range": "C6:C45"
+  },
+  {
+   "path": "legs[1].spread_bp",
+   "sheet": "Swap",
+   "range": "C18"
+  },
+  {
+   "path": "legs[1].day_count",
+   "sheet": "Swap",
+   "range": "C20"
+  },
+  {
+   "path": "legs[1].accrual_starts",
+   "sheet": "Floating Leg",
+   "range": "B6:B45"
+  },
+  {
+   "path": "legs[1].accrual_ends",
+   "sheet": "Floating Leg",
+   "range": "C6:C45"
+  },
+  {
+   "path": "legs[1].forward_curve.times",
+   "sheet": "Curve",
+   "range": "A7:A16"
+  },
+  {
+   "path": "legs[1].forward_curve.zero_rates",
+   "sheet": "Curve",
+   "range": "B7:B16"
+  }
+ ],
+ "inferred_conventions": [
+  {
+   "path": "legs[0].type",
+   "value": "fixed",
+   "reason": "Coupon = notional x rate x accrual fraction.",
+   "sheet": "Fixed Leg",
+   "cell": "K6"
+  },
+  {
+   "path": "legs[1].type",
+   "value": "floating",
+   "reason": "Coupon rate implied by ratio of discount factors plus spread.",
+   "sheet": "Floating Leg",
+   "cell": "J6"
+  },
+  {
+   "path": "legs[1].tenor",
+   "value": "3M",
+   "reason": "Quarterly index/reset frequency, EDATE by 12/4 months.",
+   "sheet": "Floating Leg",
+   "cell": "C6"
+  },
+  {
+   "path": "legs[1].fixings",
+   "value": "{}",
+   "reason": "Every coupon is projected from the curve.",
+   "sheet": "Floating Leg",
+   "cell": "J6"
+  },
+  {
+   "path": "legs[0].gearing",
+   "value": "1",
+   "reason": "No gearing term in the fixed coupon.",
+   "sheet": "Fixed Leg",
+   "cell": "K6"
+  },
+  {
+   "path": "legs[1].gearing",
+   "value": "1",
+   "reason": "Forward used as is, no multiplier.",
+   "sheet": "Floating Leg",
+   "cell": "L6"
+  },
+  {
+   "path": "legs[0].calendar",
+   "value": "NullCalendar",
+   "reason": "EDATE dates with no WORKDAY.",
+   "sheet": "Fixed Leg",
+   "cell": "C6"
+  },
+  {
+   "path": "legs[1].calendar",
+   "value": "NullCalendar",
+   "reason": "EDATE dates with no WORKDAY.",
+   "sheet": "Floating Leg",
+   "cell": "C6"
+  },
+  {
+   "path": "legs[0].payment_convention",
+   "value": "Unadjusted",
+   "reason": "Plain EDATE dates, no business-day adjustment.",
+   "sheet": "Fixed Leg",
+   "cell": "C6"
+  },
+  {
+   "path": "legs[1].payment_convention",
+   "value": "Unadjusted",
+   "reason": "Plain EDATE dates, no business-day adjustment.",
+   "sheet": "Floating Leg",
+   "cell": "C6"
+  },
+  {
+   "path": "legs[1].fixing_days",
+   "value": "0",
+   "reason": "No fixing lag in the schedule.",
+   "sheet": "Floating Leg",
+   "cell": "B6"
+  },
+  {
+   "path": "discount_curve.interpolation",
+   "value": "linear_zero",
+   "reason": "Zero rates linearly interpolated between nodes.",
+   "sheet": "Fixed Leg",
+   "cell": "H6"
+  },
+  {
+   "path": "discount_curve.compounding",
+   "value": "continuous",
+   "reason": "DF = EXP(-z*t).",
+   "sheet": "Fixed Leg",
+   "cell": "I6"
+  },
+  {
+   "path": "discount_curve.day_count",
+   "value": "Actual365Fixed",
+   "reason": "Time = days/365 from the valuation date.",
+   "sheet": "Fixed Leg",
+   "cell": "F6"
+  },
+  {
+   "path": "quotation_basis",
+   "value": "npv",
+   "reason": "Output is PV float less PV fixed signed by position.",
+   "sheet": "Swap",
+   "cell": "G7"
+  }
+ ]
+}

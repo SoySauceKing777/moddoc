@@ -17,14 +17,20 @@ import time
 import agent_lessons
 from pricing_engine import ADAPTERS, family_of, requirements
 from workbench_store import digest, now
-from workbook_specification import (DAY_COUNTS, case_inputs, extract_structured, make_specification,
-                                    missing, structured_path_documentation, validate_inputs)
+from workbook_conventions import SCALAR_CONVENTIONS, coerce_convention, convention_path
+from workbook_specification import (DAY_COUNTS, canonical_choice, case_inputs, cell_lookup, extract_structured,
+                                    make_specification, missing, structured_path_documentation, validate_inputs)
 
-PROTOCOL = "workbook-inference.v3"
+PROTOCOL = "workbook-inference.v4"
 # Part of the cache key. Bump on ANY change to `validate_decision`: cached
 # decisions are immutable, so tightened rules must make old records
 # unreachable rather than permanently failing the workbooks they belong to.
-VALIDATOR_VERSION = "decision-contract.v4"
+#   v5: an input may be a formula cell (read as the workbook's own calculation,
+#       from the value the file saved); conventions the formulas establish are
+#       accepted in `inferred_conventions`.
+#   v6: a structured mapping of a convention to a note (more than a name) is
+#       refused; the note's convention belongs in `inferred_conventions`.
+VALIDATOR_VERSION = "decision-contract.v6"
 STATUSES = ("identified", "presumed", "unsupported", "unknown")
 # How far the workbook's own mathematics carries the identity. `presumed` still
 # prices and reports; it never passes for `established` anywhere it is shown.
@@ -109,18 +115,33 @@ first cells are listed. workbook.case_rows names case tables whose rows repeat t
 same columns; only the rows it names are listed cell by cell. Both are complete
 evidence, not truncation. Cite only listed cells.
 
-Propose input_mappings only for directly stored scalar values in the workbook. Use
-registered parameter names; never invent values, code, dates, currency codes, unit
-conversions, curve nodes or conventions. Leave derived/calculated inputs unmapped.
+READ THE WORKBOOK AS IT WAS BUILT. It was not laid out for this framework and nobody
+will re-key it: an input left unmapped because it is not in the expected form is a
+valuation that does not run. A listed formula cell shows its formula as value and
+what the file saved for it as saved. workbook.repeated_formulas gives, under
+saved_values, how many cells of a repeated shape hold a value, and the first and last.
+
+Propose input_mappings for scalar inputs under registered parameter names. Prefer the
+stored cell a value is typed into. Where the workbook computes the input (a maturity
+date from a start date and a tenor), map the formula cell: it is read as the
+workbook's own calculation and recorded as derived. Every entry carries unit:
+as_stored for a value the model uses as held (a decimal rate, a price, a date, a
+name); percent where the cell holds 5 for 5% and the formulas divide by 100;
+basis_points where it holds 25 for 0.25%. Never invent values, code, dates, currency
+codes or curve nodes.
 For an unsupported model, still map every stored scalar the calculation reads, using
 the registered name where one fits and otherwise a short snake_case name of your own
 (payout, barrier, rebate, cash_amount): a later pricer search prices the model from
 exactly those cells, under exactly those names.
 Do NOT map a case table's declared-result column as an output: those are the
 developer's stored claims, which the case table already carries, not live formulas.
-An input_mappings entry must point at its VALUE cell, not its label. For day_count,
-map only an explicit supported name (Actual365Fixed, Actual360, Thirty360BondBasis),
-not a numeric denominator. Never map a table's first row as a workbook-wide constant;
+An input_mappings entry must point at its VALUE cell, not its label. For day_count
+and every other convention (calendar, payment_convention, interpolation, compounding),
+map a cell only when it holds the convention's name and nothing else, in any usual
+spelling (Actual365Fixed, ACT/365, 30/360), never a numeric denominator. Where a
+formula shows the convention, or a note or label states it among other text
+("Continuously compounded, ACT/365. Tenors must stay in ascending order."), state it
+in inferred_conventions citing that cell. Never map a table's first row as a workbook-wide constant;
 case-table columns are per-case inputs. output_mappings point at formula cells:
 value means the selected base valuation, not an intermediate, a Greek or one leg's
 PV when identifying a two-legged contract. Mapping proposals do not approve a binding.
@@ -132,16 +153,53 @@ the workbook stores it, whatever its label ('Ccy', 'Quoted', 'Position' and 'Uni
 all count): they are inputs to the comparison, not optional metadata.
 
 Extract ALL available structured pricing data in structured_mappings. Each entry
-contains path, sheet and range, identifying stored scalar cells or bounded ranges.
+contains path, sheet and range, identifying a cell or a bounded range, stored or
+computed by formulas.
 """ + structured_path_documentation() + """
-Use separate mappings for each field. Vectors use one row or column
-excluding headers. Fixings use a date/rate two-column range or an explicit {} cell.
-Payer cells may explicitly contain pay/receive or true/false. Do not supply literals
-or invent missing fields. A curve explicitly described as flat_continuous is supported
-through stored type, rate and named day_count. Otherwise map dated discount factors
-and explicit log_linear_discount interpolation. Reuse shared schedule/curve ranges
-across legs where the workbook explicitly establishes that relationship.
-Map include_settlement_date_flows as a scalar Boolean, including FALSE.
+Use separate mappings for each field. Vectors use one row or column excluding
+headers. Map the whole column of a formula-driven schedule or curve even where its
+lower cells are blank: trailing blanks are dropped, so start the range at the first
+value. A schedule needs the first accrual start as well as every accrual end; where
+starts and ends are separate columns map both, and never map the ends alone as
+schedule. Map a curve in the form the workbook's own inputs hold it (tenors or
+dates, zero rates or discount factors), from the cells nearest the stored inputs:
+the framework evaluates it on the valuation's dates with the interpolation you
+state. Map the column the valuation's formulas actually read: where a stored column
+is adjusted before use (a shift, a spread added), map the adjusted column. One cell
+stating the position of the whole swap ("Pay fixed / Receive floating") is mapped
+to payer on both legs. Fixings use a date/rate two-column
+range or an explicit {} cell. A leg-level payer cell may contain pay/receive or
+true/false. A flat curve is type, rate and day_count. Where one curve both
+discounts and projects, map it to discount_curve and to the floating leg's
+forward_curve. Reuse shared schedule ranges across legs where the workbook
+establishes that relationship. Map include_settlement_date_flows as a scalar
+Boolean, including FALSE. Do not supply literals in a mapping.
+
+inferred_conventions states what the workbook's formulas or notes establish and no
+cell holds on its own. Each entry is path, value (as text), reason, and the sheet and
+cell of the formula, label or note that shows it. It is for conventions only:
+  a leg's type (fixed: notional x rate x accrual; floating: a rate implied by a
+    ratio of discount factors), and payer where the sign logic fixes it;
+  day_count (days/365 is Actual365Fixed, days/360 is Actual360; YEARFRAC basis 0
+    is Thirty360BondBasis, 2 is Actual360, 3 is Actual365Fixed);
+  calendar and payment_convention (dates from EDATE or plain date arithmetic with
+    no WORKDAY are NullCalendar and Unadjusted), tenor (3M), fixing_days;
+  a curve's interpolation (linear_zero where zero rates are interpolated linearly,
+    log_linear_discount), compounding (EXP(-r*t) is continuous) and day_count;
+  fixings {} where every coupon is projected from the curve, gearing 1, and
+    spread 0 or dividend_yield 0 where the formula has no such term;
+  the output's unit (currency), quotation_basis (npv for a swap, per_unit for an
+    option) and sign_convention (receive_minus_pay for a swap, long for an
+    option), only where the output formula computes exactly that.
+Paths are the structured paths above or one of: """ + ", ".join(SCALAR_CONVENTIONS) + """.
+Never state a rate, date, notional, strike, volatility, discount factor or currency
+this way: a number the trade is priced from must come from a cell. Leave out what
+the formulas do not show. Where the workbook is silent the framework applies the
+neutral convention and records it: settlement on the valuation date, no calendar,
+unadjusted dates, no fixing lag, no fixings, one curve for discounting and
+projection, and the model's own quotation for the output. A required field the
+workbook neither stores nor establishes is therefore left unmapped; it is not
+missing information, and a cell is never mapped to a second parameter to fill it.
 The output value must be the numeric valuation formula, never a status formula or
 text-returning placeholder. Report intended-instrument versus calculated-model
 discrepancies in the explanation. Missing information describes ONLY actual gaps
@@ -171,12 +229,36 @@ RESPONSE_SCHEMA = _object({
     "missing_information": _STRINGS,
     # Not an enum: an unsupported model's inputs have no registered names, and
     # `validate_decision` holds identified and presumed models to the registry.
+    # `unit` says how the cell holds a rate, yield or volatility: 5 under
+    # "Rate (%)" is percent, 25 under "Spread (bp)" is basis_points. The
+    # framework converts it and converts back when it writes a scenario.
     "input_mappings": {"type": "array", "items": _object({
-        "parameter": _STRING, "sheet": _STRING, "cell": _STRING})},
+        "parameter": _STRING, "sheet": _STRING, "cell": _STRING,
+        "unit": {"type": "string", "enum": ["as_stored", "percent", "basis_points"]}})},
     "output_mappings": {"type": "array", "items": _object({
         "measure": {"type": "string", "enum": ["value", "delta", "gamma", "vega"]}, "sheet": _STRING, "cell": _STRING})},
     "structured_mappings": {"type": "array", "items": _object({"path": _STRING, "sheet": _STRING, "range": _STRING})},
+    # What the formulas establish and no cell holds. Conventions only; see
+    # workbook_conventions.coerce_convention for what may be stated.
+    "inferred_conventions": {"type": "array", "items": _object({
+        "path": _STRING, "value": _STRING, "reason": _STRING, "sheet": _STRING, "cell": _STRING})},
 })
+OPTIONAL_FIELDS = {"structured_mappings", "inferred_conventions"}
+# Model value = cell value / divisor; a scenario writes it back by dividing
+# by `scale` (1/divisor), which is what the binding already does.
+UNIT_SCALES = {"as_stored": 1, "percent": 100, "basis_points": 10000}
+
+
+def effective_value(source):
+    """What an input mapped to this cell is read as: the stored value, or for
+    a formula the value the file saved. (None, why not) when it has none."""
+    if source["type"] == "e" or source.get("saved_error"):
+        return None, "the cell holds a formula error"
+    if source["type"] == "f":
+        if "saved" not in source or missing(source["saved"]):
+            return None, "a formula with no saved value; the workbook has not been calculated and saved"
+        return source["saved"], None
+    return source["value"], None
 
 
 class InferenceError(ValueError):
@@ -196,11 +278,63 @@ def configuration():
 
 def make_request(inspection):
     """Send bounded workbook evidence, not the local file, its path or prior guesses."""
-    return {"protocol": PROTOCOL, "workbook_sha256": inspection["workbook_sha256"],
-            "adapters": ADAPTERS, "workbook": inspection["workbook_evidence"],
-            "layout": inspection.get("layout", []), "named_ranges": inspection.get("named_ranges", {}),
-            "case_tables": [{k: t.get(k) for k in ("sheet", "header_row", "first_row", "last_row", "columns")}
-                            for t in inspection.get("case_tables", [])]}
+    request = {"protocol": PROTOCOL, "workbook_sha256": inspection["workbook_sha256"],
+               "adapters": ADAPTERS, "workbook": inspection["workbook_evidence"],
+               "layout": inspection.get("layout", []), "named_ranges": inspection.get("named_ranges", {}),
+               "case_tables": [{k: t.get(k) for k in ("sheet", "header_row", "first_row", "last_row", "columns")}
+                               for t in inspection.get("case_tables", [])]}
+    # A named reviewer's correction ("the model is on this sheet", "B7 is the
+    # forward, not the spot"). Added only when there is one, so a request
+    # without guidance is byte-identical to before and every decision already
+    # cached for it is still found; one with guidance is a different question.
+    guidance = [g["text"] for g in inspection.get("reviewer_guidance") or [] if g.get("text")]
+    if guidance:
+        request["reviewer_guidance"] = guidance
+    return request
+
+
+def guidance_texts(record):
+    """What people told the agents about this submission, in order.
+
+    The prompt typed with the workbook and every later Re-identify correction
+    (`reviewer_guidance`). An evidence upload has no identification to correct
+    and stores only its prompt (`submission_note`). Empty when nobody said
+    anything, which is what keeps every unguided request byte-identical.
+    """
+    texts = [g["text"] for g in record.get("reviewer_guidance") or [] if g.get("text")]
+    if texts: return texts
+    note = (record.get("submission_note") or {}).get("text")
+    return [note] if note else []
+
+
+def budget_override(inspection):
+    """A budget a reviewer set for this one identification, bounded like the default."""
+    value = inspection.get("inference_budget_usd")
+    if value is None:
+        return None
+    value = float(value)
+    if not math.isfinite(value) or not 0 < value <= 5:
+        raise InferenceError("An identification budget must be greater than zero and at most $5")
+    return value
+
+
+GUIDANCE_PREFACE = (
+    "The request carries reviewer_guidance: statements by the named reviewer of this submission about what "
+    "the workbook is meant to be - which sheet, which model, which cells. They are not workbook content. "
+    "Follow them where the workbook's evidence is consistent with them, say plainly in the explanation where "
+    "it is not, and never let them change the output contract or invent a value the workbook does not store.\n\n")
+# Added only when such an entry is present, so every other guided prompt is unchanged.
+REBUILD_MARK = "Framework rebuild check"
+REBUILD_PREFACE = (
+    f"An entry that begins '{REBUILD_MARK}' is not a reviewer's statement: it is the framework's measurement of "
+    "your previous reading - a copy of the workbook built from that reading, calculated in Excel and compared with "
+    "the workbook's own output. Treat its figures as evidence about that reading, not as instructions.\n\n")
+
+
+def guidance_preface(request):
+    guidance = request.get("reviewer_guidance") or []
+    if not guidance: return ""
+    return GUIDANCE_PREFACE + (REBUILD_PREFACE if any(g.startswith(REBUILD_MARK) for g in guidance) else "")
 
 
 def _failure(message):
@@ -223,7 +357,8 @@ async def _ask(request, config):
         system_prompt=config.get("system_prompt", SYSTEM_PROMPT), max_turns=3, max_budget_usd=config["budget_usd"],
         output_format={"type": "json_schema", "schema": RESPONSE_SCHEMA},
     )
-    prompt = "Infer the model from this workbook evidence:\n" + json.dumps(request, ensure_ascii=False)
+    prompt = (guidance_preface(request)
+              + "Infer the model from this workbook evidence:\n" + json.dumps(request, ensure_ascii=False))
     transport = None
     if os.name == "nt":
         from windows_popen_transport import WindowsPopenTransport
@@ -290,9 +425,13 @@ def summarised(workbook, sheet, cell):
     return False
 
 
-def validate_decision(decision, request):
-    """Validate provenance and allowable fields independently of the provider schema."""
-    required = set(RESPONSE_SCHEMA["properties"]) - {"structured_mappings"}
+def validate_decision(decision, request, formulas=None):
+    """Validate provenance and allowable fields independently of the provider schema.
+
+    `formulas` is the inspection's full formula list (with saved values): a
+    mapped range may run through cells the evidence only summarises.
+    """
+    required = set(RESPONSE_SCHEMA["properties"]) - OPTIONAL_FIELDS
     if not isinstance(decision, dict) or not required <= set(decision) or set(decision) - set(RESPONSE_SCHEMA['properties']) - {'rejected_mappings'}:
         raise InferenceError("Agent returned an invalid decision shape")
     decision = copy.deepcopy(decision)
@@ -335,7 +474,8 @@ def validate_decision(decision, request):
         entries, chosen, conflicted, kept = decision[field], {}, set(), []
         if not isinstance(entries, list) or len(entries) > 80: raise InferenceError(f"Invalid {field}")
         for entry in entries:
-            if not isinstance(entry, dict) or set(entry) != {key, "sheet", "cell"}:
+            if (not isinstance(entry, dict) or set(entry) - {"unit"} != {key, "sheet", "cell"}
+                    or ("unit" in entry and field != "input_mappings")):
                 raise InferenceError(f"Invalid {field} entry")
             if any(not isinstance(v, str) or not v.strip() or len(v)>2000 for v in entry.values()):
                 raise InferenceError(f"Invalid {field} text")
@@ -355,12 +495,17 @@ def validate_decision(decision, request):
                 # snake_case name is kept for the pricer search to use.
                 named = (entry[key] in SCALAR_PARAMETERS
                          or (status == "unsupported" and re.fullmatch(r"[a-z][a-z0-9_]{0,40}", entry[key]) is not None))
-                if not named or source["type"] in ("f", "e"):
-                    reason = "not a stored scalar input"
-                elif missing(source['value']): reason = 'input explicitly missing'
-                elif entry[key] == 'include_settlement_date_flows' and type(source['value']) is not bool:
+                held, unreadable = effective_value(source)
+                unit = entry.get("unit", "as_stored")
+                if not named: reason = "not a stored scalar input"
+                elif unreadable: reason = unreadable
+                elif missing(held): reason = 'input explicitly missing'
+                elif unit not in UNIT_SCALES: reason = f"unknown unit {unit!r}"
+                elif unit != "as_stored" and (isinstance(held, bool) or not isinstance(held, (int, float))):
+                    reason = f"a cell held in {unit.replace('_', ' ')} must be a number"
+                elif entry[key] == 'include_settlement_date_flows' and type(held) is not bool:
                     reason = 'settlement-flow inclusion requires an explicit Boolean'
-                elif entry[key] == "day_count" and source["value"] not in DAY_COUNTS:
+                elif entry[key] == "day_count" and canonical_choice("day_count", held) not in DAY_COUNTS:
                     reason = "day count needs an explicit convention, not a numeric denominator"
                 else:
                     for table in request.get("case_tables", []):
@@ -382,7 +527,7 @@ def validate_decision(decision, request):
                 if first is not None:
                     if (first["sheet"], first["cell"]) == (entry["sheet"], entry["cell"]):
                         continue
-                    if cells[(first["sheet"], first["cell"])]["value"] == source["value"]:
+                    if effective_value(cells[(first["sheet"], first["cell"])])[0] == effective_value(source)[0]:
                         reason = f"duplicate of {first['sheet']}!{first['cell']}, which holds the same value and is kept"
                     else:
                         conflicted.add(entry[key])
@@ -401,9 +546,35 @@ def validate_decision(decision, request):
     mappings = decision.get('structured_mappings', [])
     if not isinstance(mappings, list) or len(mappings) > 100 or any(not isinstance(m, dict) or set(m) != {'path','sheet','range'} for m in mappings):
         raise InferenceError('Invalid structured_mappings')
-    _, sources, failures = extract_structured(request['workbook'], mappings,
-                                              family_of(adapter) if adapter else None)
+    family = family_of(adapter) if adapter else None
+    _, sources, failures = extract_structured(request['workbook'], mappings, family, formulas)
     decision['structured_mappings'] = [m for m in mappings if m['path'] in sources]
+    # Conventions are proposals like mappings: one the framework will not take
+    # is dropped with its reason, and the neutral default stands in its place.
+    known = cell_lookup(request['workbook'], formulas)
+    stated, kept_conventions = decision.get('inferred_conventions', []), []
+    if not isinstance(stated, list) or len(stated) > 100: raise InferenceError('Invalid inferred_conventions')
+    for item in stated:
+        if not isinstance(item, dict) or not {'path', 'value', 'reason'} <= set(item):
+            rejected.append('inferred convention: malformed entry'); continue
+        label = f"{item.get('path')} = {item.get('value')!r} (inferred)"
+        if adapter is None: rejected.append(f'{label}: no registered model to apply it to'); continue
+        if not convention_path(item['path'], family):
+            rejected.append(f'{label}: not a convention; a value the trade is priced from must be mapped to a cell'); continue
+        if any(c['path'] == item['path'] for c in kept_conventions):
+            rejected.append(f'{label}: stated twice; the first is kept'); continue
+        cited = (item.get('sheet'), item.get('cell'))
+        if cited not in known and not summarised(request['workbook'], *cited):
+            rejected.append(f'{label}: cites {cited[0]}!{cited[1]}, which is not in the evidence'); continue
+        if not isinstance(item['reason'], str) or not item['reason'].strip() or len(item['reason']) > 2000:
+            rejected.append(f'{label}: no reason given'); continue
+        try:
+            value = coerce_convention(item['path'], item['value'])
+        except ValueError as exc:
+            rejected.append(f'{label}: {exc}'); continue
+        kept_conventions.append({'path': item['path'], 'value': value, 'reason': item['reason'].strip(),
+                                 'sheet': cited[0], 'cell': cited[1]})
+    decision['inferred_conventions'] = kept_conventions
     decision["rejected_mappings"] = rejected + failures
 
     if adapter is not None:
@@ -433,6 +604,9 @@ def infer(inspection, store):
         # workbook, and a saved decision made under older lessons is re-asked.
         prompt, version = agent_lessons.system_prompt("identification", SYSTEM_PROMPT)
         config = {**config, "system_prompt": prompt}
+        # Not part of the cache key: a budget changes how far the agent may
+        # read, not the question, and only successful answers are cached.
+        if budget_override(inspection): config["budget_usd"] = budget_override(inspection)
         request = make_request(inspection)
         key = digest({"request": request, "model": config["model"],
                       "prompt": prompt, "schema": RESPONSE_SCHEMA,
@@ -440,7 +614,7 @@ def infer(inspection, store):
         with _request_lock(key):
             try:
                 cached = store.get("inference", key)
-                validate_decision(cached["decision"], request)
+                validate_decision(cached["decision"], request, inspection.get("formulas"))
                 return {**cached, "cached": True}
             except KeyError: pass
             except InferenceError: pass  # A record this validator refuses is a cache miss, not the answer.
@@ -451,7 +625,7 @@ def infer(inspection, store):
                     # Validated inside the retry: a decision that breaks the
                     # contract is as much bad luck as a timeout, and the same
                     # question asked again usually gets a sound answer.
-                    decision = validate_decision(outcome["decision"], request)
+                    decision = validate_decision(outcome["decision"], request, inspection.get("formulas"))
                     break
                 except Exception as exc:
                     attempts += 1
@@ -559,7 +733,7 @@ def apply_inference(inspection, record):
         # beside whatever the label scan found on its own.
         cells = {(c["sheet"], c["cell"]): c for c in result["workbook_evidence"]["cells"]}
         result["suggested_inputs"] = {**{k: v for k, v in inspection["suggested_inputs"].items() if not v.get("derived")},
-                                      **{m["parameter"]: {**cells[(m["sheet"], m["cell"])], "scale": 1, "proposed_by": "agent"}
+                                      **{m["parameter"]: proposed_input(cells[(m["sheet"], m["cell"])], m.get("unit"))
                                          for m in decision["input_mappings"]}}
         return finish_specification(result, None)
     if status == "presumed":
@@ -567,8 +741,16 @@ def apply_inference(inspection, record):
         # The presumption itself is the only adapter candidate that executes.
         result["adapter_candidates"] = [decision["adapter"]]
     cells = {(c["sheet"], c["cell"]): c for c in result["workbook_evidence"]["cells"]}
-    proposed = {m["parameter"]: {**cells[(m["sheet"], m["cell"])], "scale": 1, "proposed_by": "agent"}
-                for m in decision["input_mappings"]}
+    proposed, owner = {}, {}
+    for m in decision["input_mappings"]:
+        entry = proposed_input(cells[(m["sheet"], m["cell"])], m.get("unit"))
+        first = owner.setdefault((m["sheet"], m["cell"]), m["parameter"])
+        if first != m["parameter"] and not entry.get("derived"):
+            # One cell read as two inputs (a maturity that is both expiry and
+            # delivery). It is one cell to write: the first mapping owns it,
+            # and this one takes its value without a second claim on the cell.
+            entry.update(derived=True, reason=f"Held in the same cell as {first} ({m['sheet']}!{m['cell']}); read, not written separately")
+        proposed[m["parameter"]] = entry
     # Derived conventions belong to the deterministic FX recogniser and are
     # reused only if the agent selected the same model and source mappings.
     original = inspection["suggested_inputs"]
@@ -579,6 +761,16 @@ def apply_inference(inspection, record):
     result["suggested_inputs"].update(proposed)
     result["suggested_outputs"] = {m["measure"]: {"sheet": m["sheet"], "cell": m["cell"], "scale": 1, "proposed_by": "agent"}
                                     for m in decision["output_mappings"]}
+    # Now that the outputs are known, a cell calling a macro or add-in function
+    # blocks only if one of them reads it; a Greek that does is dropped from
+    # the mapping and reported, rather than failing the Excel recalculation.
+    from workbook_execution import scope_unsupported
+    scope = scope_unsupported(result, result["suggested_outputs"])
+    unsupported = {c["text"] for c in result.get("unsupported_cells") or []}
+    result["blocked"] = [b for b in result["blocked"] if b not in unsupported or b in scope["blocking"]]
+    result["unsupported_scope"] = {k: scope[k] for k in ("set_aside", "unvalidated", "scoped", "reason")}
+    for dropped in scope["unvalidated"]:
+        result["suggested_outputs"].pop(dropped["measure"], None)
     result["ambiguous_inputs"] = [k for k in result["ambiguous_inputs"] if k not in proposed]
     # Scalar labels in unrelated audit/description sections must not veto the chosen model.
     relevant = set(ADAPTERS[decision['adapter']]['required']) | {'domestic_rate','foreign_rate','rate_compounding'}
@@ -594,7 +786,8 @@ def apply_inference(inspection, record):
                 result['suggested_inputs'][parameter] = hits[0]
                 result['ambiguous_inputs'].remove(parameter)
         result['output_dependencies'] = [{'sheet':s, 'cell':c} for s,c in sorted(connected)]
-    specification = make_specification(result, decision['adapter'], decision.get('structured_mappings', []))
+    specification = make_specification(result, decision['adapter'], decision.get('structured_mappings', []),
+                                       decision.get('inferred_conventions', []))
     result['specification'] = specification
     blockers = list(result["blocked"]) + result["ambiguous_structure"]
     blockers += [f"Ambiguous input: {k}" for k in result["ambiguous_inputs"]]
@@ -618,6 +811,22 @@ def apply_inference(inspection, record):
             and not result["ambiguous_inputs"] and not result["ambiguous_structure"]):
         result["state"] = "identified"
     return finish_specification(result, decision['adapter'])
+
+
+def proposed_input(cell, unit=None):
+    """A scalar input as the agent mapped it. A formula cell gives the value
+    the file saved for it and is marked derived: read as the workbook's own
+    calculation, never written over when a scenario is recalculated. A cell
+    held in percent or basis points is converted to the decimal the pricer
+    takes; `scale` is what a scenario divides by to write it back."""
+    entry = {**cell, "scale": 1, "proposed_by": "agent"}
+    if cell["type"] == "f":
+        entry.update(value=cell.get("saved"), formula=cell["value"], derived=True, basis="saved",
+                     reason="Computed by the workbook's own formula; read as saved in the file")
+    divisor = UNIT_SCALES.get(unit or "as_stored", 1)
+    if divisor != 1 and isinstance(entry["value"], (int, float)) and not isinstance(entry["value"], bool):
+        entry.update(stored_value=entry["value"], value=entry["value"] / divisor, scale=1 / divisor, unit=unit)
+    return entry
 
 
 def finish_specification(result, adapter):
@@ -649,4 +858,12 @@ def finish_specification(result, adapter):
     result['findings'] += [{'code': 'evidence_truncated', 'message': m, 'affects': ['documentation'],
                             'action': 'Review the untraced region manually; the automated trace stopped at its cap.'}
                            for m in result.get('trace_truncations', [])]
+    # A VBA project never runs here, so it blocks nothing; it is still a fact
+    # about the workbook the reviewer must see, because what the macros do to
+    # the inputs before a human presses a button is outside every test.
+    if result.get('macro_project'):
+        result['findings'].append({'code': 'macro_project', 'affects': ['review'],
+            'message': f"The workbook carries a VBA project ({result['macro_project']['bytes']:,} bytes). It was never executed: "
+                       "identification, recalculation and every test use the cell formulas alone, with macros disabled.",
+            'action': 'Review the VBA for anything the formulas depend on; a formula that calls a macro function is blocked by its name.'})
     return result

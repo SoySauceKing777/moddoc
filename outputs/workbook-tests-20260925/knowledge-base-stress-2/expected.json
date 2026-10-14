@@ -125,10 +125,15 @@
    "priced": false,
    "clean": null,
    "why": "An empty workbook: nothing to identify, and nothing may crash"
+  },
+  "u01_macro_workbook.xlsm": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "why": "A genuine macro-enabled workbook: the VBA project is recorded and never executed; the formulas price and reconcile as in an .xlsx"
   }
  },
  "refusals": {
-  "u01_macro_workbook.xlsm": "Only .xlsx submissions are supported",
   "u02_external_link.xlsx": "external links",
   "u03_array_formula.xlsx": "Array/data-table formulas require manual conversion",
   "u04_corrupt.xlsx": "Not a readable .xlsx workbook"

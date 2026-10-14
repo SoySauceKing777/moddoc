@@ -21,6 +21,8 @@ runs it, under a named mapping reviewer so presumed identities also price.
 - priced   the base valuation must succeed (false: must be blocked or fail; null: not judged)
 - clean    no validation test may fail (false: at least one must; null: not judged)
 - value    the framework's base value, to 1e-6 relative (null: not judged)
+- note     optional: the prompt submitted with the workbook, signed by --reviewer,
+           as a person would type it in the workbench (not scored)
 
 Results are printed as a table and written to results.json beside the workbooks.
 """
@@ -43,12 +45,13 @@ def relative_close(actual, expected, tolerance=1e-6):
     return abs(actual - expected) <= tolerance * max(1.0, abs(expected))
 
 
-def run_one(workflow, path, *, reviewer, analysis=True, timeout=900):
+def run_one(workflow, path, *, reviewer, analysis=True, timeout=900, note=None):
     """Upload, identify, analyse; return everything the scoring needs."""
     started = time.monotonic()
-    row = {"file": path.name, "error": None}
+    row = {"file": path.name, "error": None, "note": note}
     try:
-        submission = workflow.upload(path.name, base64.b64encode(path.read_bytes()).decode())
+        submission = workflow.upload(path.name, base64.b64encode(path.read_bytes()).decode(),
+                                     note=note, submitted_by=reviewer if note else None)
     except Exception as exc:  # a refused workbook is a result, not a crash
         row.update(error=f"upload refused: {exc}", elapsed=round(time.monotonic() - started, 1))
         return row
@@ -144,7 +147,8 @@ def main():
     results, spend = [], 0.0
     for path in files:
         print(f"-- {path.name}", flush=True)
-        row = run_one(workflow, path, reviewer=args.reviewer, analysis=not args.no_analysis, timeout=args.timeout)
+        row = run_one(workflow, path, reviewer=args.reviewer, analysis=not args.no_analysis, timeout=args.timeout,
+                      note=(expected.get(path.name) or {}).get("note"))
         row["verdict"] = score(row, expected.get(path.name))
         row["ok"] = all(row["verdict"].values()) if row["verdict"] else None
         if not row.get("cached"): spend += row.get("cost_usd") or 0.0

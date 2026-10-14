@@ -62,10 +62,14 @@ def swap_value(inputs):
             else:
                 fixing=cal.advance(qdate(start),-leg['fixing_days'],ql.Days,ql.Preceding)
                 fixing_date=fixing.ISO()
-                if fixing_date<=asof:
-                    if fixing_date not in leg['fixings']: raise ValueError(f'Missing historical fixing {leg["index"]} on {fixing_date}')
-                    index_rate=leg['fixings'][fixing_date]
+                # Past fixings must be supplied. One dated on the valuation
+                # date is used if supplied and projected if not.
+                if fixing_date<asof and fixing_date not in leg['fixings']:
+                    raise ValueError(f'Missing historical fixing {leg["index"]} on {fixing_date}')
+                if fixing_date<=asof and fixing_date in leg['fixings']:
+                    index_rate=leg['fixings'][fixing_date]; index_source='historical fixing'
                 else:
+                    index_source='projected forward' if fixing_date>asof else 'projected forward (valuation-date fixing not supplied)' 
                     value_date=cal.advance(fixing,leg['fixing_days'],ql.Days).ISO()
                     maturity=cal.advance(qdate(value_date),ql.Period(leg['tenor']),getattr(ql,leg.get('index_convention',leg['payment_convention'])),leg.get('end_of_month',False)).ISO()
                     if value_date!=start or maturity!=end:
@@ -78,7 +82,8 @@ def swap_value(inputs):
             pv=(-1 if leg['payer'] else 1)*amount*factor
             annuity+=notionals[i]*alpha*factor
             flows.append({'accrual_start':start,'accrual_end':end,'payment_date':payment,
-                          'fixing_date':fixing_date,'included':True,'year_fraction':alpha,
+                          'fixing_date':fixing_date,'index_source':index_source if leg['type']!='fixed' else None,
+                          'included':True,'year_fraction':alpha,
                           'rate':rate,'amount':amount,'discount_factor':factor,'signed_pv':pv})
         pv=sum(f['signed_pv'] for f in flows)
         legs.append({'type':leg['type'],'payer':leg['payer'],'cashflows':flows,'signed_pv':pv})
@@ -86,7 +91,10 @@ def swap_value(inputs):
     return {'value':total,'legs':legs,'annuities':annuities,'method':'Independent DCF arithmetic; shared QuantLib date calendars only'}
 
 
-def option_value(adapter,p):
+def option_terms(adapter,p):
+    """(time to expiry, forward to delivery, discount factor to delivery) of a
+    closed-form option, by the adapter's own inputs. Parity and the expiry
+    boundary are stated in these, whichever adapter priced the option."""
     t=year_fraction(p['valuation_date'],p['expiry_date'],p['day_count'])
     td=year_fraction(p['valuation_date'],p.get('delivery_date',p['expiry_date']),p['day_count'])
     if adapter=='black_scholes_merton':
@@ -96,6 +104,11 @@ def option_value(adapter,p):
         foreign=p.get('foreign_discount_factor') if 'foreign_discount_factor' in p else math.exp(-p['foreign_rate']*td)
         forward=p['spot']*foreign/d
     else: d=p['discount_factor']; forward=p['forward']
+    return t,forward,d
+
+
+def option_value(adapter,p):
+    t,forward,d=option_terms(adapter,p)
     sign=1 if p['option_type']=='call' else -1
     v=p['volatility']*math.sqrt(t)
     if v==0: result=d*max(sign*(forward-p['strike']),0)

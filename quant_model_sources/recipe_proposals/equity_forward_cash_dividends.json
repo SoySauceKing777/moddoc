@@ -1,0 +1,47 @@
+{
+  "recipe_version": "pricing-recipe.v1",
+  "adapter": "equity_forward_parity_cash_dividends",
+  "label": "Equity forward with cash dividends (put-call parity)",
+  "card_label": "Equity forward",
+  "model_family_label": "Equity forward",
+  "inputs": {
+    "spot": {"kind": "price", "description": "Spot price of the share on the valuation date"},
+    "strike": {"kind": "price", "description": "The forward's trade price"},
+    "settlement_date": {"kind": "date", "description": "The date the forward settles, and the date the discount factor reaches"},
+    "discount_factor": {"kind": "discount_factor", "description": "Risk-free discount factor from the valuation date to the settlement date"},
+    "dividend_dates": {"kind": "dates", "description": "Ex-dates of the cash dividends expected before settlement"},
+    "dividend_amounts": {"kind": "amounts", "description": "Cash dividend per share for each ex-date, in the same order"},
+    "quantity": {"kind": "number", "description": "Signed number of shares: positive when bought, negative when sold"}
+  },
+  "objects": [
+    {"id": "spot_quote", "shape": "SimpleQuote", "args": [{"input": "spot"}]},
+    {"id": "riskfree", "shape": "DiscountCurve", "args": [{"input": "settlement_date"}, {"input": "discount_factor"}]},
+    {"id": "no_yield", "shape": "ZeroYieldCurve", "args": []},
+    {"id": "nuisance_vol", "shape": "NuisanceConstantVol", "args": [0.2]},
+    {"id": "process", "shape": "BlackScholesMertonProcess", "args": [{"ref": "spot_quote"}, {"ref": "no_yield"}, {"ref": "riskfree"}, {"ref": "nuisance_vol"}]},
+    {"id": "dividends", "shape": "DividendSchedule", "args": [{"input": "dividend_dates"}, {"input": "dividend_amounts"}]},
+    {"id": "expiry", "shape": "EuropeanExercise", "args": [{"input": "settlement_date"}]},
+    {"id": "call_payoff", "shape": "PlainVanillaPayoff", "args": ["call", {"input": "strike"}]},
+    {"id": "put_payoff", "shape": "PlainVanillaPayoff", "args": ["put", {"input": "strike"}]},
+    {"id": "call", "shape": "VanillaOption", "args": [{"ref": "call_payoff"}, {"ref": "expiry"}]},
+    {"id": "put", "shape": "VanillaOption", "args": [{"ref": "put_payoff"}, {"ref": "expiry"}]},
+    {"id": "analytic", "shape": "AnalyticDividendEuropeanEngine", "args": [{"ref": "process"}, {"ref": "dividends"}]}
+  ],
+  "price": {
+    "legs": [
+      {"instrument": "call", "weight": {"input": "quantity"}},
+      {"instrument": "put", "weight": {"input": "quantity", "scale": -1}}
+    ],
+    "engine": "analytic",
+    "result": "NPV"
+  },
+  "cross_check": {"object": {"id": "grid", "shape": "FdBlackScholesVanillaEngineWithDividends", "args": [{"ref": "process"}, {"ref": "dividends"}, 400, 800]}, "numerical_class": "finite_difference"},
+  "pure_python": null,
+  "quotation": {"unit": "currency", "quotation_basis": "npv", "sign_convention": "long"},
+  "limitations": [
+    "A forward is valued as a European call minus a European put at the trade price (put-call parity): (S - PV(dividends)) - K*DF(T), times the signed quantity. The value does not depend on the volatility the options are built with; the interpreter re-prices at another volatility on every run and refuses the value if it moves.",
+    "Dividends are cash amounts on their ex-dates, discounted on the same curve; QuantLib interpolates that curve log-linearly between the valuation date and the one discount factor given, so a dividend's discount factor is the flat-rate one.",
+    "Cash and physical settlement are valued alike: the value is the forward's present value to the holder, before any settlement mechanics."
+  ],
+  "rationale": "QuantLib 1.43 has no equity-forward instrument. A long forward is exactly a long call and a short put at the same strike and expiry, so it is priced as that composite of two QuantLib VanillaOptions with the closed-form cash-dividend engine, and cross-checked with QuantLib's finite-difference engine given the same dividends."
+}

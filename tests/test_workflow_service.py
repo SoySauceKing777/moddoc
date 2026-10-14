@@ -66,9 +66,14 @@ def ready_benchmark(**overrides):
 # Upload and identification.
 # ---------------------------------------------------------------------------
 
-def test_only_xlsx_submissions_are_accepted(workflow):
+def test_only_open_xml_submissions_are_accepted_and_keep_their_extension(workflow, tmp_path):
     with pytest.raises(ValueError):
-        workflow.upload("model.xlsm", base64.b64encode(b"x").decode())
+        workflow.upload("model.xls", base64.b64encode(b"x").decode())
+    submission = workflow.upload("model.xlsm", workbook_bytes(tmp_path))
+    # Excel refuses a macro-enabled package under an .xlsx name, so the
+    # artifact must carry the extension the submission came with.
+    assert submission["path"].lower().endswith(".xlsm")
+    assert submission["state"] == "identified"
 
 
 def test_an_identified_submission_is_bound_to_a_card_without_being_asked(workflow, tmp_path):
@@ -836,6 +841,7 @@ def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp
     monkeypatch.setattr(report_templates, "export_pdf", stub_pdf)
     monkeypatch.setattr(ws, "execute_workbook",
                         lambda path, binding, inputs, timeout=120: {"value": BSM_PRICE})
+    # The audit workbook is built for real; conftest keeps Excel out of it.
     submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
     job = workflow.store.put("job", {
         "state": "queued", "mode": "analysis", "submission_id": submission["id"],
@@ -846,7 +852,12 @@ def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp
     finished = workflow.store.get("job", job["id"])
     assert finished["state"] == "completed", finished.get("error")
     stages = [e["message"].split(" ")[0] for e in finished["events"]]
-    assert stages == ["Checking", "Executing", "Writing", "Rendering"]
+    # ... methodology written, then the documentation agent's step and its
+    # outcome (off in offline tests, so the template stands), then the exports.
+    assert stages == ["Checking", "Executing", "Writing", "Writing", "Documentation", "Rendering", "Writing"]
+    assert finished["events"][-1]["message"].startswith("Writing the audit workbook")
+    assert Path(finished["audit_path"]).exists() and finished["audit_error"] is None
+    assert finished["audit_check"]["state"] == "not_verified" and "Excel" in finished["audit_check"]["reason"]
     assert Path(finished["pdf_path"]).read_bytes().startswith(b"%PDF")
     assert exported["template"] == "model_validation"
 

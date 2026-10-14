@@ -44,6 +44,13 @@ AGENTS = {
                       "does": "composes a declarative QuantLib pricing recipe for a model no registered adapter implements"},
     "research": {"title": "Research agent",
                  "does": "identifies a named model on the web and researches each field of its knowledge card"},
+    "evidence": {"title": "Screenshot reader",
+                 "does": "reads the Murex screenshots in a system-test evidence workbook: the ticket each test case "
+                         "booked and the values and P&L Murex showed for it, each read from a named image"},
+    "documentation": {"title": "Documentation agent",
+                      "does": "turns the family template and the linked knowledge card into documentation of one "
+                              "submitted workbook - keeping, adapting or dropping each template statement against "
+                              "the run's recorded facts - and checks the result for contradictions before it is printed"},
 }
 MAX_LESSONS = 40
 TITLE_LIMIT = 120
@@ -66,6 +73,10 @@ FAULT_KINDS = {
     "reviewer_rejection": ("agent", "A reviewer rejected what the agent proposed"),
     "quantlib_refusal": ("agent", "QuantLib refused the agent's recipe when it was dry-run"),
     "no_consensus": ("agent", "Independent research rounds did not agree on a field"),
+    "statement_refused": ("agent", "A documentation statement the agent wrote cited no recorded fact, or stated a number or "
+                                   "cell the run record does not hold, and was refused"),
+    "documentation_contradiction": ("agent", "The documentation review found a printed statement that contradicts the run "
+                                             "record or another statement"),
     "input_gap": ("either", "A required input was not mapped or not supplied: an agent miss or a workbook gap"),
     "output_mapping": ("either", "The valuation output or its quotation (unit, basis, sign) was not mapped"),
     "recalculation_mismatch": ("either", "Excel's recalculated value differs from the framework's: a workbook error or a wrong mapping"),
@@ -400,7 +411,10 @@ def ledger(agent, store):
     """Every recorded run of one agent, newest first."""
     _agent(agent)
     events = (_identification_events(store) if agent == "identification" else
-              _pricer_search_events(store) if agent == "pricer_search" else _research_events())
+              _pricer_search_events(store) if agent == "pricer_search" else
+              _research_events() if agent == "research" else
+              # Every other agent's runs are recorded where they happen, and nowhere else.
+              [_from_record(r) for r in store.list("agent_run") if r.get("agent") == agent])
     return sorted(events, key=lambda e: e.get("at") or "", reverse=True)
 
 

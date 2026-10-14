@@ -157,7 +157,12 @@ def _price(request):
     conventions = {"Following": ql.Following, "ModifiedFollowing": ql.ModifiedFollowing, "Preceding": ql.Preceding, "Unadjusted": ql.Unadjusted}
     asof = qdate(p["valuation_date"])
     ql.Settings.instance().evaluationDate = asof
-    ql.Settings.instance().enforcesTodaysHistoricFixings = True
+    # A fixing dated on the valuation date is used when the workbook supplies
+    # one and is projected from the curve when it does not, which is what a
+    # workbook valuing a spot-starting swap from its curve alone computes. A
+    # fixing before the valuation date cannot be projected and is still
+    # refused when missing. (independent_valuation applies the same rule.)
+    ql.Settings.instance().enforcesTodaysHistoricFixings = False
     ql.IndexManager.instance().clearHistories()
     # QuantLib's default "at par" floating coupon projects the index to the
     # next fixing's value date, which is the rolled PAYMENT date when an

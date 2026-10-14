@@ -31,6 +31,9 @@ import pricer_search
 import pricing_engine as pe
 import pricing_recipes as pr
 import quantlib_catalogue as qc
+import documentation_review
+import evidence_agent
+import thread_assistant
 import workbook_inference as wi
 
 
@@ -41,6 +44,31 @@ def _no_inference_spend(monkeypatch):
     monkeypatch.setattr(wi, "call_agent", denied)
     monkeypatch.setattr(pricer_search, "call_agent", denied)
     monkeypatch.setattr(al, "call_agent", denied)
+    monkeypatch.setattr(thread_assistant, "call_agent", denied)
+    monkeypatch.setattr(evidence_agent, "call_agent", denied)
+    # The documentation agent never fails a run, so a denied call would be
+    # swallowed as "unavailable"; it is off unless a test turns it on.
+    monkeypatch.setattr(documentation_review, "call_agent", denied)
+    monkeypatch.setenv("QM_DOCUMENTATION_AGENT", "0")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "excel: the test drives a real Excel (skipped where Excel is unavailable)")
+
+
+@pytest.fixture(autouse=True)
+def _no_excel_for_audit_workbooks(request, monkeypatch):
+    """An analysis job calculates its audit workbook in Excel; offline tests must not.
+
+    Only a test marked `excel` gets the real calculation - and skips itself
+    where Excel is not installed.
+    """
+    if request.node.get_closest_marker("excel"):
+        return
+    import workbook_execution
+    def unavailable(source, target, cells, timeout=300):
+        raise workbook_execution.ExcelUnavailable("Excel is not used by offline tests")
+    monkeypatch.setattr(workbook_execution, "recalculate_and_save", unavailable)
 
 
 def offline_inference(inspection, store):

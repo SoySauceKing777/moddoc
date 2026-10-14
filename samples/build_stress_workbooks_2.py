@@ -433,18 +433,70 @@ EXPECTED = {
         "why": "Sheet names with an apostrophe and brackets in cross-sheet references"},
 }
 
+EXPECTED["u01_macro_workbook.xlsm"] = {"adapter": "black_scholes_merton", "priced": True, "clean": True,
+    "why": "A genuine macro-enabled workbook: the VBA project is recorded and never executed; the formulas price and reconcile as in an .xlsx"}
+
 REFUSALS = {
-    "u01_macro_workbook.xlsm": "Only .xlsx submissions are supported",
     "u02_external_link.xlsx": "external links",
     "u03_array_formula.xlsx": "Array/data-table formulas require manual conversion",
     "u04_corrupt.xlsx": "Not a readable .xlsx workbook",
 }
 
 
+def empty_vba_project() -> bytes:
+    """A structurally valid, empty OLE2 compound file: header, one FAT sector,
+    one directory sector holding only the root entry. Excel accepts it as a
+    vbaProject.bin (HasVBProject is true) and, with macros force-disabled,
+    never looks inside; a random blob in its place makes Excel refuse the
+    file with a repair prompt, which is not what a real macro workbook does."""
+    header = bytearray(512)
+    header[0:8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"
+    header[24:26] = (0x3E).to_bytes(2, "little"); header[26:28] = (3).to_bytes(2, "little")
+    header[28:30] = (0xFFFE).to_bytes(2, "little"); header[30:32] = (9).to_bytes(2, "little"); header[32:34] = (6).to_bytes(2, "little")
+    header[44:48] = (1).to_bytes(4, "little"); header[48:52] = (1).to_bytes(4, "little"); header[56:60] = (4096).to_bytes(4, "little")
+    header[60:64] = (0xFFFFFFFE).to_bytes(4, "little"); header[68:72] = (0xFFFFFFFE).to_bytes(4, "little")
+    for i in range(76, 512, 4): header[i:i + 4] = (0xFFFFFFFF).to_bytes(4, "little")
+    header[76:80] = (0).to_bytes(4, "little")
+    fat = bytearray(b"\xFF\xFF\xFF\xFF" * 128)
+    fat[0:4] = (0xFFFFFFFD).to_bytes(4, "little"); fat[4:8] = (0xFFFFFFFE).to_bytes(4, "little")
+    directory = bytearray(512)
+    name = "Root Entry".encode("utf-16-le") + b"\x00\x00"
+    directory[0:len(name)] = name; directory[64:66] = len(name).to_bytes(2, "little")
+    directory[66], directory[67] = 5, 1
+    for offset in (68, 72, 76): directory[offset:offset + 4] = (0xFFFFFFFF).to_bytes(4, "little")
+    directory[116:120] = (0xFFFFFFFE).to_bytes(4, "little")
+    for entry in range(1, 4):
+        for offset in (68, 72, 76): directory[entry * 128 + offset:entry * 128 + offset + 4] = (0xFFFFFFFF).to_bytes(4, "little")
+    return bytes(header + fat + directory)
+
+
+def macro_enabled(payload: bytes) -> bytes:
+    """The same workbook as a genuine .xlsm package: macro-enabled content
+    type, a VBA project part and its relationship. Plain .xlsx bytes under
+    an .xlsm name are refused by Excel as a format mismatch."""
+    main = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+    macro = b"application/vnd.ms-excel.sheet.macroEnabled.main+xml"
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(payload)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "[Content_Types].xml":
+                data = data.replace(main, macro).replace(
+                    b"</Types>", b'<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>')
+            if item.filename == "xl/_rels/workbook.xml.rels":
+                data = data.replace(b"</Relationships>", b'<Relationship Id="rIdVba" '
+                                    b'Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>')
+            target.writestr(item, data)
+        target.writestr("xl/vbaProject.bin", empty_vba_project())
+    return out.getvalue()
+
+
 def build_refusals(out: Path):
     base = Workbook(); r = inputs(base.active); bsm(base.active, r)
     buffer = io.BytesIO(); base.save(buffer); payload = buffer.getvalue()
-    (out / "u01_macro_workbook.xlsm").write_bytes(payload)
+    # Accepted since 2026-09-30, so no longer a refusal: the project is never
+    # executed and the formulas price as they would in an .xlsx.
+    (out / "u01_macro_workbook.xlsm").write_bytes(macro_enabled(payload))
     linked = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(payload)) as source, zipfile.ZipFile(linked, "w") as target:
         for item in source.infolist(): target.writestr(item, source.read(item.filename))

@@ -370,3 +370,55 @@ def test_the_view_is_re_exported_when_the_graph_is_newer_than_it(monkeypatch, tm
     os.utime(draft, None)
     os.utime(view, (1, 1))
     assert server.ensure_view_export() and len(calls) == 2
+
+
+def test_a_stale_server_says_so_instead_of_serving_an_old_rendering(monkeypatch):
+    """The POST guard refused every action once code changed, but previews and
+    PDFs were still drawn by the old rendering code - equations printed as
+    pseudo-code a day after the fix - with nothing on the page to say why."""
+    import io
+    from email.message import Message
+
+    class Probe(server.WorkbenchHandler):
+        def __init__(self, path):
+            self.path, self.wfile, self.status, self.sent = path, io.BytesIO(), None, Message()
+        def send_response(self, code, message=None): self.status = code
+        def send_header(self, key, value): self.sent[key] = value
+        def end_headers(self): pass
+
+    monkeypatch.setattr(server, "stale_modules", lambda: ["analysis_report.py"])
+    for path in ("/api/workflow/report/abc123/preview", "/api/workflow/report/abc123/pdf"):
+        probe = Probe(path)
+        probe.do_GET()
+        assert probe.status == 409 and probe.sent["Content-Type"].startswith("text/html")
+        body = probe.wfile.getvalue().decode()
+        assert "Restart the workbench" in body and "analysis_report.py" in body
+
+
+def test_a_stale_server_reads_an_upload_before_refusing_it(monkeypatch):
+    """Refusing before the upload was read closed the socket under the
+    browser: a 3 MB workbook came back as a bare 'Failed to fetch' (connection
+    reset), never as the message saying to restart."""
+    import io
+    from email.message import Message
+
+    class Probe(server.WorkbenchHandler):
+        def __init__(self, body):
+            self.path, self.rfile, self.wfile = "/api/workflow/submission", io.BytesIO(body), io.BytesIO()
+            self.headers = {"Content-Length": str(len(body))}
+            self.status, self.sent, self.close_connection = None, Message(), False
+        def send_response(self, code, message=None): self.status = code
+        def send_header(self, key, value): self.sent[key] = value
+        def end_headers(self): pass
+
+    monkeypatch.setattr(server, "stale_modules", lambda: ["workflow_service.py"])
+    body = b'{"name": "big.xlsx", "content": "' + b"A" * 3_500_000 + b'"}'
+    probe = Probe(body)
+    probe.do_POST()
+    assert probe.status == 409 and "Restart it" in probe.wfile.getvalue().decode()
+    assert probe.rfile.tell() == len(body), "the whole body is read before the answer"
+    # A body too large to be worth reading is not read; the connection closes after the answer.
+    probe = Probe(b"x" * 10)
+    probe.headers = {"Content-Length": str(200 * 1024 * 1024)}
+    probe.do_POST()
+    assert probe.status == 409 and probe.close_connection and probe.rfile.tell() == 0

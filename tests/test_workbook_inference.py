@@ -185,8 +185,10 @@ def test_invalid_or_ungrounded_decisions_cannot_be_admitted(inspected, change):
 
 
 @pytest.mark.parametrize("field,change,reason", [
+    # A formula cell is a legitimate input once the file carries what it
+    # evaluated to; this workbook was never calculated, so it has no value.
     ("input_mappings", [{"parameter": "risk_free_rate", "sheet": "Calculation", "cell": "B16"}],
-     "not a stored scalar input"),
+     "a formula with no saved value"),
     ("output_mappings", [{"measure": "value", "sheet": "Calculation", "cell": "B2"}],
      "live formula cell"),
     ("input_mappings", [{"parameter": "day_count", "sheet": "Calculation", "cell": "B8"}],

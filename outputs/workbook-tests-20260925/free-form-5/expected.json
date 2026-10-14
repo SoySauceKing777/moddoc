@@ -1,0 +1,276 @@
+{
+ "workbooks": {
+  "b00_control.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "control",
+   "dimension": "Framework layout and vocabulary: inputs down A:B, workings beside them, Actual365Fixed, call, the quote block",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)",
+   "basis": "established"
+  },
+  "b01_ticket_row.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "layout",
+   "dimension": "Every input and working on one row under a header row, like a deal ticket",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b02_cover_and_three_sheets.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "layout",
+   "dimension": "A cover sheet with a change log, then Inputs, Calc and Results sheets; the answer is a link on Results",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b03_values_left_of_labels.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "layout",
+   "dimension": "Values left of their labels, inputs split into Contract and Market data blocks under merged headers, the calculation above the inputs",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b04_one_formula_named_ranges.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "layout",
+   "dimension": "The whole price in one formula on named ranges; no d1, d2 or term cells",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b05_display_formatting.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "layout",
+   "dimension": "The control with percent, date and currency formats, fills, borders and cell notes; stored values unchanged",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b10_desk_shorthand_labels.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "vocabulary",
+   "dimension": "Labels in desk shorthand (Und px, K, Vol, r (cc), q, C/P, DCB); values unchanged",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b11_day_count_written_act365.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "vocabulary",
+   "dimension": "Day count written ACT/365F instead of Actual365Fixed",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b12_call_put_flag.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "vocabulary",
+   "dimension": "Option type written C, and the value formula branches on it",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b13_percent_points.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "vocabulary",
+   "dimension": "Volatility, rate and yield stored as 27, 7.1 and 2.5, labelled (%), divided by 100 in the formulas",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b20_day_count_only_in_formula.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "implicit",
+   "dimension": "No day-count cell; Actual/365 is only the /365 in the term formula",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b21_no_currency_or_quote_cells.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "implicit",
+   "dimension": "No currency, quotation basis, unit or position cells",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b22_constants_inside_formula.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.254237068548136,
+   "tier": "implicit",
+   "dimension": "Strike 50 and dividend yield 2.5% typed into the formulas; no cells for them",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "b23_no_dividend_term.xlsx": {
+   "adapter": "black_scholes_merton",
+   "priced": true,
+   "clean": true,
+   "value": 4.727569096660475,
+   "tier": "implicit",
+   "dimension": "Textbook formula with no dividend term and no dividend cell: an implied zero yield (a different trade, valued at q = 0)",
+   "why": "ZAR call S=48.30 K=50 vol 27% r 7.1% q 2.5% (Act/365, 2 Jan to 18 Sep 2026)"
+  },
+  "s00_control.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "control",
+   "dimension": "Set 4's swap layout: Trade, Schedule, Curves, Holidays and one cash-flow sheet per leg, framework vocabulary",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following",
+   "basis": "established"
+  },
+  "s01_single_sheet_side_by_side.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "layout",
+   "dimension": "Everything on one sheet: terms, curve, holidays and schedule across the top, the two legs' cash flows side by side below",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s02_transposed_timeline.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "layout",
+   "dimension": "Periods across columns and fields down rows; the schedule is a row of dates",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s03_leg_terms_as_rows.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "layout",
+   "dimension": "Leg terms as a table with one row per leg and one column per field",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s04_lookup_interpolation.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "layout",
+   "dimension": "Discount factors and forwards found with INDEX/MATCH lookups into the curve, not fixed references",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s05_start_end_columns_only.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "layout",
+   "dimension": "No schedule list: each cash-flow table stores its own Start and End dates",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s10_day_count_written_act365.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Leg and curve day counts written ACT/365F",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s11_calendar_and_roll_with_spaces.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Calendar 'South Africa' and convention 'Modified Following' (each the framework name with a space)",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s12_direction_stated_once.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Direction stated once for the swap ('Payer: pay fixed, receive 3M JIBAR') instead of pay/receive per leg",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s13_rate_in_percent_spread_in_bp.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Fixed rate stored as 7.40 (%), spread as 0 (bp); the formulas divide by 100 and 10,000",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s14_notional_in_millions.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Notional stored as 100 labelled ZAR m; the formulas multiply by 1,000,000",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s15_index_terms_in_desk_words.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "vocabulary",
+   "dimension": "Index '3M JIBAR', tenor '3 months', fixing lag 'T+0'",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s20_curve_without_conventions.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "implicit",
+   "dimension": "Curve sheet holds dates and discount factors only: no curve type, day count or interpolation cells (log-linear is in the formulas)",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s21_leg_conventions_only_in_formulas.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "implicit",
+   "dimension": "No leg day-count, calendar or payment-convention cells: /365, the 'ZA public holidays' list and the WORKDAY roll carry them",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s22_floating_defaults_unstated.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "implicit",
+   "dimension": "Floating leg states only index and tenor: no spread, gearing, fixing days, index convention, end-of-month or fixings cells",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  },
+  "s23_no_settlement_or_quote_cells.xlsx": {
+   "adapter": "fixed_float_irs",
+   "priced": true,
+   "clean": true,
+   "value": -23150.54637781158,
+   "tier": "implicit",
+   "dimension": "No settlement date, include-flows flag, unit, quotation basis or sign convention cells",
+   "why": "ZAR 2y payer swap: 7.40% fixed against JIBAR 3M, quarterly Act/365 both legs, South African calendar, modified following"
+  }
+ }
+}

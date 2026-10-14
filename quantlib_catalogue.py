@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pricing_recipes import (KINDS, QUANTLIB_VERSION, RECIPE_INTERPRETER_VERSION, SHAPES, catalogue_key)
+from pricing_recipes import (KINDS, QUANTLIB_VERSION, RECIPE_INTERPRETER_VERSION, SHAPE_CLASSES, SHAPES, catalogue_key)
 from workbench_store import now
 
 ROOT = Path(__file__).parent
@@ -42,12 +42,15 @@ def build_entries():
     exposed = set(dir(ql))
     entries = []
     for name, shape in SHAPES.items():
-        available = name in exposed
+        # Some shapes are named for what they are (ZeroYieldCurve), not for
+        # the QuantLib class they construct; it is the class that must exist.
+        cls = SHAPE_CLASSES.get(name, name)
+        available = cls in exposed
         entries.append({"name": name, "available": available,
                         "shape": {"args": list(shape.args), "builds": shape.builds,
                                   "numerical_class": shape.numerical_class, "rejects_zero_vol": shape.rejects_zero_vol},
                         "note": shape.note,
-                        "doc": ((getattr(ql, name).__doc__ or "") if available else "").strip()[:400],
+                        "doc": ((getattr(ql, cls).__doc__ or "") if available else "").strip()[:400],
                         "reason": None if available else "the installed QuantLib does not expose this class"})
     for name in sorted(exposed):
         if name in SHAPES or name.startswith("_") or not _INTERESTING.search(name): continue

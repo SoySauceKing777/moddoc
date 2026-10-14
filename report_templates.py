@@ -27,7 +27,13 @@ th {background:#17365d;color:white;font-weight:bold;text-align:center;} tr{break
 .cover .review {border-bottom:1pt solid #b6db00;padding-bottom:3pt;}
 .front {break-after:page;} .front h1 {text-align:center;color:#365f91;}
 .placeholder {color:#555;font-style:italic;} .notice {border:1pt solid #bbb;padding:6pt;font-size:10pt;}
-.section {break-before:page;} .equation {text-align:center;margin:10pt 0;overflow-wrap:anywhere;}
+.section {break-before:page;} .equation {text-align:center;margin:10pt 0;overflow-wrap:anywhere;overflow-x:auto;}
+.equation math {font-family:math,'Cambria Math','STIX Two Math',serif;font-size:12.5pt;}
+.equation.unrendered,.equation.plain {font-family:Consolas,monospace;font-size:8.5pt;white-space:pre-wrap;}
+.equation.unrendered {border-left:3pt solid #bd8c2e;padding-left:6pt;text-align:left;} .unrendered-note {font-size:8pt;color:#825507;}
+p math,td math,li math {font-family:math,'Cambria Math','STIX Two Math',serif;font-size:11pt;}
+.math-wide {display:block;max-width:100%;overflow-x:auto;margin:4pt 0;font-size:10pt;} .math-wide math {font-size:1em;}
+span.unrendered {font-family:Consolas,monospace;font-size:9pt;border-bottom:1pt dotted #bd8c2e;}
 .toc a {text-decoration:none;color:black;display:flex;justify-content:space-between;border-bottom:1px dotted #aaa;margin:5pt 0;}
 .monospace {font-family:Consolas,monospace;font-size:8pt;white-space:pre-wrap;overflow-wrap:anywhere;}
 @media screen {body {background:#eee;padding:24px;} .document{width:816px;background:white;padding:72px 72px 60px 96px;margin:auto;box-shadow:0 1px 8px #bbb;} .section,.front{padding-top:20px;margin-bottom:40px;} .cover{height:890px;} }
@@ -42,6 +48,9 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
     if snapshot.get('template') == 'model_validation':
         from analysis_report import render
         return render(snapshot,toc_pages)
+    if snapshot.get('template') == 'system_test_evidence':
+        from evidence_report import render
+        return render(snapshot, toc_pages)
     card, run, submission = snapshot.get("card_snapshot", {}), snapshot.get("run", {}), snapshot.get("submission", {})
     is_irs = snapshot["template"] == "cash_flow_discount"
     headings = list(HEADINGS)
@@ -72,16 +81,18 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
         meta = card.get("field_status", {}).get(field, {})
         status = meta.get("status", "not_determined")
         content = '' if status == "complete" else placeholder(f"{status.replace('_',' ').capitalize()}: {meta.get('reason','Not established.')}")
+        from math_render import equation_block, prose, shorthand_to_latex
         if not entries: return content or placeholder()
-        if isinstance(entries, str): return content + f'<p>{escape(entries)}</p>'
+        # Card prose quotes formulas - in LaTeX between delimiters, or in the
+        # researchers' shorthand - and is typeset rather than printed as source.
+        if isinstance(entries, str): return content + f'<p>{prose(entries)}</p>'
         for entry in sorted(entries, key=lambda i: i.get("order", 0)):
-            content += f'<p><b>{escape(str(entry["order"])+". " if "order" in entry else "")}{escape(entry.get("label", entry.get("title", "")))}</b> {escape(entry.get("definition", ""))}</p>'
-            if entry.get("latex"):
-                try:
-                    from latex2mathml.converter import convert
-                    content += '<div class="equation">' + convert(entry["latex"]) + '</div>'
-                except Exception:
-                    content += '<div class="equation monospace">' + escape(entry["latex"]) + '</div>'
+            content += f'<p><b>{escape(str(entry["order"])+". " if "order" in entry else "")}{escape(entry.get("label", entry.get("title", "")))}</b> {prose(entry.get("definition", ""))}</p>'
+            # An equation without LaTeX is still drawn in display, from its
+            # definition, when the whole of that parses as one formula.
+            latex = entry.get("latex") or (field == "equations" and shorthand_to_latex(entry.get("definition")))
+            if latex:
+                content += equation_block(latex)
             details = {k:v for k,v in entry.items() if k in ("unit", "data_type", "shape", "role", "required_when", "quotation_basis", "sign_convention", "input_refs", "equation_refs", "output_refs", "evidence_refs")}
             if details: content += table(["Attribute", "Specification"], [[k,json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v] for k,v in details.items()])
         return content
@@ -263,6 +274,22 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
     return '<!doctype html><html><head><meta charset="utf-8"><title>'+escape(title)+'</title><style>'+CSS+'</style></head><body><main class="document">'+document+'</main></body></html>'
 
 
+# The code a PDF's appearance depends on. A report snapshot is immutable, but
+# its rendering is not: when any of these changes, a PDF exported before the
+# change no longer shows what a re-render would, and is re-exported on open.
+RENDER_SOURCES = tuple(Path(__file__).parent / name for name in
+                       ("report_templates.py", "analysis_report.py", "math_render.py", "model_documentation.py",
+                        "evidence_report.py"))
+
+
+def pdf_is_current(target):
+    """True if `target` exists and was exported after the rendering code last changed."""
+    target = Path(target)
+    if not target.exists(): return False
+    rendered = target.stat().st_mtime
+    return all(not source.exists() or source.stat().st_mtime <= rendered for source in RENDER_SOURCES)
+
+
 def export_pdf(snapshot, target, logo_uri=None):
     import os
     import uuid
@@ -289,6 +316,9 @@ def export_pdf(snapshot, target, logo_uri=None):
                 if snapshot['template'] == 'model_validation':
                     from analysis_report import HEADINGS as analysis_headings
                     headings=list(analysis_headings)
+                if snapshot['template'] == 'system_test_evidence':
+                    from evidence_report import HEADINGS as evidence_headings
+                    headings=list(evidence_headings)
                 if snapshot["template"] == "cash_flow_discount": headings[1] = "1 Introduction"
                 # Whitespace is normalised on both sides: PDF text extraction puts
                 # tabs between the words of a justified heading, so "1 Background

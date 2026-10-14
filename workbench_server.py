@@ -21,6 +21,7 @@ import getpass
 import json
 import itertools
 import os
+import html
 import re
 import subprocess
 import sys
@@ -335,7 +336,11 @@ class WorkbenchServer(ThreadingHTTPServer):
 # Placeholders tabs showed five cards while the graph held thirteen. The
 # export is now refreshed whenever the files it is built from are newer.
 _EXPORT_LOCK = threading.Lock()
-_EXPORT_SOURCES = (mg.DRAFT_PATH, mg.APPROVED_PATH, mg.RESEARCH_LOG_PATH)
+# The export typesets every card's formulas, so a newer renderer makes it as
+# stale as a newer graph does: otherwise the page keeps drawing an export
+# typeset by code that has since changed.
+_EXPORT_SOURCES = (mg.DRAFT_PATH, mg.APPROVED_PATH, mg.RESEARCH_LOG_PATH,
+                   ROOT / "math_render.py", ROOT / "model_graph.py")
 
 
 def view_export_stale() -> bool:
@@ -407,10 +412,33 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
             raise ValueError("No PDF files were found in the upload.")
         return files
 
+    def _discard_body(self, limit: int = 80 * 1024 * 1024) -> None:
+        """Read and drop a request body this handler is refusing.
+
+        Answering before the client has finished sending closes the socket
+        under it: a workbook upload refused by the stale-server guard reached
+        the browser as a bare "Failed to fetch" (connection reset), and the
+        message saying to restart never arrived. A body beyond `limit` is not
+        read; the connection is closed after the answer instead.
+        """
+        try:
+            remaining = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            remaining = 0
+        if remaining > limit:
+            self.close_connection = True
+            return
+        while remaining > 0:
+            chunk = self.rfile.read(min(remaining, 1 << 20))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+
     def do_POST(self) -> None:  # noqa: N802 - stdlib handler API
         from workflow_api import handle
         changed = stale_modules()
         if changed:
+            self._discard_body()
             self._json(409, {"ok": False, "stale_server": changed, "error":
                              "This workbench server is running older code than is on "
                              f"disk ({', '.join(changed)} changed since it started). "
@@ -481,6 +509,24 @@ class WorkbenchHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler API
         from workflow_api import handle
+        # A preview or PDF is drawn by the code this process loaded. After the
+        # rendering code changed on disk, a long-running server kept serving
+        # the old rendering (equations as pseudo-code) with no sign of it,
+        # while the POST guard below already refused everything. Say so here
+        # too, rather than show a report as it no longer renders.
+        if re.fullmatch(r"/api/workflow/report/[^/?#]+/(preview|pdf)", self.path.split("?", 1)[0]):
+            changed = stale_modules()
+            if changed:
+                body = ("<!doctype html><meta charset='utf-8'><body style='font:14px system-ui;padding:24px;max-width:640px'>"
+                        "<h2>Restart the workbench to see this report</h2><p>This server is running older code than is on "
+                        f"disk ({html.escape(', '.join(changed))} changed since it started), so it would draw the report "
+                        "as it no longer renders. Stop the server, run <code>python workbench_server.py</code>, "
+                        "and reload this page.</p>").encode("utf-8")
+                self.send_response(409)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body)
+                return
         if handle(self, "GET"):
             return
         if self.path.split("?", 1)[0] == "/quant_model_view.json":
