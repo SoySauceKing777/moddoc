@@ -21,6 +21,10 @@ runs it, under a named mapping reviewer so presumed identities also price.
 - priced   the base valuation must succeed (false: must be blocked or fail; null: not judged)
 - clean    no validation test may fail (false: at least one must; null: not judged)
 - value    the framework's base value, to 1e-6 relative (null: not judged)
+- assessment  what the framework must do with the run: "issued", "held" or
+           "withheld" (assessment.py). Unstated, a workbook that must not price
+           ("priced": false) must be withheld; nothing else is judged, since an
+           issued report also needs the documentation agent.
 - note     optional: the prompt submitted with the workbook, signed by --reviewer,
            as a person would type it in the workbench (not scored)
 
@@ -38,7 +42,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-TERMINAL = ("completed", "failed", "cancelled", "timed_out")
+TERMINAL = ("completed", "failed", "cancelled", "timed_out", "interrupted")
 
 
 def relative_close(actual, expected, tolerance=1e-6):
@@ -74,15 +78,14 @@ def run_one(workflow, path, *, reviewer, analysis=True, timeout=900, note=None):
     except Exception as exc:
         row.update(error=f"analysis refused: {exc}", elapsed=round(time.monotonic() - started, 1))
         return row
-    deadline = time.monotonic() + timeout
+    # No deadline of our own: the job carries one its monitor enforces, and a
+    # wall clock here would also count the hours a sleeping machine does nothing.
     while True:
         job = workflow.store.get("job", job["id"])
         if job["state"] in TERMINAL: break
-        if time.monotonic() > deadline:
-            workflow.cancel(job["id"], "timed_out"); job = workflow.store.get("job", job["id"]); break
         time.sleep(2)
     row.update(job_state=job["state"], job_error=job.get("error"), report_id=job.get("report_id"),
-               pdf=bool(job.get("pdf_path")), pdf_error=job.get("pdf_error"))
+               pdf=bool(job.get("pdf_path")), pdf_error=job.get("pdf_error"), assessment=job.get("assessment_state"))
     if job.get("report_id"):
         report = workflow.store.get("report", job["report_id"])
         validation = report["run"]["validation"]
@@ -98,7 +101,9 @@ def run_one(workflow, path, *, reviewer, analysis=True, timeout=900, note=None):
                    blocked=[{"id": t["id"], "reason": t.get("reason")}
                             for t in validation["tests"] if t["status"] == "blocked"][:6],
                    gaps=report["documentation"]["completeness"]["gaps"],
-                   content_basis=report["documentation"].get("content_basis"))
+                   content_basis=report["documentation"].get("content_basis"),
+                   assessment_reasons=[r["text"] for r in (report.get("assessment") or {}).get("reasons") or []],
+                   register=[f"{g['area']}: {g['gap']}" for g in (report.get("assessment") or {}).get("gaps") or []])
     row["elapsed"] = round(time.monotonic() - started, 1)
     return row
 
@@ -121,6 +126,11 @@ def score(row, expected):
         verdict["value"] = isinstance(actual, (int, float)) and relative_close(actual, expected["value"])
     if expected.get("basis"):
         verdict["basis"] = row.get("identity_basis") == expected["basis"]
+    want = expected.get("assessment") or ("withheld" if expected.get("priced") is False else None)
+    if want:
+        # A refused upload or analysis produced no report: that withholds too.
+        got = row.get("assessment") or ("withheld" if row.get("error") else None)
+        verdict["assessment"] = got == want
     return verdict
 
 
@@ -130,7 +140,7 @@ def main():
     parser.add_argument("--only", action="append", default=[], help="file-name prefix to include (repeatable)")
     parser.add_argument("--reviewer", default="Claude (test run for Tafara Kanyemba)")
     parser.add_argument("--no-analysis", action="store_true")
-    parser.add_argument("--timeout", type=int, default=900, help="seconds per analysis job")
+    parser.add_argument("--timeout", type=int, default=900, help="unused: each job's own deadline applies")
     args = parser.parse_args()
 
     from workflow_service import Workflow
@@ -158,6 +168,7 @@ def main():
         print(f"   {status} {str(row.get('adapter')):26s} {str(row.get('identity_basis')):11s} "
               f"base={row.get('base_status') or '-':8s} value={value if value is None else round(value, 6)!s:16s} "
               f"excel={row.get('excel_status') or '-':8s} failed={len(row.get('failed') or [])} "
+              f"{row.get('assessment') or '-':8s} "
               f"${row.get('cost_usd') or 0:.2f}{' (cached)' if row.get('cached') else ''} {row.get('elapsed')}s", flush=True)
         for key, ok in row["verdict"].items():
             if not ok: print(f"      expected {key}: {expected[path.name].get(key)!r}", flush=True)

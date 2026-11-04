@@ -1,0 +1,78 @@
+{
+  "notes": [],
+  "observations": [
+    {
+      "as_of_date": "2026-10-22",
+      "currency": "ZAR",
+      "delayed": false,
+      "derived": null,
+      "error": null,
+      "field": "spot",
+      "identifier": "USD/ZAR",
+      "observed_at": "2026-10-22T21:27:00+00:00",
+      "provider": "twelvedata",
+      "subject": "USD/ZAR",
+      "unit": "price",
+      "value": 16.49286
+    },
+    {
+      "as_of_date": "2026-10-22",
+      "currency": "ZAR",
+      "delayed": true,
+      "derived": null,
+      "error": null,
+      "field": "spot",
+      "identifier": "USDZAR=X",
+      "observed_at": "2026-10-22T21:23:43+00:00",
+      "provider": "yahoo",
+      "subject": "USD/ZAR",
+      "unit": "price",
+      "value": 16.4885
+    },
+    {
+      "as_of_date": "2026-10-22",
+      "currency": "ZAR",
+      "delayed": true,
+      "derived": null,
+      "error": null,
+      "field": "spot",
+      "identifier": "ECB USD/ZAR",
+      "observed_at": null,
+      "provider": "frankfurter",
+      "subject": "USD/ZAR",
+      "unit": "price",
+      "value": 16.5157
+    },
+    {
+      "as_of_date": "2026-10-21",
+      "currency": null,
+      "delayed": false,
+      "derived": "published percent / 100",
+      "error": null,
+      "field": "rate_3m",
+      "identifier": "Jibar - 3 months",
+      "observed_at": null,
+      "provider": "sarb",
+      "subject": "ZAR",
+      "unit": "decimal_rate",
+      "value": 0.0725
+    },
+    {
+      "as_of_date": "2026-10-22",
+      "currency": null,
+      "delayed": false,
+      "derived": "published percent / 100",
+      "error": null,
+      "field": "repo_rate",
+      "identifier": "SARB Policy Rate",
+      "observed_at": null,
+      "provider": "sarb",
+      "subject": "ZAR",
+      "unit": "decimal_rate",
+      "value": 0.0725
+    }
+  ],
+  "taken_at": "2026-10-22T21:27:53+00:00",
+  "valuation_date": "2026-10-22",
+  "version": "market-feed.v2"
+}

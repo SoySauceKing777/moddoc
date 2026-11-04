@@ -182,3 +182,95 @@ def test_the_excel_rebuild_is_quantlibs_value(name, tmp_path):
     summary = load_workbook(built["path"], data_only=True)["Summary"]
     verdicts = [r[3] for r in summary.iter_rows(values_only=True) if r and r[3] in ("agrees", "DIFFERS")]
     assert verdicts and set(verdicts) == {"agrees"}, "the saved workbook shows its own agreement"
+
+
+# ---------------------------------------------------------------------------
+# The live market (live_market.py): its own sheet, rebuilt on the live inputs.
+# ---------------------------------------------------------------------------
+
+LIVE_BSM = {**BSM, "valuation_date": "2026-03-02", "spot": 51.1, "risk_free_rate": 0.0715}
+LIVE_GK = {**GK, "valuation_date": "2026-03-02", "spot": 18.6, "domestic_discount_factor": 0.9461, "foreign_discount_factor": 0.9688}
+
+
+def with_live(snap, live_inputs, *, state="ready", reason=None):
+    """The snapshot as a run that was also tested on the live market records it."""
+    adapter, inputs, v = snap["run"]["adapter"], snap["run"]["inputs"], snap["run"]["validation"]
+    framework = price({"adapter": adapter, "inputs": live_inputs})["value"]
+    independent = independent_value(adapter, live_inputs)["value"]
+    observation = {"field": "spot", "subject": "NPN.JO", "provider": "yahoo", "identifier": "NPN.JO", "value": 5110.0,
+                   "currency": "ZAc", "as_of_date": live_inputs["valuation_date"], "observed_at": "2026-03-02T11:06:40+00:00",
+                   "delayed": True, "derived": None, "error": None}
+    record = {"version": "live-market.v1", "state": state, "reason": reason, "chosen_by": "A Reviewer",
+              "chosen_at": "2026-03-02T09:00:00+00:00", "market_date": live_inputs["valuation_date"],
+              "series": {"spot": "NPN.JO", "rate": "zar_jibar_3m", "volatility": "as_booked"},
+              "snapshot": {"sha256": "c" * 64, "version": "market-feed.v2", "taken_at": "2026-03-02T13:57:00+00:00",
+                           "observations": [observation], "notes": ["twelvedata: not configured on this server; the other sources stand"]},
+              "inputs": [{"input": k, "booked": inputs.get(k), "live": x, "source": f"feed:test:{k}", "derived": f"how {k} moved"}
+                         for k, x in live_inputs.items() if x != inputs.get(k)],
+              "kept_as_booked": [{"input": "volatility", "value": inputs["volatility"], "why": "kept as booked: no free source quotes it"}]}
+    if state == "ready":
+        v["scenarios"]["live_market"] = {"inputs": live_inputs, "sha256": "b" * 64}
+        v["tests"] += [{"id": "live_market_repricing", "category": "independent_pricing", "status": "passed", "expected": independent,
+                        "actual": framework, "reason": "", "evidence": {}},
+                       {"id": "workbook_live_market", "category": "live_market", "status": "passed", "expected": framework,
+                        "actual": framework, "reason": "", "evidence": {"workbook_value": framework}}]
+        record.update(framework={"value": framework}, independent={"value": independent, "status": "passed"},
+                      workbook={"value": framework, "status": "passed"}, booked_value=v["outputs"]["base"]["value"])
+    else:
+        v["tests"].append({"id": "live_market_inputs", "category": "live_market", "status": state, "expected": "x",
+                           "actual": None, "reason": reason, "evidence": {}})
+    v["live_market"] = record
+    return snap
+
+
+@pytest.mark.parametrize("adapter,inputs,live", [("black_scholes_merton", BSM, LIVE_BSM), ("garman_kohlhagen", GK, LIVE_GK)])
+def test_todays_market_has_its_own_sheet_rebuilt_on_the_live_inputs(adapter, inputs, live, tmp_path):
+    built = aw.build_audit_workbook(with_live(snapshot(adapter, inputs), live), tmp_path / "audit.xlsx")
+    book = load_workbook(built["path"])
+    assert {"Live market", "Live calculation"} <= set(book.sheetnames)
+    sheet = book["Live market"]
+    rows = {}
+    for r in sheet.iter_rows(values_only=True):
+        if r and r[0]: rows.setdefault(r[0], r)      # the inputs table, before the observations' own "spot" row
+    assert rows["Snapshot SHA-256"][1] == "c" * 64 and rows["Series named by"][1] == "A Reviewer"
+    # Booked: a formula on the Inputs sheet. Today: stored where it moved, the booked one where it did not.
+    assert rows["spot"][1] == "=in_spot" and rows["spot"][2] == live["spot"] and rows["spot"][3] == "feed:test:spot"
+    assert rows["strike"][2] == "=in_strike" and rows["strike"][3] == "Contract term, as booked"
+    assert rows["volatility"][3].startswith("As booked: kept as booked")
+    assert "lv_spot" in book.defined_names and "lcalc_value" in book.defined_names
+    calc = [c.value for row in book["Live calculation"].iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("=")]
+    assert calc and all("in_" not in f.replace("lv_", "") for f in calc), "the live rebuild reads only the live inputs"
+    assert any("'Live calculation'!" in str(r[1]) for r in rows.values()), "the rebuilt value sits beside QuantLib's"
+    assert any(r[0] == "yahoo" or r[2] == "yahoo" for r in sheet.iter_rows(values_only=True)), "every observation is listed"
+    provenance = {r[0]: r[1] for r in book["Provenance"].iter_rows(values_only=True) if r and r[0]}
+    assert provenance["Market snapshot SHA-256"] == "c" * 64
+    assert any("Live market repeats the valuation" in str(c.value) for row in book["Summary"].iter_rows() for c in row)
+    assert inspect_workbook(built["path"])["blocked"] == []
+
+
+def test_a_run_without_todays_market_has_no_live_sheet_and_keeps_its_names(tmp_path):
+    built = aw.build_audit_workbook(snapshot("black_scholes_merton", BSM), tmp_path / "audit.xlsx")
+    book = load_workbook(built["path"])
+    assert "Live market" not in book.sheetnames and "Live calculation" not in book.sheetnames
+    assert {"in_spot", "calc_T", "calc_value"} <= set(book.defined_names) and not any(n.startswith("lv_") for n in book.defined_names)
+    assert not any("Live market" in str(c.value) for row in book["Summary"].iter_rows() for c in row)
+
+
+def test_todays_market_that_could_not_be_taken_still_says_why_and_what_came_back(tmp_path):
+    why = ("Live market: no spot for NPN.JO within 5 business days of 2026-03-02: "
+           "values are for another date: yahoo 2026-02-17 (valuation date 2026-03-02)")
+    built = aw.build_audit_workbook(with_live(snapshot("black_scholes_merton", BSM), LIVE_BSM, state="blocked", reason=why),
+                                    tmp_path / "audit.xlsx")
+    book = load_workbook(built["path"])
+    assert "Live market" in book.sheetnames and "Live calculation" not in book.sheetnames
+    values = [c.value for row in book["Live market"].iter_rows() for c in row]
+    assert why in values and "blocked" in values and "NPN.JO" in values
+
+
+@pytest.mark.excel
+def test_the_live_rebuild_agrees_with_quantlib_in_excel(tmp_path):
+    built = aw.write_audit_workbook(with_live(snapshot("black_scholes_merton", BSM), LIVE_BSM), tmp_path / "audit.xlsx")
+    if built["check"]["state"] == "not_verified": pytest.skip(built["check"]["reason"])
+    sheet = load_workbook(built["path"], data_only=True)["Live market"]
+    verdicts = [r[3] for r in sheet.iter_rows(values_only=True) if r and len(r) > 3 and r[3] in ("agrees", "DIFFERS")]
+    assert verdicts and set(verdicts) == {"agrees"}

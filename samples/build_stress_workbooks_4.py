@@ -448,7 +448,11 @@ def b03_greeks_beside_price(wb):
     r = inputs(ws, spot=250, strike=240, vol=0.22, rate=0.045, div=0.015, kind="put", expiry="2026-09-30")
     w = bsm(ws, r, put=True)
     t, d1, d2 = w["t"], w["d1"], w["d2"]
-    pdf = f"EXP(-{d1}^2/2)/SQRT(2*PI())"
+    # Excel applies unary minus BEFORE exponentiation, so EXP(-d1^2/2) is
+    # EXP((-d1)^2/2) = EXP(+d1^2/2) - the density inverted, out by exp(d1^2).
+    # The parentheses are what make this the normal density rather than its
+    # reciprocal, and gamma, vega and theta all read it.
+    pdf = f"EXP(-({d1}^2)/2)/SQRT(2*PI())"
     workings(ws, 9, [("delta", "Delta", f"=-EXP(-{r['div']}*{t})*{NSD}(-{d1},TRUE)")])
     workings(ws, 10, [("gamma", "Gamma", f"=EXP(-{r['div']}*{t})*{pdf}/({r['spot']}*{r['vol']}*SQRT({t}))")])
     workings(ws, 11, [("vega", "Vega (per 1%)", f"={r['spot']}*EXP(-{r['div']}*{t})*{pdf}*SQRT({t})/100")])

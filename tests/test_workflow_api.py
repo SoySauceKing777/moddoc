@@ -149,13 +149,20 @@ def test_a_code_fault_is_an_honest_500_with_a_nonempty_message(api, monkeypatch)
 # is in. The path always comes from the store, never from the request.
 # ---------------------------------------------------------------------------
 
-def _analysis_report(api, tmp_path, *, pdf=True):
+ISSUED = {"state": "issued", "reasons": [], "gaps": [], "findings": [], "complete": True,
+          "summary": "Nothing open within the executed scope"}
+HELD = {"state": "held", "gaps": [], "findings": [], "summary": "Validated; report held: the write-up is the template",
+        "reasons": [{"code": "documentation", "text": "The documentation was not written for this workbook: TimeoutError",
+                     "action": "Write the documentation again (the validation is kept)"}]}
+
+
+def _analysis_report(api, tmp_path, *, pdf=True, assessment=ISSUED):
     report = api.store.put("report", {
         "template": "model_validation", "review_status": "Draft", "created_at": "2026-09-25T10:00:00+00:00",
         "submission": {"id": "sub-1", "original_name": "02_vanilla_contract.xlsx", "identity_basis": "established"},
         "documentation": {"title": "Fixed/floating interest-rate swap", "scope": "Fixed/floating IRS",
                           "completeness": {"technical": "complete", "gaps": []}},
-        "run": {"validation": {"state": "completed", "counts": {"passed": 45}}}})
+        "run": {"validation": {"state": "completed", "counts": {"passed": 45}}}, "assessment": assessment})
     target = api.artifacts / f"{report['id']}.pdf"
     if pdf:
         target.write_bytes(b"%PDF-1.7 stub")
@@ -288,6 +295,28 @@ def test_the_audit_workbook_downloads_for_a_model_validation_report_only(api, tm
     assert status == 404 and "model-validation" in body["error"]
 
 
+def test_a_report_the_framework_does_not_issue_serves_no_file(api, tmp_path, monkeypatch):
+    """A held report is a record and a note: the PDF and the audit workbook are
+    refused with the reason, even where a file was left on disk, and the
+    preview is the note saying what to do."""
+    import report_templates
+    report, target = _analysis_report(api, tmp_path, assessment=HELD)
+    monkeypatch.setattr(report_templates, "export_pdf", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no export")))
+    for fmt in ("pdf", "xlsx"):
+        status, body = call(f"/api/workflow/report/{report['id']}/{fmt}")
+        assert status == 422 and "report is held" in body["error"] and "Write the documentation again" in body["error"]
+    status, _ = call(f"/api/workflow/report/{report['id']}/reveal", {})
+    assert status == 422
+    handler = DownloadHandler(f"/api/workflow/report/{report['id']}/preview")
+    assert workflow_api.handle(handler, "GET") and handler.status == 200
+    note = handler.wfile.getvalue().decode()
+    assert "Validated - the report is held" in note and "TimeoutError" in note and "section-1" not in note
+    doc = next(r for r in api.documents() if r["id"] == report["id"])
+    assert doc["assessment"]["state"] == "held" and doc["pdf"]["exists"] is False and "audit" not in doc
+    status, body = call(f"/api/workflow/report/{report['id']}/redocument", {})
+    assert status == 422 and "requested_by" in body["error"]
+
+
 def test_threads_are_listed_and_read_as_one_conversation(api, tmp_path):
     submission = api.upload("u.xlsx", upload_content(tmp_path))
     status, body = call("/api/workflow/threads")
@@ -318,3 +347,16 @@ def test_thread_actions_name_their_missing_pieces(api, tmp_path):
     api.wait_for_inference(submission["id"])
     record = api.store.get("submission", submission["id"])
     assert record["reviewer_guidance"][0] == {**record["reviewer_guidance"][0], "by": "A Reviewer", "text": "D1 is the value"}
+
+
+def test_naming_todays_market_says_what_is_missing_or_wrong(api, tmp_path, monkeypatch):
+    status, body = call("/api/workflow/thread/nope/live-market", {"reviewer": "A Reviewer"})
+    assert status == 422 and "series" in body["error"]
+    status, body = call("/api/workflow/thread/nope/live-market", {"series": None})
+    assert status == 422 and "reviewer" in body["error"]
+    status, body = call("/api/workflow/thread/nope/live-market", {"series": None, "reviewer": "A Reviewer"})
+    assert status == 404
+    submission = api.upload("u.xlsx", upload_content(tmp_path))
+    status, body = call(f"/api/workflow/thread/{submission['id']}/live-market",
+                        {"series": {"spot": "NPN.JO", "rate": "as_booked", "volatility": "as_booked"}, "reviewer": "A Reviewer"})
+    assert status == 422 and "cannot be tested on the live market" in body["error"]

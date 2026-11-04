@@ -18,6 +18,7 @@ import re
 from collections import OrderedDict
 from pathlib import Path
 
+import explanations
 import math_render
 from model_documentation import cited_cells
 from pricing_engine import ADAPTERS
@@ -25,7 +26,10 @@ from workbench_store import MissingRecord
 from workbook_execution import INSPECTION_VERSION
 
 ACTIVE = ("queued", "running")
-RUN_MODES = ("analysis", "pricer_search", None, "evidence_extraction", "evidence_run")
+RUN_MODES = ("analysis", "documentation", "pricer_search", None, "evidence_extraction", "evidence_run")
+# A documentation-only job continues the analysis it rewrites: it is one more
+# validation step in the thread, and the latest of either says how the run stands.
+REPORT_MODES = ("analysis", "documentation")
 MESSAGE_KIND = "thread_message"
 _CELL_BLOCKER = re.compile(r"^(?P<cell>.+?!\$?[A-Z]{1,3}\$?\d+): unsupported (?P<what>.+)$")
 
@@ -87,6 +91,12 @@ def inference_problem(error):
     """What an identification failure means and what the reviewer can do about it."""
     text = str(error or "")
     lower = text.lower()
+    from assessment import LOGIN_ACTION, login_problem
+    if login_problem(text):
+        return {"kind": "login", "title": "The framework's Claude login has expired",
+                "meaning": "The identification agent could not sign in, so it never read the workbook. This says nothing "
+                           "about the workbook, and retrying will fail the same way until the login is renewed.",
+                "hint": LOGIN_ACTION + "."}
     if "maximum budget" in lower or "max_budget" in lower:
         spent = re.search(r"\(\$([\d.]+)\)", text)
         return {"kind": "budget", "title": "Identification ran out of budget",
@@ -98,6 +108,15 @@ def inference_problem(error):
         return {"kind": "timeout", "title": "Identification timed out",
                 "meaning": "The identification agent did not answer in time. Nothing was identified.",
                 "hint": "Retry; if it times out again, tell me which sheet to look at."}
+    if "invalid inference model" in lower or "budget must be greater than zero" in lower:
+        return {"kind": "configuration", "title": "The identification is not set up correctly",
+                "meaning": f"A setting for the identification agent is out of range ({text}), so it was never started. "
+                           "This says nothing about the workbook.",
+                "hint": "Ask whoever runs the workbench to correct the setting, then retry identification."}
+    if "max_turns" in lower or "maximum number of turns" in lower:
+        return {"kind": "turns", "title": "Identification stopped before it answered",
+                "meaning": "The identification agent used every step it is allowed without giving an answer. Nothing was identified.",
+                "hint": "Retry; if it stops again, tell me which sheet and which model to look at."}
     if "unavailable" in lower or "did not complete" in lower:
         return {"kind": "unavailable", "title": "The identification agent could not be reached",
                 "meaning": "The call to Claude failed before an answer came back. This says nothing about the workbook.",
@@ -214,6 +233,8 @@ def identification_item(sub):
             # Outputs the agent mapped that read a cell nothing here can evaluate.
             "unvalidated": list((sub.get("unsupported_scope") or {}).get("unvalidated") or []),
             "blockers": remaining, "cost_usd": inference.get("cost_usd"), "cached": bool(inference.get("cached")),
+            # Each blocker with the recorded cause that explains it, and what to do.
+            "problems": explanations.for_submission(sub, remaining), "saved_values": sub.get("saved_values"),
             "model": inference.get("model")}
 
 
@@ -246,6 +267,19 @@ def documentation_summary(documentation):
                               for f in t.get("card_feedback") or []][:8]}
 
 
+def live_summary(live):
+    """The live market as the run used it, compactly, or None for a run without it."""
+    if not live: return None
+    snapshot = live.get("snapshot") or {}
+    return {"state": live.get("state"), "reason": live.get("reason"), "market_date": live.get("market_date"),
+            "series": live.get("series"), "chosen_by": live.get("chosen_by"),
+            "snapshot_sha256": snapshot.get("sha256"), "taken_at": snapshot.get("taken_at"),
+            "framework": (live.get("framework") or {}).get("value"), "booked_value": live.get("booked_value"),
+            "workbook": live.get("workbook"),
+            "inputs": [{k: i.get(k) for k in ("input", "booked", "live", "source", "derived")} for i in live.get("inputs") or []][:8],
+            "kept_as_booked": [{k: i.get(k) for k in ("input", "value", "why")} for i in live.get("kept_as_booked") or []][:8]}
+
+
 def report_summary(report):
     """What a finished analysis found, in the order a reviewer reads it."""
     run = report.get("run") or {}
@@ -266,22 +300,42 @@ def report_summary(report):
             "value": framework.get("value"), "currency": framework.get("currency"),
             "quotation_basis": framework.get("quotation_basis"), "sign_convention": framework.get("sign_convention"),
             "checks": {"base_valuation": check("base_valuation"), "independent_repricing": check("independent_repricing"),
-                       "workbook_recalculation": check("workbook_recalculation")},
+                       "workbook_recalculation": check("workbook_recalculation"),
+                       # Only on a run a reviewer asked to test on the live market.
+                       **({"workbook_live_market": check("workbook_live_market") or check("live_market_inputs")}
+                          if validation.get("live_market") else {})},
+            "live_market": live_summary(validation.get("live_market")),
             "failed": [{"id": t["id"], "reason": test_reason(t)}
                        for t in validation.get("tests") or [] if t["status"] == "failed"][:10],
+            # Cases at a limit of the model the workbook gave no value for; the framework did.
+            "not_calculated": [{"id": t["id"], "reason": test_reason(t)}
+                               for t in validation.get("tests") or [] if t["status"] == "not_calculated"][:10],
             "blocked": [{"reason": r[:300], "count": n} for r, n in list(blocked.items())[:6]],
             # Why a run that agreed everywhere still reads "partial".
             "unassessed": [{"id": t["id"], "reason": test_reason(t)}
                            for t in validation.get("tests") or [] if t["status"] == "unassessed"][:10],
             "completeness": (documentation.get("completeness") or {}).get("technical"),
             "gaps": ((documentation.get("completeness") or {}).get("gaps") or [])[:8],
-            "documentation": documentation_summary(documentation)}
+            "documentation": documentation_summary(documentation),
+            # Whether a report was produced at all, and if not, why and what to do.
+            "assessment": assessment_summary(report)}
+
+
+def assessment_summary(report):
+    from assessment import of_report
+    verdict = of_report(report)
+    if not verdict: return None
+    return {"state": verdict["state"], "summary": verdict.get("summary"), "reasons": verdict.get("reasons") or [],
+            "gaps": [g for g in verdict.get("gaps") or [] if g["area"] != "Governance"][:12],
+            "legacy": bool(verdict.get("legacy"))}
 
 
 def job_item(store, job):
     item = {"role": "system", "at": job.get("created_at"), "job_id": job["id"], "state": job["state"],
             "events": [e.get("message") for e in (job.get("events") or [])][-4:], "error": job.get("error"),
-            "reviewed_by": job.get("reviewed_by") or job.get("requested_by")}
+            "reviewed_by": job.get("reviewed_by") or job.get("requested_by"),
+            # Why it ended without a result, in words; the raw error stays beside it.
+            "problem": explanations.job_problem(job)}
     if job.get("mode") == "evidence_extraction":
         return {**item, "kind": "evidence_extraction", "cases": job.get("case_ids") or [], "read": job.get("read"),
                 "failed": job.get("failed"), "cost_usd": job.get("cost_usd"), "guidance": (job.get("guidance") or [])[-1:]}
@@ -304,13 +358,17 @@ def job_item(store, job):
                 pass
         return item
     item["kind"] = "analysis"
+    if job.get("mode") == "documentation":
+        item["rewrite"] = True
+        item["reviewed_by"] = job.get("requested_by")
     if job.get("report_id"):
         try:
             item["result"] = report_summary(store.get("report", job["report_id"]))
             item["pdf_error"] = job.get("pdf_error")
             # The audit workbook: offered for every model-validation report (the
             # export writes it on demand), with what Excel made of it if known.
-            item["audit"] = {"available": True, "check": job.get("audit_check"), "error": job.get("audit_error")}
+            issued = (item["result"].get("assessment") or {}).get("state", "issued") == "issued"
+            item["audit"] = {"available": issued, "check": job.get("audit_check"), "error": job.get("audit_error")}
         except MissingRecord:
             pass
     return item
@@ -339,9 +397,16 @@ def message_items(message):
     if kind == "market_data":
         return [{**base, "kind": "market_data", "role": "user", "author": message.get("author"), "text": message.get("text"),
                  "issues": message.get("issues") or [], "missing": message.get("missing") or {}}]
+    if kind == "market_feed":
+        return [{**base, "kind": "market_feed", "role": "user", "author": message.get("author"), "text": message.get("text"),
+                 "sha256": message.get("sha256"), "filled": message.get("filled"), "refused": message.get("refused"),
+                 "notes": message.get("notes") or []}]
     if kind == "recipe_proposal":
         return [{**base, "kind": "recipe_proposal", "role": "system", "author": message.get("author"),
                  "text": message.get("text"), "candidates": message.get("candidates") or []}]
+    if kind == "live_market":
+        return [{**base, "kind": "live_market", "role": "user", "author": message.get("author"), "text": message.get("text"),
+                 "series": message.get("series"), "cleared": bool(message.get("cleared"))}]
     if kind == "reading_check":
         # Placed when the check finished, which is when it was recorded.
         return [{**reading_check_item(message.get("check") or {}), **base, "choice": message.get("choice")}]
@@ -394,10 +459,65 @@ def _messages(store, submission_id):
                   key=lambda m: m.get("created_at") or "")
 
 
+# A report written before the assessment gate carries no verdict on its job;
+# the gate's rule is applied to its record once (reports are immutable).
+_LEGACY_VERDICTS = {}
+
+
+def _assessed(store, job):
+    """The job, with the assessment its report stands under."""
+    if (job.get("mode") not in REPORT_MODES or job.get("state") != "completed" or job.get("assessment_state")
+            or not job.get("report_id")):
+        return job
+    rid = job["report_id"]
+    if rid not in _LEGACY_VERDICTS:
+        from assessment import of_report
+        try: verdict = of_report(store.get("report", rid))
+        except MissingRecord: verdict = None
+        _LEGACY_VERDICTS[rid] = verdict["state"] if verdict else None
+    return {**job, "assessment_state": _LEGACY_VERDICTS[rid]} if _LEGACY_VERDICTS[rid] else job
+
+
+# Whether a run's report shows the workbook reproducing the framework on its
+# own inputs, for jobs from before the job recorded it (reports are immutable).
+_REPRODUCED = {}
+
+
+def _reproduced(store, job):
+    if (job.get("mode") not in REPORT_MODES or job.get("state") != "completed" or "workbook_reproduced" in job
+            or not job.get("report_id")):
+        return job
+    rid = job["report_id"]
+    if rid not in _REPRODUCED:
+        try: tests = ((store.get("report", rid).get("run") or {}).get("validation") or {}).get("tests") or []
+        except MissingRecord: tests = []
+        _REPRODUCED[rid] = any(t.get("id") == "workbook_recalculation" and t.get("status") == "passed" for t in tests)
+    return {**job, "workbook_reproduced": _REPRODUCED[rid]}
+
+
 def _jobs(store, submission_id):
-    return sorted((j for j in store.list("job") if j.get("submission_id") == submission_id
+    return sorted((_reproduced(store, _assessed(store, j)) for j in store.list("job") if j.get("submission_id") == submission_id
                    and j.get("mode") in RUN_MODES),
                   key=lambda j: j.get("created_at") or "")
+
+
+def live_actions(sub, last):
+    """Testing on the live market: offered once a run has shown the workbook
+    reproducing the framework on its own inputs, and only for a trade the free
+    sources cover. The reviewer names the series; nothing is chosen for them."""
+    import live_market
+    ok, _ = live_market.offer(sub)
+    chosen = sub.get("live_market")
+    if chosen:
+        actions = [{"action": "live_market", "label": "Change the live market series", "secondary": True,
+                    "form": {**live_market.choices(sub), "current": chosen.get("series")}}] if ok else []
+        return actions + [{"action": "live_market_clear", "label": "Stop testing on the live market", "secondary": True,
+                           "needs_name": True}]
+    current = bool(last) and (last.get("created_at") or "") >= (sub.get("inspected_at") or "")
+    if ok and current and last.get("assessment_state") == "issued" and last.get("workbook_reproduced"):
+        return [{"action": "live_market", "label": "Test on the live market", "secondary": True,
+                 "form": live_market.choices(sub)}]
+    return []
 
 
 def next_actions(sub, jobs, messages):
@@ -410,6 +530,10 @@ def next_actions(sub, jobs, messages):
     inference = sub.get("inference") or {}
     if inference.get("error"):
         actions = [{"action": "reidentify", "label": "Retry identification", "needs_name": True}]
+        if inference_problem(inference["error"])["kind"] == "login":
+            from assessment import LOGIN_ACTION
+            actions = [{"action": "reidentify", "label": "Retry identification after logging in again", "needs_name": True,
+                        "detail": LOGIN_ACTION + ". A retry before that fails the same way."}]
         if inference_problem(inference["error"])["kind"] == "budget":
             actions.insert(0, {"action": "reidentify", "label": "Retry with a $1.50 budget", "budget_usd": 1.5, "needs_name": True,
                                "detail": "Up to $1.50 of your Claude allowance for this one identification."})
@@ -417,6 +541,13 @@ def next_actions(sub, jobs, messages):
     analyses = [j for j in jobs if j.get("mode") == "analysis"]
     basis = sub.get("identity_basis")
     actions = []
+    last = next((j for j in reversed(jobs) if j.get("mode") in REPORT_MODES and j["state"] == "completed"), None)
+    if last and last.get("assessment_state") == "held" and last.get("report_id"):
+        # The validation finished and is kept; only the write-up is asked for again.
+        actions.append({"action": "redocument", "label": "Write documentation again", "needs_name": True,
+                        "report_id": last["report_id"],
+                        "detail": "Re-runs only the write-up on the finished validation (about $0.50-$0.90 of your Claude "
+                                  "allowance); no Excel and no re-identification."})
     if basis == "presumed":
         confirmed = any(j.get("reviewed_by") for j in analyses)
         actions.append({"action": "confirm", "needs_name": True,
@@ -424,7 +555,9 @@ def next_actions(sub, jobs, messages):
                         "detail": "A presumed identity prices only under a named reviewer; every figure is conditional on it."})
     elif basis == "established":
         actions.append({"action": "analyse", "label": "Run validation again" if analyses else "Run validation and documentation",
-                        "secondary": bool(analyses)})
+                        "secondary": bool(analyses) or bool(actions)})
+    if not sub.get("binding_id") and basis in ("established", "presumed"):
+        actions.extend(live_actions(sub, last))
     if basis == "none" and sub.get("pricer_search_available") \
             and not any(j.get("mode") == "pricer_search" for j in jobs):
         actions.append({"action": "search_pricer", "label": "Search QuantLib for a pricer", "needs_name": True,
@@ -475,10 +608,16 @@ def reading_actions(sub, jobs, actions):
                                    "your workbook. Free; validation then runs under your name.".lstrip(": ")})
         try: budget = configuration()["budget_usd"]
         except Exception: budget = 0.5
+        detail = (f"Sends what the check measured back to the identification agent: up to ${budget:.2f} "
+                  "of your Claude allowance. The new reading is checked the same way.")
+        # What only the file can fix, a new reading fixes only by not needing it.
+        explained = explanations.for_submission(sub)
+        cells = [p["cell"] for p in explained if p["kind"] == "workbook" and p.get("cell")]
+        if cells and all(p["kind"] == "workbook" for p in explained):
+            detail += (f" It helps only if another reading avoids {', '.join(dict.fromkeys(cells))}; otherwise "
+                       f"{explanations.SAVE_IN_EXCEL[0].lower()}{explanations.SAVE_IN_EXCEL[1:]} first.")
         held.append({"action": "retry_reading", "needs_name": True, "secondary": bool(held),
-                     "label": "Ask the AI to read it again",
-                     "detail": f"Sends what the check measured back to the identification agent: up to ${budget:.2f} "
-                               "of your Claude allowance. The new reading is checked the same way."})
+                     "label": "Ask the AI to read it again", "detail": detail})
         held.append({"action": "validate_anyway", "needs_name": True, "secondary": True, "label": "Validate anyway",
                      "detail": "Runs validation on this reading under your name; the report records that the "
                                "framework's copy did not reproduce the workbook."})
@@ -533,7 +672,9 @@ def evidence_item(sub):
     return {"kind": "evidence", "role": "system", "at": sub.get("converted_from_model_at") or sub.get("created_at"),
             "cases": cases, "issues": evidence.get("issues") or [], "products": evidence.get("products") or {},
             "images": evidence.get("images"),
-            "market_data": {k: market.get(k) for k in ("uploaded_by", "uploaded_at", "issues")} if market else None}
+            "market_data": {k: market.get(k) for k in ("uploaded_by", "uploaded_at", "issues", "feed_snapshots")} if market else None,
+            "feed_snapshots": [{k: s.get(k) for k in ("sha256", "taken_at", "valuation_date", "requested_by", "counts")}
+                               for s in sub.get("market_feed_snapshots") or []]}
 
 
 def evidence_actions(sub, jobs):
@@ -559,6 +700,14 @@ def evidence_actions(sub, jobs):
                                   "figures and writes the report."})
     if priced:
         actions.append({"action": "market_template", "label": "Download the market-data template", "secondary": True})
+        # One snapshot from the free feed, pre-filling a copy of the template.
+        # The reviewer still checks it and uploads it under their name.
+        dates = sorted({((c.get("valuation") or {}).get("system_date") or {}).get("date")
+                        for c in confirmed.values()} - {None})
+        actions.append({"action": "market_feed", "label": "Pre-fill from live feed", "secondary": True,
+                        "form": {"valuation_date": dates[0] if len(dates) == 1 else None,
+                                 "cases": [{"case_id": c["case_id"], "product": c["product"],
+                                            "product_label": c.get("product_label") or c["product"]} for c in priced]}})
         actions.append({"action": "market_upload", "label": "Replace market data" if sub.get("market_data") else "Upload market data",
                         "needs_name": True, "secondary": True})
     if sub.get("market_data") and priced and not {market_data.YIELD_RECIPE, market_data.CASH_RECIPE} <= set(registered):
@@ -622,6 +771,21 @@ def thread(store, submission_id):
         choice = next((i for i in reversed(items[latest + 1:]) if i["kind"] == "reading_choice"), None)
         if choice:
             decided[-1].update(blockers=[], adjusted={"by": choice.get("author"), "text": choice.get("text")})
+    # Blockers explained by the identification they belong to: its refused
+    # mappings say why an input is missing. Readings recorded before this was
+    # kept are explained the same way, from what they recorded; a check's
+    # issues are the reading's own, explained by the identification it checked.
+    read = None
+    for item in items:
+        if item["kind"] == "identification" and item.get("state") == "decided":
+            read = item
+            if "problems" not in item:
+                item["problems"] = explanations.problems(item.get("blockers"), item.get("rejected_mappings"),
+                                                         item.get("saved_values") or sub.get("saved_values"), item.get("adapter_label"))
+        elif item["kind"] == "reading_check" and item.get("issues"):
+            item["problems"] = explanations.problems(item["issues"], (read or {}).get("rejected_mappings"),
+                                                     (read or {}).get("saved_values") or sub.get("saved_values"),
+                                                     (read or {}).get("adapter_label"))
     # Only the latest check speaks for the current reading; earlier ones stay as history.
     checks = [i for i in items if i["kind"] == "reading_check"]
     for item in checks[:-1]:
@@ -657,16 +821,19 @@ def status(sub, jobs, messages):
         if (sub.get("reading_check") or {}).get("state") == "incomplete":
             return {"label": "Reading incomplete", "tone": "warn"}
         return {"label": "Reading differs from your workbook", "tone": "bad"}
-    analyses = [j for j in jobs if j.get("mode") == "analysis"]
+    analyses = [j for j in jobs if j.get("mode") in REPORT_MODES]
     # A validation of an earlier identification says nothing about the current one.
     if analyses and (sub.get("inspected_at") or "") > (analyses[-1].get("created_at") or ""):
         analyses = []
     if analyses:
         last = analyses[-1]
         if last["state"] != "completed": return {"label": "Validation run " + last["state"].replace("_", " "), "tone": "bad"}
+        if last.get("assessment_state") == "withheld": return {"label": "Not assessed", "tone": "bad"}
+        if last.get("assessment_state") == "held": return {"label": "Report held", "tone": "warn"}
         return {"completed": {"label": "Validated", "tone": "ok"},
                 "failed": {"label": "Validation found failures", "tone": "bad"},
-                "partial": {"label": "Validated in part", "tone": "warn"}}.get(last.get("validation_state"),
+                "partial": {"label": "Validated in part", "tone": "warn"},
+                "uncalculated": {"label": "Validated · scenarios not calculated", "tone": "warn"}}.get(last.get("validation_state"),
                                                                             {"label": "Validation finished", "tone": "ok"})
     basis = sub.get("identity_basis")
     if basis == "presumed": return {"label": "Needs your confirmation", "tone": "warn"}
@@ -682,7 +849,7 @@ def threads(store):
     for m in store.list(MESSAGE_KIND): messages.setdefault(m.get("submission_id"), []).append(m)
     for j in store.list("job"):
         if j.get("submission_id") and j.get("mode") in RUN_MODES:
-            jobs.setdefault(j["submission_id"], []).append(j)
+            jobs.setdefault(j["submission_id"], []).append(_assessed(store, j))
     out = []
     for sub in store.list("submission"):
         own_jobs = sorted(jobs.get(sub["id"], []), key=lambda j: j.get("created_at") or "")

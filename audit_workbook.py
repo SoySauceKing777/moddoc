@@ -43,7 +43,10 @@ TITLE_FONT = Font(bold=True, size=14, color="173D60")
 BOLD = Font(bold=True)
 MUTED = Font(italic=True, color="5A6B7B")
 STATUS_FILL = {"passed": PatternFill("solid", fgColor="E2EFDA"), "failed": PatternFill("solid", fgColor="F8CBAD"),
-               "blocked": PatternFill("solid", fgColor="FFE699"), "unassessed": PatternFill("solid", fgColor="FFE699")}
+               "blocked": PatternFill("solid", fgColor="FFE699"), "unassessed": PatternFill("solid", fgColor="FFE699"),
+               "not_calculated": PatternFill("solid", fgColor="FFE699"),
+               # Neither an outcome nor a gap: plain, never the amber of a blocked test.
+               "not_applicable": PatternFill("solid", fgColor="EDEFF1")}
 DATE_FORMAT = "yyyy-mm-dd"
 # Excel 2010+ functions must be written with their future-function prefix
 # by openpyxl, or Excel reads them as unknown user functions (#NAME?).
@@ -89,9 +92,9 @@ def _widths(ws, widths):
         ws.column_dimensions[get_column_letter(k)].width = width
 
 
-def _name_for(path):
+def _name_for(path, prefix="in_"):
     """legs[0].rate -> in_legs0_rate: a defined name Excel accepts."""
-    return "in_" + re.sub(r"[^A-Za-z0-9_]", "", path.replace("[", "").replace("]", "").replace(".", "_"))
+    return prefix + re.sub(r"[^A-Za-z0-9_]", "", path.replace("[", "").replace("]", "").replace(".", "_"))
 
 
 class _Names:
@@ -237,10 +240,11 @@ def _inputs_sheet(wb, names, snapshot):
     return ws
 
 
-def _calc_sheet(wb, title="Calculation"):
+def _calc_sheet(wb, title="Calculation",
+                note="Every value below is a live formula on the Inputs sheet; change an input there and it recalculates."):
     ws = wb.create_sheet(title)
     ws["A1"] = "The valuation rebuilt in Excel"; ws["A1"].font = TITLE_FONT
-    ws["A2"] = "Every value below is a live formula on the Inputs sheet; change an input there and it recalculates."
+    ws["A2"] = note
     ws["A2"].font = MUTED
     _header(ws, 4, ["Step", "Value", "What it is", "Name"])
     _widths(ws, [30, 22, 70, 18])
@@ -267,37 +271,42 @@ class _Steps:
         return ref or f"{_sheet_ref(self.ws.title)}!$B${self.row - 1}", address
 
 
-def _options(wb, names, snapshot):
-    """Black-Scholes family: BSM, Garman-Kohlhagen, forward Black - option_value's own steps."""
-    adapter, p = snapshot["run"]["adapter"], snapshot["run"]["inputs"]
-    ws = _calc_sheet(wb)
+def _options(wb, names, snapshot, *, inputs=None, inp="in_", calc="calc_", title="Calculation", note=None):
+    """Black-Scholes family: BSM, Garman-Kohlhagen, forward Black - option_value's own steps.
+
+    `inputs`, `inp` and `calc` lay the same steps out again on other inputs
+    under other names: the valuation at the live market, on the Live market sheet."""
+    adapter, p = snapshot["run"]["adapter"], inputs or snapshot["run"]["inputs"]
+    i, c = (lambda k: inp + k), (lambda k: calc + k)
+    ws = _calc_sheet(wb, title, *([note] if note else []))
     s = _Steps(ws, names)
-    T, _ = s.add("Time to expiry", year_fraction("in_valuation_date", "in_expiry_date", p["day_count"]),
-                 f"Year fraction from valuation to expiry under {p['day_count']}.", "calc_T", "0.000000000")
-    delivery = "in_delivery_date" if "delivery_date" in p else "in_expiry_date"
+    T, _ = s.add("Time to expiry", year_fraction(i("valuation_date"), i("expiry_date"), p["day_count"]),
+                 f"Year fraction from valuation to expiry under {p['day_count']}.", c("T"), "0.000000000")
+    delivery = i("delivery_date") if "delivery_date" in p else i("expiry_date")
     if adapter == "black_scholes_merton":
-        D, _ = s.add("Discount factor", "EXP(-in_risk_free_rate*calc_T)", "D = exp(-r T): the continuously compounded risk-free rate.", "calc_D", "0.000000000")
-        F, _ = s.add("Forward", "in_spot*EXP((in_risk_free_rate-in_dividend_yield)*calc_T)",
-                     "F = S exp((r - q) T): the spot carried at the rate less the dividend yield.", "calc_F")
+        D, _ = s.add("Discount factor", f"EXP(-{i('risk_free_rate')}*{c('T')})", "D = exp(-r T): the continuously compounded risk-free rate.", c("D"), "0.000000000")
+        F, _ = s.add("Forward", f"{i('spot')}*EXP(({i('risk_free_rate')}-{i('dividend_yield')})*{c('T')})",
+                     "F = S exp((r - q) T): the spot carried at the rate less the dividend yield.", c("F"))
     elif adapter == "garman_kohlhagen":
-        Td, _ = s.add("Time to delivery", year_fraction("in_valuation_date", delivery, p["day_count"]),
-                      "Year fraction to the delivery date, where rates rather than discount factors are given.", "calc_Td", "0.000000000")
-        dom = "in_domestic_discount_factor" if "domestic_discount_factor" in p else "EXP(-in_domestic_rate*calc_Td)"
-        fgn = "in_foreign_discount_factor" if "foreign_discount_factor" in p else "EXP(-in_foreign_rate*calc_Td)"
-        D, _ = s.add("Domestic discount factor", dom, "D: the domestic (premium-currency) discount factor to delivery.", "calc_D", "0.000000000")
-        Pf, _ = s.add("Foreign discount factor", fgn, "The foreign-currency discount factor to delivery.", "calc_Pf", "0.000000000")
-        F, _ = s.add("Forward", "in_spot*calc_Pf/calc_D", "F = S Pf / Pd: covered interest parity.", "calc_F")
+        Td, _ = s.add("Time to delivery", year_fraction(i("valuation_date"), delivery, p["day_count"]),
+                      "Year fraction to the delivery date, where rates rather than discount factors are given.", c("Td"), "0.000000000")
+        dom = i("domestic_discount_factor") if "domestic_discount_factor" in p else f"EXP(-{i('domestic_rate')}*{c('Td')})"
+        fgn = i("foreign_discount_factor") if "foreign_discount_factor" in p else f"EXP(-{i('foreign_rate')}*{c('Td')})"
+        D, _ = s.add("Domestic discount factor", dom, "D: the domestic (premium-currency) discount factor to delivery.", c("D"), "0.000000000")
+        Pf, _ = s.add("Foreign discount factor", fgn, "The foreign-currency discount factor to delivery.", c("Pf"), "0.000000000")
+        F, _ = s.add("Forward", f"{i('spot')}*{c('Pf')}/{c('D')}", "F = S Pf / Pd: covered interest parity.", c("F"))
     else:
-        D, _ = s.add("Discount factor", "in_discount_factor", "D: the stored discount factor to payment.", "calc_D", "0.000000000")
-        F, _ = s.add("Forward", "in_forward", "F: the stored forward price.", "calc_F")
-    s.add("Call or put", 'IF(in_option_type="call",1,-1)', "phi = +1 for a call, -1 for a put.", "calc_phi", "0")
-    s.add("Total volatility", "in_volatility*SQRT(calc_T)", "sigma sqrt(T).", "calc_sd", "0.000000000")
-    s.add("d1", "IF(calc_sd=0,0,(LN(calc_F/in_strike)+calc_sd^2/2)/calc_sd)", "d1 = [ln(F/K) + sigma^2 T / 2] / (sigma sqrt T).", "calc_d1", "0.000000000")
-    s.add("d2", "calc_d1-calc_sd", "d2 = d1 - sigma sqrt T.", "calc_d2", "0.000000000")
+        D, _ = s.add("Discount factor", i("discount_factor"), "D: the stored discount factor to payment.", c("D"), "0.000000000")
+        F, _ = s.add("Forward", i("forward"), "F: the stored forward price.", c("F"))
+    s.add("Call or put", f'IF({i("option_type")}="call",1,-1)', "phi = +1 for a call, -1 for a put.", c("phi"), "0")
+    s.add("Total volatility", f"{i('volatility')}*SQRT({c('T')})", "sigma sqrt(T).", c("sd"), "0.000000000")
+    s.add("d1", f"IF({c('sd')}=0,0,(LN({c('F')}/{i('strike')})+{c('sd')}^2/2)/{c('sd')})",
+          "d1 = [ln(F/K) + sigma^2 T / 2] / (sigma sqrt T).", c("d1"), "0.000000000")
+    s.add("d2", f"{c('d1')}-{c('sd')}", "d2 = d1 - sigma sqrt T.", c("d2"), "0.000000000")
     _, address = s.add("Option value",
-                       "IF(calc_sd=0,calc_D*MAX(calc_phi*(calc_F-in_strike),0),"
-                       "calc_D*calc_phi*(calc_F*_xlfn.NORM.S.DIST(calc_phi*calc_d1,TRUE)-in_strike*_xlfn.NORM.S.DIST(calc_phi*calc_d2,TRUE)))",
-                       "V = D phi [F N(phi d1) - K N(phi d2)]; the discounted intrinsic value at zero volatility.", "calc_value")
+                       f"IF({c('sd')}=0,{c('D')}*MAX({c('phi')}*({c('F')}-{i('strike')}),0),"
+                       f"{c('D')}*{c('phi')}*({c('F')}*_xlfn.NORM.S.DIST({c('phi')}*{c('d1')},TRUE)-{i('strike')}*_xlfn.NORM.S.DIST({c('phi')}*{c('d2')},TRUE)))",
+                       "V = D phi [F N(phi d1) - K N(phi d2)]; the discounted intrinsic value at zero volatility.", c("value"))
     ws.cell(int(address[1][1:]), 1).font = BOLD
     return address
 
@@ -644,9 +653,12 @@ def _summary(wb, names, snapshot, replica, note, built_at, heading="Audit workbo
     del head
     r += 1
     ws.cell(r, 1, "Reading this workbook").font = BOLD; r += 1
+    live = (["Live market repeats the valuation at the live market's inputs, from the snapshot named there, beside the submitted "
+             "workbook recalculated at the same inputs; Live calculation rebuilds it."] if v.get("live_market") else [])
     for line in ("Yellow cells are values copied from the validation record; every other number is a live formula.",
                  "Inputs lists each value with the cell it came from in the submitted workbook.",
                  "Calculation rebuilds the valuation step by step; for a swap, each leg has its own sheet of coupons.",
+                 *live,
                  "Tests lists every check the validation ran, with its outcome and reason.",
                  "Provenance ties this workbook to the report, the submitted workbook and the code that produced them.",
                  "This is a draft for review. Numerical agreement is not model approval."):
@@ -731,6 +743,113 @@ def _cases_sheet(wb, snapshot):
     _widths(ws, [16, 11] + [16] * (len(heads) - 3) + [60])
 
 
+def _live_sheet(wb, names, snapshot):
+    """The live market (live_market.py): the inputs as booked and as the
+    snapshot moved them, the valuation rebuilt on them, what QuantLib and the
+    submitted workbook gave there, and every value the feed returned."""
+    from workbook_specification import flatten_inputs
+    v = snapshot["run"]["validation"]
+    live = v.get("live_market")
+    if not live: return
+    ws = wb.create_sheet("Live market")
+    ws["A1"] = "The valuation at the most recent market"; ws["A1"].font = TITLE_FONT
+    ws["A2"] = ("The trade valued again on a snapshot of free, delayed and unofficial sources: only the inputs the reviewer's live "
+                "series quote are moved, the rest are as booked. The submitted workbook is recalculated at the same inputs only once "
+                "it has reproduced the framework on its own. This tests reproduction at the market's inputs, not agreement with prices "
+                "quoted in the market. Yellow: copied from the run record.")
+    ws["A2"].font = MUTED
+    ws["A2"].alignment = Alignment(wrap_text=True, vertical="top")
+    snap, series = live.get("snapshot") or {}, live.get("series") or {}
+    rows = [("Series named by", live.get("chosen_by")), ("Named at", live.get("chosen_at")),
+            ("Series", "; ".join(f"{k}: {x}" for k, x in series.items()) if isinstance(series, dict) else series),
+            ("Market date", live.get("market_date")), ("Snapshot taken for", live.get("asked_for_date")),
+            ("Market date lag (business days)", live.get("market_date_lag_business_days")),
+            ("Snapshot SHA-256", snap.get("sha256")), ("Snapshot taken", snap.get("taken_at")),
+            ("Feed version", snap.get("version")), ("State", live.get("state")), ("Reason", live.get("reason"))]
+    r = 4
+    for label, value in rows:
+        ws.cell(r, 1, label).font = BOLD
+        _put(ws, r, 2, value if value is not None else "")
+        r += 1
+
+    r += 1
+    ws.cell(r, 1, "Inputs").font = BOLD; r += 1
+    _header(ws, r, ["Input", "As booked", "Today", "Source", "How derived", "Name"]); r += 1
+    live_inputs = ((v.get("scenarios") or {}).get("live_market") or {}).get("inputs")
+    moved = {i["input"]: i for i in live.get("inputs") or []}
+    kept = {k["input"]: k for k in live.get("kept_as_booked") or []}
+    for path, value in flatten_inputs(live_inputs or {}).items():
+        if isinstance(value, (list, dict)): continue
+        booked, today = _name_for(path), _name_for(path, "lv_")
+        fmt = DATE_FORMAT if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else None
+        ws.cell(r, 1, path)
+        if booked in names.taken: ws.cell(r, 2, f"={booked}").number_format = fmt or "General"
+        if path in moved or booked not in names.taken: _put(ws, r, 3, value, stored=True)
+        else: ws.cell(r, 3, f"={booked}").number_format = fmt or "General"
+        names(today, ws, r, 3)
+        entry = moved.get(path) or {}
+        ws.cell(r, 4, entry.get("source") or (f"As booked: {kept[path]['why']}" if path in kept else "Contract term, as booked"))
+        ws.cell(r, 5, entry.get("derived") or "").alignment = Alignment(wrap_text=True, vertical="top")
+        ws.cell(r, 6, today)
+        r += 1
+
+    replica = None
+    if live_inputs and live.get("state") == "ready" and replica_plan(snapshot)[0] == "black_scholes":
+        replica = _options(wb, names, snapshot, inputs=live_inputs, inp="lv_", calc="lcalc_", title="Live calculation",
+                           note="Every value below is a live formula on the Today column of the Live market sheet.")
+    r += 1
+    ws.cell(r, 1, "The value at that market").font = BOLD; r += 1
+    _header(ws, r, ["Source", "Value", "Difference from QuantLib", "Within policy"]); r += 1
+    quantlib = r
+    number = lambda x: x if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else None
+    workbook = live.get("workbook") or {}
+    held, factor = number(workbook.get("value")), number(workbook.get("quotation_factor"))
+    shown = held / factor if held is not None and factor not in (None, 0, 1) else held
+    entries = [("QuantLib at that market", number((live.get("framework") or {}).get("value"))),
+               ("Excel rebuild (Live calculation sheet)", f"={_sheet_ref(replica[0])}!{replica[1]}" if replica else None),
+               ("Independent arithmetic (Python)", number((live.get("independent") or {}).get("value"))),
+               ("Submitted workbook, recalculated at that market"
+                + (f" ({held:,.8f} as it quotes it, divided by {factor:g})" if shown is not held else ""), shown)]
+    for label, value in entries:
+        ws.cell(r, 1, label)
+        if value is None: ws.cell(r, 2, "not available")
+        elif isinstance(value, str): ws.cell(r, 2, value).number_format = NUMBER_FORMAT
+        else: _put(ws, r, 2, value, stored=True, fmt=NUMBER_FORMAT)
+        if r != quantlib:
+            ws.cell(r, 3, f'=IF(AND(ISNUMBER(B{r}),ISNUMBER(B{quantlib})),B{r}-B{quantlib},"")').number_format = "0.00E+00"
+            ws.cell(r, 4, f'=IF(AND(ISNUMBER(B{r}),ISNUMBER(B{quantlib})),IF(ABS(B{r}-B{quantlib})<=MAX(tol_abs,'
+                          f'tol_rel*ABS(B{quantlib})),"agrees","DIFFERS"),"")')
+        r += 1
+    booked_value = number(live.get("booked_value"))
+    if booked_value is not None:
+        ws.cell(r, 1, "For comparison: QuantLib at the booked inputs (not compared)").font = MUTED
+        _put(ws, r, 2, booked_value, stored=True, fmt=NUMBER_FORMAT); r += 1
+
+    r += 1
+    ws.cell(r, 1, "Tests on that market").font = BOLD; r += 1
+    _header(ws, r, ["Test", "Status", "Reason"]); r += 1
+    for t in v.get("tests") or []:
+        if t.get("category") != "live_market" and t["id"] != "live_market_repricing": continue
+        ws.cell(r, 1, t["id"])
+        status = ws.cell(r, 2, t["status"])
+        if t["status"] in STATUS_FILL: status.fill = STATUS_FILL[t["status"]]
+        ws.cell(r, 3, t.get("reason") or "").alignment = Alignment(wrap_text=True, vertical="top")
+        r += 1
+
+    r += 1
+    ws.cell(r, 1, "Every value the feed returned").font = BOLD; r += 1
+    fields = ("field", "subject", "provider", "identifier", "value", "currency", "as_of_date", "observed_at", "delayed", "derived", "error")
+    _header(ws, r, [f.replace("_", " ").capitalize() for f in fields]); r += 1
+    for o in snap.get("observations") or []:
+        for k, f in enumerate(fields, 1):
+            value = o.get(f)
+            ws.cell(r, k, value if value is None or isinstance(value, (int, float, str)) else str(value))
+        r += 1
+    for note in snap.get("notes") or []:
+        ws.cell(r, 1, note).font = MUTED; r += 1
+    _widths(ws, [40, 24, 24, 44, 60, 22, 12, 26, 9, 40, 40])
+
+
 def _provenance_sheet(wb, snapshot, built_at):
     ws = wb.create_sheet("Provenance")
     d, run, v = snapshot["documentation"], snapshot["run"], snapshot["run"]["validation"]
@@ -743,6 +862,10 @@ def _provenance_sheet(wb, snapshot, built_at):
             ("Pricing engine", f"{base.get('engine', 'quantlib')} {base.get('engine_version', '')}".strip()),
             ("Numerical policy", json.dumps(v.get("numerical_policy") or {}, ensure_ascii=False)),
             ("Approval", v.get("approval_status"))]
+    snap = (v.get("live_market") or {}).get("snapshot") or {}
+    if snap.get("sha256"):
+        rows += [("Market snapshot SHA-256", snap["sha256"]), ("Market snapshot taken", snap.get("taken_at")),
+                 ("Market date", v["live_market"].get("market_date")), ("Market feed version", snap.get("version"))]
     for i, (label, value) in enumerate(rows, 3):
         ws.cell(i, 1, label).font = BOLD; ws.cell(i, 2, value if value is not None else "Not recorded")
     r = 3 + len(rows) + 1
@@ -782,6 +905,7 @@ def build_audit_workbook(snapshot, target, *, heading="Audit workbook", tests=Tr
     elif family == "binomial_tree": replica = _tree(wb, names, snapshot)
     row = _summary(wb, names, snapshot, replica, note, built_at, heading)
     if tests:
+        _live_sheet(wb, names, snapshot)
         _cases_sheet(wb, snapshot)
         _tests_sheet(wb, snapshot)
         _provenance_sheet(wb, snapshot, built_at)

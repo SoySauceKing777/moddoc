@@ -266,7 +266,12 @@
   .check { font-size: 12px; border: 1px solid var(--line); border-radius: 20px; padding: 1px 10px;
            display: inline-flex; gap: 5px; align-items: center; cursor: default; }
   .check.passed { color: var(--ok); } .check.failed { color: var(--gap); }
-  .check.blocked, .check.unassessed, .check.none { color: var(--muted); }
+  .check.not_calculated { color: var(--warn); }
+  .check.blocked, .check.unassessed, .check.none, .check.not_applicable { color: var(--muted); }
+  .live-form { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0 0; display: grid; gap: 8px; }
+  .live-form .row label { margin-right: 10px; display: inline-flex; align-items: center; gap: 5px; }
+  .live-form input[type="radio"] { width: auto; margin: 0; padding: 0; }
+  .live-form input[type="text"] { font: inherit; font-size: 13px; padding: 3px 6px; width: 12em; }
   .figure { font-size: 13px; margin: 6px 0; }
   .figure b { font-family: var(--mono); font-size: 13.5px; }
   .progress { display: flex; gap: 9px; align-items: center; }
@@ -447,7 +452,7 @@ const TABS = [
 const TAB_ALIASES = { reports: "runs" };   // old links to the Reports tab land on the runs
 let DATA = null, SCHEMA = null, ACTIVE = "runs", POLL = null;
 let WORKFLOW_POLL = null;
-let WORKFLOW = null, CARD_FOCUS = null;
+let WORKFLOW = null, CARD_FOCUS = null, LOGIN_WARNED = false;
 // The document shown in the Documentation tab's preview, and the list filter.
 let DOC_FOCUS = null;
 const DOC_FILTER = { q: "", kind: "all" };
@@ -726,6 +731,13 @@ async function loadWorkflow() {
     // Drafts can arrive on their own; the rail says when some wait.
     const proposals = await workflow("lesson_proposal").catch(() => []);
     const pendingLessons = proposals.filter(p => p.state === "proposed").length;
+    // An expired Claude login fails every identification and write-up the same
+    // way: said once, at the top, before a batch is submitted into it.
+    const health = await workflow("agent-health").catch(() => null);
+    if (health && health.state === "login" && !LOGIN_WARNED) {
+      LOGIN_WARNED = true;
+      notice(`The framework's Claude login has expired (last agent call ${docDate(health.since)}). ${health.action}.`, "err");
+    } else if (health && health.state === "ok") LOGIN_WARNED = false;
     WORKFLOW = { benchmarks, jobs, engines, documents, candidates, pendingLessons, offline: false };
     RUNS.list = await workflow("threads").catch(() => null);
     const busy = () => (WORKFLOW.jobs || []).some(j => ["queued", "running"].includes(j.state));
@@ -751,7 +763,7 @@ const post = (resource, body) => workflow(resource, {
 
 const STATE_CLASS = { completed: "ok", passed: "ok", ready: "ok",
   running: "run", queued: "wait", blocked: "gap", failed: "gap",
-  partial: "warn", cancelled: "gap", timed_out: "gap", interrupted: "gap" };
+  partial: "warn", uncalculated: "warn", cancelled: "gap", timed_out: "gap", interrupted: "gap" };
 
 // An inferred identity and an established one must never read the same. The
 // chip is the first thing seen, so the distinction is made there and repeated
@@ -1143,11 +1155,170 @@ function convoHead(t) {
 function trayHtml(t) {
   if (!t.actions.length) return "";
   const lead = t.actions.find(a => a.detail);
+  const live = RUNS.liveForm && RUNS.liveForm.id === t.submission.id && t.actions.find(a => a.action === "live_market");
+  const feed = RUNS.feedForm && RUNS.feedForm.id === t.submission.id && t.actions.find(a => a.action === "market_feed");
   return `<div class="tray-actions">${t.actions.map((a, k) =>
     `<button class="act small${a.secondary || k > 0 ? " ghost" : ""}" data-run-action="${k}"${
       a.detail ? ` title="${esc(a.detail)}"` : ""}>${esc(a.label)}</button>`).join("")}
-    ${lead ? info(`tray:${t.submission.id}:${lead.label}`, esc(lead.detail)) : ""}</div>`;
+    ${lead ? info(`tray:${t.submission.id}:${lead.label}`, esc(lead.detail)) : ""}</div>
+    ${live ? liveFormHtml(live.form, t.submission.id) : ""}
+    ${feed ? feedFormHtml(feed.form, t.submission.id) : ""}
+    ${RUNS.feedResult && RUNS.feedResult.id === t.submission.id ? feedResultHtml(RUNS.feedResult) : ""}`;
 }
+
+// Pre-filling the market-data template from the live tier-C feed: the reviewer
+// names each case's series, downloads the filled file, checks every value, and
+// uploads it through the normal control under their name. Nothing attaches
+// itself, and a value the feed's rules refuse stays blank with the reason in
+// the row's source column.
+function openFeedForm(a) {
+  RUNS.feedForm = { id: RUNS.current, valuation_date: a.form.valuation_date || "", cases: {} };
+  (a.form.cases || []).forEach(c => RUNS.feedForm.cases[c.case_id] = { spot: "", jibar: false });
+  RUNS.feedCases = a.form.cases || [];
+  $("convo-tray").innerHTML = trayHtml(RUNS.thread);
+  const first = document.querySelector('[data-feed-fieldname="spot"]');
+  if (first) first.focus();
+}
+
+function feedFormHtml(form, sid) {
+  const d = RUNS.feedForm;
+  return `<div class="live-form">
+    <div class="row" style="gap:8px;align-items:center"><b class="small">Valuation date</b>
+      <input type="text" data-feed-field="valuation_date" value="${esc(d.valuation_date || "")}" placeholder="YYYY-MM-DD"
+             style="width:9em" aria-label="Valuation date of the snapshot">
+      ${info(`feed:${sid}`, `One snapshot is taken from the free feed (Yahoo, the ECB, SARB, and Twelve Data where this server
+        holds its key) for this valuation date, and a copy of the market-data template is pre-filled from it. Only blank cells
+        are filled; a value for another date, or sources that disagree, fill nothing, and the reason is written in the row's
+        source column. Derived values (cents to rand, a discount factor from a rate) say how. You then check the file and upload
+        it under your name - the feed attaches nothing.`)}</div>
+    ${(form.cases || []).map(c => `<div class="row" style="gap:8px;align-items:center">
+      <b class="small" style="min-width:9em">${esc(c.case_id)}</b><span class="muted small">${esc(c.product_label)}</span>
+      <input type="text" data-feed-case="${esc(c.case_id)}" data-feed-fieldname="spot"
+             value="${esc((d.cases[c.case_id] || {}).spot || "")}" placeholder="NPN.JO or USD/ZAR"
+             aria-label="Spot series for ${esc(c.case_id)}">
+      <label class="small"><input type="checkbox" data-feed-case="${esc(c.case_id)}" data-feed-fieldname="jibar"${
+        (d.cases[c.case_id] || {}).jibar ? " checked" : ""}> discount factor from ZAR 3M JIBAR</label></div>`).join("")}
+    <div class="actions"><button class="act small" data-feed-submit>Take snapshot and pre-fill</button>
+      <button class="act ghost small" data-feed-cancel>Cancel</button></div></div>`;
+}
+
+async function submitFeedForm(el) {
+  const d = RUNS.feedForm;
+  if (!d) return;
+  const name = needName();
+  if (!name) return;
+  const mapping = {};
+  for (const [cid, row] of Object.entries(d.cases || {})) {
+    const fields = {};
+    if ((row.spot || "").trim()) fields.spot = row.spot.trim();
+    if (row.jibar) fields.discount_factor = ["ZAR", "rate_3m"];
+    if (Object.keys(fields).length) mapping[cid] = fields;
+  }
+  if (!Object.keys(mapping).length) { hint("Name at least one case's series first.", "err"); return; }
+  el.disabled = true;
+  try {
+    const r = await post(`thread/${encodeURIComponent(RUNS.current)}/market-data/from-feed`,
+                         { requested_by: name, mapping, valuation_date: (d.valuation_date || "").trim() || null });
+    RUNS.feedResult = { id: RUNS.current, ...r };
+    RUNS.feedForm = null;
+    hint(`Snapshot ${r.snapshot_sha256.slice(0, 12)}…: ${r.filled} value(s) filled, ${r.refused} refused`);
+  } catch (err) { hint(err.message, "err"); el.disabled = false; return; }
+  await refreshRuns(); scrollToEnd();
+}
+
+function feedResultHtml(r) {
+  const key = `feed:${r.id}:${r.snapshot_sha256.slice(0, 12)}`;
+  const flags = o => [o.delayed ? "delayed" : "", o.derived ? `derived: ${o.derived}` : "",
+                      o.error ? `ERROR: ${o.error}` : ""].filter(Boolean).join("; ");
+  const observations = `<div style="overflow:auto"><table class="small"><thead><tr><th>Field</th><th>Subject</th>
+      <th>Value</th><th>Currency</th><th>Provider</th><th>When</th><th>Flags</th></tr></thead><tbody>${
+    (r.observations || []).map(o => `<tr><td>${esc(o.field)}</td><td>${esc(o.subject)}</td>
+      <td>${o.value === null || o.value === undefined ? "-" : esc(String(o.value))}</td><td>${esc(o.currency || "")}</td>
+      <td>${esc(o.provider)}</td><td>${esc(o.observed_at || o.as_of_date || "")}</td><td>${esc(flags(o))}</td></tr>`).join("")
+    }</tbody></table></div>`;
+  const refusals = (r.log || []).flatMap(([cid, notes]) => notes.map(n => `${cid} · ${n}`));
+  return `<div class="live-form"><div class="row" style="gap:8px;align-items:center">
+    <span class="small">Snapshot <b>${esc(r.snapshot_sha256.slice(0, 12))}…</b> · ${r.filled} value(s) filled, ${r.refused} refused</span>
+    <a class="act small" download="${esc(r.filename)}"
+       href="data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${r.filled_template}">Download filled template</a>
+    <button class="act ghost small" data-feed-dismiss>Dismiss</button></div>
+    <p class="muted small">Check every value in the file, then upload it with the usual control under your name;
+      nothing is attached for you.</p>
+    ${refusals.length ? extra(key + ":log", "What was filled or refused, by case",
+      `<div class="muted small">${refusals.map(esc).join("<br>")}</div>`) : ""}
+    ${extra(key + ":obs", `Every observation (${(r.observations || []).length})`, observations)}
+    ${(r.notes || []).map(n => `<p class="muted small">${esc(n)}</p>`).join("")}</div>`;
+}
+
+document.addEventListener("input", e => {
+  const field = e.target.closest && e.target.closest("[data-feed-case],[data-feed-field]");
+  if (!field || !RUNS.feedForm) return;
+  if (field.dataset.feedField) RUNS.feedForm[field.dataset.feedField] = field.value;
+  else {
+    const row = RUNS.feedForm.cases[field.dataset.feedCase] || (RUNS.feedForm.cases[field.dataset.feedCase] = {});
+    row[field.dataset.feedFieldname] = field.type === "checkbox" ? field.checked : field.value;
+  }
+});
+
+// Testing on the live market: the reviewer names the live series in place,
+// under the tray; nothing is chosen for them, and saving starts a validation.
+function liveFormHtml(form, sid) {
+  const d = RUNS.liveForm;
+  const choose = (field, options) => options.map(o => `<label class="small"><input type="radio" name="live-${field}"
+      value="${esc(o.key)}" data-live-field="${field}"${d[field] === o.key ? " checked" : ""}> ${esc(o.label)}</label>`).join("");
+  return `<div class="live-form">
+    <div class="row" style="gap:8px;align-items:center"><b class="small">Spot</b>
+      <input type="text" data-live-field="spot" value="${esc(d.spot || "")}" placeholder="${esc(form.spot.placeholder)}"
+             aria-label="The spot's live series">
+      <span class="muted small">${form.spot.kind === "fx" ? "a currency pair quoted in" : "a symbol, or a currency pair, priced in"} ${esc(form.spot.currency || "")}</span>
+      ${info(`live:${sid}`, `Every validation of this run is then also run on the live market. A fresh snapshot is taken from free,
+        delayed sources (Yahoo, the ECB, SARB, and Twelve Data where this server has its key). The spot, the valuation date and,
+        if chosen, the rate are moved to it; volatility and anything no free source quotes stay as booked. Once the workbook
+        reproduces the framework on its own inputs, it is recalculated in Excel at the market's inputs beside QuantLib. The result is in
+        the report, its PDF and the audit workbook. Saving starts a validation now, which writes the documentation again (about
+        $0.50-$0.90 of your Claude allowance), as every later validation does.`)}</div>
+    <div class="row"><b class="small" style="margin-right:10px">Rate</b>${choose("rate", form.rate)}</div>
+    <div class="row"><b class="small" style="margin-right:10px">Volatility</b>${choose("volatility", form.volatility)}</div>
+    <div class="actions"><button class="act small" data-live-submit>Save and run validation</button>
+      <button class="act ghost small" data-live-cancel>Cancel</button></div></div>`;
+}
+
+function openLiveForm(a) {
+  const current = (a.form && a.form.current) || {};
+  // A choice with one option is not a choice; one with two is the reviewer's.
+  const only = options => (options || []).length === 1 ? options[0].key : "";
+  RUNS.liveForm = { id: RUNS.current, spot: current.spot || "", rate: current.rate || only(a.form.rate),
+                    volatility: current.volatility || only(a.form.volatility) };
+  $("convo-tray").innerHTML = trayHtml(RUNS.thread);
+  const input = document.querySelector('[data-live-field="spot"]');
+  if (input) input.focus();
+}
+
+async function submitLiveForm(el) {
+  const d = RUNS.liveForm;
+  if (!d) return;
+  if (!String(d.spot || "").trim()) { hint("Name the spot's live series first, such as NPN.JO or USD/ZAR.", "err"); return; }
+  if (!d.rate) { hint("Say whether the rate is taken from JIBAR or kept as booked.", "err"); return; }
+  const name = needName();
+  if (!name) return;
+  el.disabled = true;
+  try {
+    await post(`thread/${encodeURIComponent(RUNS.current)}/live-market`,
+               { reviewer: name, series: { spot: d.spot.trim(), rate: d.rate, volatility: d.volatility || "as_booked" } });
+    RUNS.liveForm = null; hint("");
+  } catch (err) { hint(err.message, "err"); el.disabled = false; return; }
+  await refreshRuns(); scrollToEnd(); schedulePoll();
+}
+
+// What the reviewer types into the form survives a redraw of the tray.
+document.addEventListener("input", e => {
+  const field = e.target.closest && e.target.closest("[data-live-field]");
+  if (field && RUNS.liveForm) RUNS.liveForm[field.dataset.liveField] = field.value;
+});
+document.addEventListener("change", e => {
+  const field = e.target.closest && e.target.closest("[data-live-field]");
+  if (field && RUNS.liveForm) RUNS.liveForm[field.dataset.liveField] = field.value;
+});
 
 function bubble(role, who, at, inner, cls = "") {
   return `<div class="msg ${role}${cls}"><div class="who">${who}<span class="when">${esc(clock(at))}</span></div>
@@ -1158,7 +1329,7 @@ function bubble(role, who, at, inner, cls = "") {
 // and any earlier one still waiting on them (an unconfirmed reading, test
 // cases to confirm). Everything else is one line.
 const USER_KINDS = new Set(["upload", "correction", "confirmation", "question", "case_confirmation", "market_data", "answer",
-                            "reading_choice"]);
+                            "reading_choice", "live_market", "market_feed"]);
 function openSteps(t) {
   const items = t.items || [], open = new Set();
   const later = (k, kinds) => items.slice(k + 1).some(x => kinds.includes(x.kind));
@@ -1210,6 +1381,9 @@ function renderItem(i, k, t, open) {
     case "reading_check": return readingCheckStep(i, key, open, t);
     case "reading_choice":
       return bubble("user", author, i.at, `Use this reading: ${esc(i.text)}`, " compact");
+    case "live_market": return bubble("user", author, i.at, esc(i.text), " compact");
+    case "market_feed": return bubble("user", author, i.at, `${esc(i.text)}${(i.notes || []).length
+      ? `<div class="muted small">${i.notes.map(esc).join("<br>")}</div>` : ""}`, " compact");
     case "note": {
       const text = String(i.text || "");
       return step(key, { label: "Note", meta: esc(text), when: i.at, open, body: text.length > 90 ? `<p>${esc(text)}</p>` : "" });
@@ -1249,6 +1423,14 @@ function problemHtml(p) {
   return `<div class="problem"><div>${esc(p.title)}</div>${p.meaning ? `<div class="meaning">${esc(p.meaning)}</div>` : ""}${cells}</div>`;
 }
 
+// A blocker as the reviewer reads it: what is wrong, why, and what to do. A
+// message whose cause was not recorded is shown in its own words.
+function explainedHtml(p) {
+  return `<div class="problem"><div>${esc(p.title)}</div>${p.meaning ? `<div class="meaning">${esc(p.meaning)}</div>` : ""}${
+    p.hint ? `<div class="meaning">What to do: ${esc(p.hint)}</div>` : ""}</div>`;
+}
+const explainedList = problems => `<div class="problems">${problems.map(explainedHtml).join("")}</div>`;
+
 function identificationStep(i, key, open) {
   if (i.state === "pending") {
     return step(key, { label: "Identifying the model", meta: `<span class="typing"><i></i><i></i><i></i></span>${
@@ -1268,7 +1450,11 @@ function identificationStep(i, key, open) {
   const table = (heads, rows) => `<div class="scroll"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr></thead>
     <tbody>${rows.join("")}</tbody></table></div>`;
   const blockers = i.superseded ? [] : (i.blockers || []);
-  const footer = [i.adjusted ? `reading adjusted by ${esc(i.adjusted.by || "a reviewer")}: ${esc(i.adjusted.text || "")}` : "",
+  const problems = i.superseded ? [] : (i.problems || blockers.map(b => ({ title: b, raw: b })));
+  // The record behind the explanations: each blocker as written, and every mapping the framework refused.
+  const recorded = i.superseded ? [] : [...problems.filter(p => p.raw && p.raw !== p.title).map(p => p.raw),
+                                        ...(i.rejected_mappings || []).map(r => `Not used: ${r}`)];
+  const footer =[i.adjusted ? `reading adjusted by ${esc(i.adjusted.by || "a reviewer")}: ${esc(i.adjusted.text || "")}` : "",
                   (i.guidance || []).length ? `guided by: “${esc(i.guidance[0])}”` : "",
                   i.requested_by ? `asked again by ${esc(i.requested_by)}` : "",
                   i.cached ? "saved decision, no new spend" : usd(i.cost_usd),
@@ -1276,8 +1462,7 @@ function identificationStep(i, key, open) {
   const body = `${verdict ? `<p>${verdict}</p>` : ""}
     ${i.basis === "presumed" && !i.superseded ? `<p class="small warnline">My reading, not settled by the formulas. Confirm it below to
       validate under your name, or say what is wrong.</p>` : ""}
-    ${blockers.length ? `<p class="small"><b>Before it can be priced</b></p><ul class="items">${blockers.slice(0, 3).map(b =>
-      `<li class="gapline">${esc(b)}</li>`).join("")}</ul>` : ""}
+    ${problems.length ? `<p class="small"><b>Before it can be priced</b></p>${explainedList(problems.slice(0, 3))}` : ""}
     ${extra(key + ":why", "Why this model", i.explanation_html ? clamp(key + ":why", i.explanation_html) : "")}
     ${(i.evidence || []).length ? extra(key + ":e", `Evidence · ${plural(i.evidence.length, "cell")}`,
       table(["Cell", "In the workbook", "What I read there"], i.evidence.map(e =>
@@ -1298,8 +1483,9 @@ function identificationStep(i, key, open) {
     ${(i.unvalidated || []).length ? extra(key + ":u", `Mapped, not validated · ${i.unvalidated.length}`,
       `<ul class="items">${i.unvalidated.map(u => `<li>${esc(u.measure)} at ${esc(u.cell)} <span>it ${esc(u.reason)}, so it was
         taken out of the validation</span></li>`).join("")}</ul>`) : ""}
-    ${blockers.length > 3 ? extra(key + ":b", `All ${blockers.length} blockers`,
-      `<ul class="items">${blockers.map(b => `<li class="gapline">${esc(b)}</li>`).join("")}</ul>`) : ""}
+    ${problems.length > 3 ? extra(key + ":b", `All ${problems.length} blockers`, explainedList(problems)) : ""}
+    ${recorded.length ? extra(key + ":rec", "What the framework recorded",
+      `<ul class="items">${recorded.map(r => `<li class="cells">${esc(r)}</li>`).join("")}</ul>`) : ""}
     ${footer ? `<div class="muted small" style="margin-top:8px">${footer}</div>` : ""}`;
   const tone = i.superseded ? "faded" : i.basis === "presumed" || ["unsupported", "unknown"].includes(i.status) || blockers.length ? "attn" : "";
   return step(key, { label: i.superseded ? "Earlier reading" : "Identified", meta: `<b>${esc(i.model_name || "no model named")}</b>`,
@@ -1316,6 +1502,9 @@ function readingProblem(i) {
   const text = (i.issues || []).join(" ");
   if (/both discount factors and zero rates/.test(text)) return "the curve is mapped twice";
   if (/both node dates and node times/.test(text)) return "the curve's nodes are mapped twice";
+  // The first blocker, in the words its recorded cause gives it ("the forward has no value").
+  const first = (i.problems || [])[0];
+  if (first && first.raw && first.title !== first.raw) return first.title.charAt(0).toLowerCase() + first.title.slice(1);
   return "it cannot be priced as read";
 }
 function readingCheckStep(i, key, open, t) {
@@ -1379,11 +1568,13 @@ function readingCheckStep(i, key, open, t) {
   else { meta = "the check could not finish"; if (!i.superseded) tone = "attn"; }
   const body = `${figures}${moved}
     ${i.state === "error" && i.reason ? `<p class="small warnline">${esc(i.reason)}</p>` : ""}
+    ${i.state === "incomplete" && !i.superseded && (i.problems || []).length
+      ? `<p class="small"><b>Why it cannot be priced as read</b></p>${explainedList(i.problems)}` : ""}
     ${held ? `<p class="small">${best ? "This reading reproduces your workbook:" : "No other way of reading it reproduces your workbook."}</p>` : ""}
     ${alternatives}
     ${extra(key + ":d", "Details", [
-      (i.issues || []).length ? `<p class="small"><b>Why it cannot be priced as read</b></p><ul class="items">${
-        i.issues.map(x => `<li class="gapline">${esc(x)}</li>`).join("")}</ul>` : "", computed].join(""))}
+      (i.issues || []).length ? `<p class="small"><b>What the check recorded</b></p><ul class="items">${
+        i.issues.map(x => `<li class="cells">${esc(x)}</li>`).join("")}</ul>` : "", computed].join(""))}
     ${copy ? `<div class="actions">${copy}</div>` : ""}
     ${info(key + ":what", `The framework built its own copy of your workbook from this reading, with fixed formulas it owns
       (never formulas an agent wrote), had Excel calculate it and your workbook, and compared the two. When they agree it
@@ -1430,7 +1621,8 @@ function running(i, key, label, waiting) {
 
 function countsChip(counts, state) {
   const c = counts || {};
-  const parts = [c.passed ? `${c.passed} passed` : "", c.failed ? `${c.failed} failed` : "", c.blocked ? `${c.blocked} blocked` : ""].filter(Boolean);
+  const parts = [c.passed ? `${c.passed} passed` : "", c.failed ? `${c.failed} failed` : "",
+                 c.not_calculated ? `${c.not_calculated} not calculated` : "", c.blocked ? `${c.blocked} blocked` : ""].filter(Boolean);
   const tone = c.failed ? "gapchip" : state === "completed" ? "approved" : "needsreview";
   return parts.length ? `<span class="chip ${tone}">${parts.join(" · ")}</span>` : "";
 }
@@ -1458,34 +1650,70 @@ function documentationNote(d) {
     ${card ? `<p class="small" style="margin-top:8px"><b>For the knowledge card's reviewer · ${d.card_feedback.length}</b></p><ul class="items">${card}</ul>` : ""}`;
 }
 
+// Why no report was produced (withheld) or why it is held, with what to do.
+function assessmentReasons(a) {
+  return `<div class="problems">${(a.reasons || []).map(x =>
+    `<div class="problem"><div>${esc(x.text)}</div><div class="meaning">What to do: ${esc(x.action)}</div></div>`).join("")}</div>`;
+}
+
+function assessmentGaps(a) {
+  const gaps = (a && a.gaps) || [];
+  return gaps.length ? `<p class="small" style="margin-top:8px"><b>Not established · ${gaps.length}</b>
+      ${info("gaps:what", "Limits of this assessment, not findings about the workbook: something not looked at, not settled, or taken on trust. The report lists them at the top, each with what would close it.")}</p>
+    <ul class="items">${gaps.map(g => `<li><b>${esc(g.area)}</b> <span>${esc(g.gap)}</span></li>`).join("")}</ul>` : "";
+}
+
 function analysisStep(i, key, open) {
-  if (["queued", "running"].includes(i.state)) return running(i, key, "Validating", "Queued, waiting for a worker");
+  if (["queued", "running"].includes(i.state)) return running(i, key, i.rewrite ? "Writing the documentation" : "Validating", "Queued, waiting for a worker");
   const r = i.result;
+  const a = (r && r.assessment) || null;
+  if (r && a && a.state === "withheld") {
+    const note = `./api/workflow/report/${encodeURIComponent(r.report_id)}/preview`;
+    return step(key, { label: "Not assessed", meta: "no report produced", chip: `<span class="chip gapchip">withheld</span>`,
+      when: i.at, open, tone: "bad",
+      body: `${assessmentReasons(a)}
+        <p class="muted small">Nothing here is a finding about the workbook. No PDF or audit workbook was written.</p>
+        <div class="actions"><a class="act ghost small" href="${note}" target="_blank" rel="noopener">Note</a></div>` });
+  }
   if (!r) {
-    return step(key, { label: "Validation", meta: i.state === "completed" ? "finished, but its report could not be read" : "did not finish",
+    // Why it ended without a result, in words; the raw error stays behind Details.
+    const p = i.problem;
+    return step(key, { label: i.rewrite ? "Writing the documentation" : "Validation",
+                       meta: i.state === "completed" ? "finished, but its report could not be read" : esc(p ? p.title : "did not finish"),
                        chip: stateChip(i.state), when: i.at, open, tone: "bad",
-                       body: i.error ? `<p class="badline small">${esc(i.error)}</p>` : "" });
+                       body: `${p && p.meaning ? `<p>${esc(p.meaning)}</p>` : ""}${p && p.hint ? `<p class="muted">What to do: ${esc(p.hint)}</p>` : ""}
+                         ${i.error ? (p && p.meaning ? extra(key + ":raw", "What the framework recorded", `<div class="cells">${esc(i.error)}</div>`)
+                                                     : `<p class="badline small">${esc(i.error)}</p>`) : ""}` });
   }
   const checks = CHECK_NAMES.map(([id, label]) => {
     const c = (r.checks || {})[id], s = c ? c.status : "none";
     return `<span class="check ${esc(s)}" title="${esc(c ? (c.reason || s) : "not run")}">${CHECK_MARK[s] || "–"} ${label}</span>`;
   });
+  // Only on a run a reviewer asked to test on the live market.
+  const liveCheck = (r.checks || {}).workbook_live_market;
+  if (liveCheck) checks.push(`<span class="check ${esc(liveCheck.status)}" title="${esc(liveCheck.reason || liveCheck.status)}">${
+    CHECK_MARK[liveCheck.status] || "–"} The live market</span>`);
   const audit = (i.audit || {}).check;
   if (audit && AUDIT_CHECK[audit.state]) {
     const [cls, text] = AUDIT_CHECK[audit.state];
     checks.push(`<span class="check ${cls}" title="${esc(audit.reason || (audit.difference !== undefined ? `difference ${audit.difference}` : ""))}">${esc(text)}</span>`);
   }
   const base = `./api/workflow/report/${encodeURIComponent(r.report_id)}`;
+  const issued = !a || a.state === "issued";
   const blocked = (r.blocked || []).reduce((n, b) => n + b.count, 0);
   const more = [
     (r.failed || []).length ? `<div class="problems"><b>Failed</b>${r.failed.map(f =>
+      `<div class="problem"><div>${esc(title(f.id))}</div><div class="meaning">${esc(f.reason)}</div></div>`).join("")}</div>` : "",
+    // Cases at a limit of the model the workbook gave no value for; the framework did. Not failures.
+    (r.not_calculated || []).length ? `<div class="problems soft"><b>Not calculated by the workbook</b>${r.not_calculated.map(f =>
       `<div class="problem"><div>${esc(title(f.id))}</div><div class="meaning">${esc(f.reason)}</div></div>`).join("")}</div>` : "",
     blocked ? `<p class="small" style="margin-top:8px"><b>Blocked · ${plural(blocked, "test")}</b></p><ul class="items">${r.blocked.map(b =>
       `<li>${esc(b.reason)}${b.count > 1 ? ` <span>× ${b.count}</span>` : ""}</li>`).join("")}</ul>` : "",
     (r.unassessed || []).length ? `<p class="small" style="margin-top:8px"><b>Not assessed · ${plural(r.unassessed.length, "test")}</b></p>
       <ul class="items">${r.unassessed.map(u => `<li><b>${esc(title(u.id))}</b> <span>${esc(u.reason)}</span></li>`).join("")}</ul>` : "",
-    (r.gaps || []).length ? `<p class="small" style="margin-top:8px"><b>Documentation gaps · ${r.gaps.length}</b></p>
+    a ? assessmentGaps(a) : (r.gaps || []).length ? `<p class="small" style="margin-top:8px"><b>Documentation gaps · ${r.gaps.length}</b></p>
       <ul class="items">${r.gaps.map(g => `<li>${esc(g)}</li>`).join("")}</ul>` : "",
+    liveMarketHtml(r.live_market),
     documentationNote(r.documentation),
     i.pdf_error ? `<p class="warnline small">The PDF could not be exported (${esc(i.pdf_error)}); the preview still renders the report.</p>` : "",
     (i.audit || {}).error ? `<p class="warnline small">The audit workbook could not be written (${esc(i.audit.error)}); opening it writes it again.</p>` : "",
@@ -1493,16 +1721,40 @@ function analysisStep(i, key, open) {
   ].join("");
   const body = `<div class="checks">${checks.join("")}</div>
     ${(r.failed || []).length ? `<ul class="items">${r.failed.map(f => `<li class="gapline">${esc(title(f.id))}</li>`).join("")}</ul>` : ""}
+    ${(r.not_calculated || []).length ? `<ul class="items">${r.not_calculated.map(f =>
+      `<li class="warnline">${esc(title(f.id))} · not calculated by the workbook</li>`).join("")}</ul>` : ""}
+    ${issued ? "" : `${assessmentReasons(a)}<p class="muted small">The validation is kept. No PDF or audit workbook is written until the documentation is.</p>`}
     <div class="actions">
-      <a class="act small" href="${base}/preview" target="_blank" rel="noopener">Report</a>
-      <a class="act ghost small" href="${base}/pdf" target="_blank" rel="noopener">PDF</a>
-      <a class="act ghost small" href="${base}/xlsx" title="The valuation rebuilt in live Excel formulas, beside QuantLib, the independent check and every test">Audit workbook</a>
+      <a class="act small" href="${base}/preview" target="_blank" rel="noopener">${issued ? "Report" : "Note"}</a>
+      ${issued ? `<a class="act ghost small" href="${base}/pdf" target="_blank" rel="noopener">PDF</a>
+      <a class="act ghost small" href="${base}/xlsx" title="The valuation rebuilt in live Excel formulas, beside QuantLib, the independent check and every test">Audit workbook</a>` : ""}
       <button class="act ghost small" data-open-doc="${esc(r.report_id)}">Show in Docs</button></div>
     ${extra(key + ":d", "Details", more)}`;
   const value = typeof r.value === "number" ? `<b>${num(r.value)}</b> ${esc(r.currency || "")}` : "not priced";
-  return step(key, { label: r.state === "failed" ? "Validated, with failures" : "Validated", meta: value,
-                     chip: countsChip(r.counts, r.state), when: i.at, open, body,
-                     tone: (r.counts || {}).failed ? "bad" : r.state === "completed" ? "" : "attn" });
+  const uncalculated = (r.counts || {}).not_calculated || 0;
+  const label = !issued ? (i.rewrite ? "Documentation written again · report held" : "Validated · report held")
+    : i.rewrite ? "Documentation written again" : r.state === "failed" ? "Validated, with failures"
+    : r.state === "uncalculated" ? `Validated · ${plural(uncalculated, "scenario")} the workbook could not calculate` : "Validated";
+  return step(key, { label, meta: value,
+                     chip: issued ? countsChip(r.counts, r.state) : `<span class="chip bandwarn">held</span>`, when: i.at, open, body,
+                     tone: !issued ? "attn" : (r.counts || {}).failed ? "bad" : r.state === "completed" ? "" : "attn" });
+}
+
+// The run on the live market, inside the validation's Details: what moved and what each side gave.
+function liveMarketHtml(l) {
+  if (!l) return "";
+  const wb = l.workbook || {};
+  const moved = (l.inputs || []).filter(x => x.booked !== x.live);
+  return `<p class="small" style="margin-top:8px"><b>Live market · ${esc(l.market_date || "")}</b>${
+      l.chosen_by ? ` <span class="muted">series named by ${esc(l.chosen_by)}</span>` : ""}</p>
+    ${l.state !== "ready" ? `<p class="small muted">${esc(l.reason || l.state)}</p>` : `
+    <ul class="items">${moved.map(x => `<li><b>${esc(x.input.replace(/_/g, " "))}</b> ${esc(String(x.booked))} → ${
+      esc(typeof x.live === "number" ? num(x.live) : String(x.live))} <span>${esc(x.source || "")}</span></li>`).join("")}
+      ${(l.kept_as_booked || []).map(x => `<li class="muted"><b>${esc(x.input.replace(/_/g, " "))}</b> as booked <span>${esc(x.why || "")}</span></li>`).join("")}</ul>
+    <p class="small">QuantLib ${typeof l.framework === "number" ? `<b>${num(l.framework)}</b>` : "not valued"}${
+      typeof wb.value === "number" ? ` · workbook <b>${num(wb.value)}</b>` : ""}${wb.status ? ` · ${esc(wb.status.replace(/_/g, " "))}` : ""}</p>
+    ${wb.reason && wb.status !== "passed" ? `<p class="muted small">${esc(wb.reason)}</p>` : ""}`}
+    ${l.snapshot_sha256 ? `<p class="muted small">Snapshot ${esc(l.snapshot_sha256.slice(0, 16))}… taken ${esc(l.taken_at || "")}</p>` : ""}`;
 }
 
 function pricerSearchStep(i, key, open) {
@@ -1621,6 +1873,10 @@ function evidenceStep(i, t, key, open) {
         "read from its screenshots, confirmed by a reviewer (correcting any value against the image), then priced with QuantLib " +
         "where an adapter applies and compared with Murex's figures.")}</p>
     ${md && (md.issues || []).length ? `<div class="problems soft"><b>Market data</b>${md.issues.map(x => `<div class="problem">${esc(x)}</div>`).join("")}</div>` : ""}
+    ${(i.feed_snapshots || []).length ? extra(key + ":snaps", `Feed snapshots · ${i.feed_snapshots.length}`,
+      `<div class="muted small">${i.feed_snapshots.map(s => `${esc((s.sha256 || "").slice(0, 12))}… · valuation ${
+        esc(s.valuation_date)} · taken ${esc((s.taken_at || "").slice(0, 19))} · ${esc(s.requested_by)} · ${
+        (s.counts || {}).values ?? "?"} value(s), ${(s.counts || {}).errors ?? "?"} error(s)`).join("<br>")}</div>`) : ""}
     ${(i.issues || []).map(x => `<p class="warnline small">${esc(x)}</p>`).join("")}
     ${i.cases.map(c => evidenceCase(c, t)).join("")}`;
   return step(key, { label: "Test cases", meta: `${plural(i.cases.length, "case")} · ${confirmed} of ${i.cases.length} confirmed`,
@@ -1743,6 +1999,11 @@ async function onConversationClick(e) {
     await runAction({ action: "adopt_reading", alternative: el.dataset.adoptReading, needs_name: true }, el);
     return;
   }
+  if ("liveSubmit" in el.dataset) { await submitLiveForm(el); return; }
+  if ("liveCancel" in el.dataset) { RUNS.liveForm = null; $("convo-tray").innerHTML = trayHtml(t); hint(""); return; }
+  if ("feedSubmit" in el.dataset) { await submitFeedForm(el); return; }
+  if ("feedCancel" in el.dataset) { RUNS.feedForm = null; $("convo-tray").innerHTML = trayHtml(t); hint(""); return; }
+  if ("feedDismiss" in el.dataset) { RUNS.feedResult = null; $("convo-tray").innerHTML = trayHtml(t); return; }
   if (el.dataset.runAction !== undefined) {
     const a = t.actions[+el.dataset.runAction];
     if (a) await runAction(a, el);
@@ -1769,6 +2030,8 @@ async function runAction(a, el) {
   let name = "";
   if (a.needs_name && !(name = needName())) return;
   if (a.action === "market_template") { location.href = `./api/workflow/thread/${id}/market-data-template`; return; }
+  if (a.action === "live_market") { openLiveForm(a); return; }
+  if (a.action === "market_feed") { openFeedForm(a); return; }
   if (a.action === "market_upload") {
     const input = $("market-input");
     input.onchange = () => { const f = input.files[0]; input.value = ""; uploadMarketData(f, name); };
@@ -1778,6 +2041,7 @@ async function runAction(a, el) {
   el.disabled = true;
   try {
     if (a.action === "analyse") await post(`submission/${id}/analyse`, { reviewed_by: null });
+    else if (a.action === "redocument") await post(`report/${encodeURIComponent(a.report_id)}/redocument`, { requested_by: name });
     else if (a.action === "as_evidence") await post(`thread/${id}/as-evidence`, { requested_by: name });
     else if (a.action === "read_screenshots") await post(`thread/${id}/read-screenshots`, { requested_by: name, case_ids: a.case_ids || null });
     else if (a.action === "run_evidence") await post(`thread/${id}/run-evidence`, { reviewed_by: name });
@@ -1790,6 +2054,7 @@ async function runAction(a, el) {
     else if (a.action === "retry_reading") await post(`thread/${id}/reading/retry`, { requested_by: name });
     else if (a.action === "validate_anyway") await post(`thread/${id}/reading/validate`, { reviewer: name });
     else if (a.action === "recheck_reading") await post(`thread/${id}/reading/recheck`, {});
+    else if (a.action === "live_market_clear") await post(`thread/${id}/live-market`, { reviewer: name, series: null });
     else if (a.action === "reidentify") {
       await post(`thread/${id}/reidentify`, { requested_by: name, guidance: a.guidance || null, budget_usd: a.budget_usd || null });
     }
@@ -2080,34 +2345,42 @@ function renderDocPreview() {
   $("doc-close").onclick = () => { DOC_FOCUS = null; renderDocPreview(); renderDocList(); };
 }
 
+const ASSESSMENT_CHIP = { withheld: ["gapchip", "not assessed"], held: ["bandwarn", "report held"] };
+
 function docRow(d) {
   const base = `./api/workflow/report/${encodeURIComponent(d.id)}`;
   const counts = Object.entries(d.counts || {}).map(([k, n]) => `${n} ${esc(k)}`).join(" · ");
   const pdf = d.pdf || {}, audit = d.audit;
+  const a = d.assessment, issued = !a || a.state === "issued";
+  const verdict = !a ? "" : issued
+    ? `<span class="chip ${a.findings || a.gaps ? "bandwarn" : "approved"}">${esc(a.summary || "issued")}</span>`
+    : `<span class="chip ${ASSESSMENT_CHIP[a.state][0]}">${ASSESSMENT_CHIP[a.state][1]}</span>`;
+  const why = issued ? "" : `<div class="gloss">${esc(((a.reasons || [])[0] || {}).text || "")}${a.legacy ? " (written before the framework withheld reports; the same rule applied to its record)" : ""}</div>`;
   const where = pdf.exists
     ? `${esc(pdf.path)} &middot; ${Math.max(1, Math.round((pdf.bytes || 0) / 1024))} KB`
     : `Not exported yet${pdf.error ? ` (${esc(pdf.error)})` : ""} &mdash; opening the PDF generates it`;
   const facts = `<div class="row" style="gap:6px;margin-top:4px">
       <span class="chip">${esc(DOC_KINDS[d.kind] || d.kind)}</span> ${basisChip(d.identity_basis)}
+      ${verdict}
       ${d.completeness ? `<span class="chip ${d.completeness === "complete" ? "approved" : "bandwarn"}">documentation ${esc(d.completeness)}</span>` : ""}
       ${counts ? `<span class="muted small">${counts}</span>` : ""}</div>
     ${d.model ? `<div class="gloss">${esc(d.model)}</div>` : ""}
     ${d.card ? `<div class="gloss">Knowledge-graph card: <b>${esc(d.card.label)}</b>${
       d.card.basis ? ` (${esc({linked: "explicitly linked", name_match: "name match only",
         provisional: "empty placeholder", model_name: "found by model name"}[d.card.basis] || d.card.basis)})` : ""}</div>` : ""}
-    <div class="doc-path">${where}</div>
+    ${issued ? `<div class="doc-path">${where}</div>` : ""}
     ${audit ? `<div class="doc-path">${audit.exists ? esc(audit.path) : "Audit workbook not written yet &mdash; opening it writes it"}${
       audit.check && audit.check.state ? ` &middot; Excel rebuild ${esc(audit.check.state.replace(/_/g, " "))}` : ""}</div>` : ""}`;
   return `<div class="field doc-row${d.id === DOC_FOCUS ? " focused" : ""}">
-    <div class="row"><div class="grow"><b>${esc(d.title)}</b> ${stateChip(d.state)}
+    <div class="row"><div class="grow"><b>${esc(d.title)}</b> ${issued ? stateChip(d.state) : verdict}
         <div class="gloss">${esc(d.workbook || "no workbook recorded")} &middot; ${esc(docDate(d.created_at))}
-          ${info("doc:" + d.id, facts)}</div></div>
-      <button class="act${d.id === DOC_FOCUS ? "" : " ghost"} small" data-doc-preview="${esc(d.id)}">Preview</button>
-      <a class="act ghost small" href="${base}/pdf" target="_blank" rel="noopener">PDF</a>
+          ${info("doc:" + d.id, facts)}</div>${why}</div>
+      <button class="act${d.id === DOC_FOCUS ? "" : " ghost"} small" data-doc-preview="${esc(d.id)}">${issued ? "Preview" : "Note"}</button>
+      ${issued ? `<a class="act ghost small" href="${base}/pdf" target="_blank" rel="noopener">PDF</a>` : ""}
       ${audit ? `<a class="act ghost small" href="${base}/xlsx" title="The valuation rebuilt in live Excel formulas">Workbook</a>` : ""}
-      ${menu([`<a href="${base}/pdf" download="${esc(docFileName(d))}">Download the PDF</a>`,
+      ${issued ? menu([`<a href="${base}/pdf" download="${esc(docFileName(d))}">Download the PDF</a>`,
               `<button data-doc-reveal="${esc(d.id)}">Show the PDF in its folder</button>`,
-              `<button data-doc-copy="${esc(pdf.path || "")}">Copy the PDF's path</button>`])}
+              `<button data-doc-copy="${esc(pdf.path || "")}">Copy the PDF's path</button>`]) : ""}
     </div>
   </div>`;
 }

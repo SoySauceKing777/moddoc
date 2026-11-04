@@ -262,6 +262,14 @@ def _job(e):
         if isinstance(result.get("value"), (int, float)):
             out.append(f"- Framework value: {result['value']!r} {result.get('currency') or ''} "
                        f"({result.get('quotation_basis')}, {result.get('sign_convention')})")
+        live = result.get("live_market")
+        if live:
+            workbook = live.get("workbook") or {}
+            out.append(f"- Live market ({live.get('market_date')}, series {live.get('series')}): {live.get('state')}"
+                       + (f"; QuantLib {live['framework']!r}" if isinstance(live.get("framework"), (int, float)) else "")
+                       + (f"; workbook {workbook.get('value')!r} ({workbook.get('status')})" if workbook else "")
+                       + (f"; snapshot `{live['snapshot_sha256']}`" if live.get("snapshot_sha256") else "")
+                       + (f"; {live['reason']}" if live.get("reason") else ""))
         if result.get("gaps"): out += ["- Documentation gaps:"] + [f"  - {g}" for g in result["gaps"]]
         doc = result.get("documentation")
         if doc:
@@ -355,7 +363,8 @@ TITLES = {"upload": "Upload", "inspection": "Inspection", "identification": "Ide
           "correction": "Correction", "confirmation": "Confirmation", "question": "Question", "answer": "Answer",
           "analysis": "Validation and documentation", "pricer_search": "Pricer search", "note": "Note",
           "evidence": "Test cases", "evidence_extraction": "Screenshot reading", "evidence_run": "Comparison with Murex",
-          "case_confirmation": "Case confirmed", "market_data": "Market data", "recipe_proposal": "QuantLib recipes proposed"}
+          "case_confirmation": "Case confirmed", "market_data": "Market data", "recipe_proposal": "QuantLib recipes proposed",
+          "live_market": "The live market series", "market_feed": "Market data from the live feed"}
 
 
 def markdown(log):
@@ -406,7 +415,7 @@ def markdown(log):
             if e.get("evidence_results"): lines += _evidence_results(e["evidence_results"]) + [""]
         elif kind == "evidence":
             lines += _evidence(e)
-        elif kind in ("case_confirmation", "market_data", "recipe_proposal"):
+        elif kind in ("case_confirmation", "market_data", "recipe_proposal", "live_market", "market_feed"):
             lines += _quote(e.get("text") or "")
             for change in e.get("corrections") or []: lines.append(f"- Corrected: {change}")
             for issue in e.get("issues") or []: lines.append(f"- Issue: {issue}")

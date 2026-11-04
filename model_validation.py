@@ -7,10 +7,12 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 
-from independent_valuation import black76, independent_value, option_terms, year_fraction
-from pricing_engine import ADAPTERS, MATERIALITY_BANDS, PRICED_FAMILIES, band_for, family_of, price_many
+from independent_valuation import (black76, black_partials, independent_value, option_greeks, option_terms,
+                                   year_fraction)
+from pricing_engine import (ADAPTERS, MATERIALITY_ABSOLUTE_BANDS, MATERIALITY_BANDS, PRICED_FAMILIES, band_for,
+                            family_of, price_many)
 from pricing_recipes import SHAPES
-from workbook_execution import ExcelUnavailable, NotWritable
+from workbook_execution import ExcelUnavailable, NotWritable, WorkbookNoValue
 from workbook_specification import STEP_RANGE, case_inputs, decode_value, validate_inputs
 from workbench_store import digest
 
@@ -21,6 +23,7 @@ POLICY = {'id':'numerical-consistency.v1','absolute':1e-6,'relative':1e-10,
 # a reader sees exactly which checks did not run and why.
 NUMERICAL_TESTS = ('base_valuation','independent_repricing','workbook_recalculation','cashflow_reconciliation',
                    'notional_scaling','direction_reversal','par_rate','discount_sensitivity',
+                   'discount_convexity','projection_convexity',
                    'projection_sensitivity','spread_sensitivity','settlement_inclusion','zero_rates',
                    'negative_rates','matured_flows','missing_fixing')
 # A lattice option has its own catalogue; the swap list stays the default so
@@ -28,24 +31,85 @@ NUMERICAL_TESTS = ('base_valuation','independent_repricing','workbook_recalculat
 TREE_TESTS = ('base_valuation','independent_repricing','workbook_recalculation','volatility_up_repricing',
               'volatility_down_repricing','zero_volatility_rejected','step_convergence','put_call_parity',
               'american_ge_european','futures_style_early_exercise','intrinsic_at_expiry','negative_rates',
-              'expired_option','steps_below_minimum','delta_central','gamma_central','quantlib_crr_cross_check')
+              'expired_option','steps_below_minimum','delta_central','gamma_central','vega_central','rho_central',
+              'theta_central','quantlib_crr_cross_check')
 # A recipe's scenarios are keyed by the kinds of its inputs, so only the
 # tests every recipe produces are promised here.
 RECIPE_TESTS = ('base_valuation','cross_check_repricing','independent_repricing','workbook_recalculation','expired_option')
 # A closed-form option: its own catalogue rather than the swap list.
+# Only the three sensitivities every adapter of the family has: the catalogue
+# is promised wholesale on the blocked paths, and a blocked black_forward run
+# claiming its rho "was not run" would be a lie. The adapter-specific rest
+# appear when they run, or as not applicable with the reason.
 OPTION_TESTS = ('base_valuation','independent_repricing','workbook_recalculation','volatility_up_repricing',
                 'volatility_down_repricing','zero_volatility_repricing','zero_volatility_limit','put_call_parity',
-                'intrinsic_at_expiry','volatility_monotonic','underlying_monotonic','workbook_scenario_coverage')
+                'intrinsic_at_expiry','volatility_monotonic','underlying_monotonic','workbook_scenario_coverage',
+                'delta_central','gamma_central','vega_central')
 FAMILY_NUMERICAL_TESTS = {'binomial_tree': TREE_TESTS, 'recipe': RECIPE_TESTS, 'black_scholes': OPTION_TESTS}
+# The category a catalogue id carries when it actually runs, so a blocked
+# catalogue reports each id as the kind of test it is rather than reporting
+# them all as valuation checks. Keyed by family because one id is two kinds:
+# a negative rate is a boundary of a closed form and an ordinary scenario
+# repricing of a curve. An id absent here is a scenario valuation.
+_CATALOGUE_SHARED = {'base_valuation':'numerical','independent_repricing':'independent_pricing',
+                     'workbook_recalculation':'implementation'}
+CATALOGUE_CATEGORY = {
+    # par_rate, the settlement cases and matured flows are priced and held
+    # together as boundaries of the schedule, which is the category they carry
+    # when they run; spread_sensitivity is an invariant because it is held
+    # against an exact annuity rather than recorded as a size.
+    'interest_rate_swap': {**_CATALOGUE_SHARED,'cashflow_reconciliation':'reconciliation',
+                           'notional_scaling':'invariant','direction_reversal':'invariant','par_rate':'boundary',
+                           'discount_sensitivity':'sensitivity','projection_sensitivity':'sensitivity',
+                           'spread_sensitivity':'invariant','missing_fixing':'boundary',
+                           'settlement_inclusion':'boundary','matured_flows':'boundary',
+                           'discount_convexity':'sensitivity','projection_convexity':'sensitivity'},
+    'binomial_tree': {**_CATALOGUE_SHARED,'volatility_up_repricing':'independent_pricing',
+                      'volatility_down_repricing':'independent_pricing','zero_volatility_rejected':'boundary',
+                      'step_convergence':'convergence','put_call_parity':'invariant',
+                      'american_ge_european':'invariant','futures_style_early_exercise':'invariant',
+                      'intrinsic_at_expiry':'boundary','negative_rates':'boundary','expired_option':'boundary',
+                      'steps_below_minimum':'boundary','delta_central':'sensitivity','gamma_central':'sensitivity',
+                      'vega_central':'sensitivity','rho_central':'sensitivity','theta_central':'sensitivity',
+                      'quantlib_crr_cross_check':'sensitivity'},
+    'recipe': {**_CATALOGUE_SHARED,'cross_check_repricing':'independent_pricing','expired_option':'boundary'},
+    'black_scholes': {**_CATALOGUE_SHARED,'volatility_up_repricing':'independent_pricing',
+                      'volatility_down_repricing':'independent_pricing','zero_volatility_repricing':'independent_pricing',
+                      'zero_volatility_limit':'boundary','put_call_parity':'invariant',
+                      'intrinsic_at_expiry':'boundary','volatility_monotonic':'invariant',
+                      'underlying_monotonic':'invariant','workbook_scenario_coverage':'implementation',
+                      'delta_central':'sensitivity','gamma_central':'sensitivity','vega_central':'sensitivity'},
+}
+
+
+def catalogue_category(family, test_id):
+    return CATALOGUE_CATEGORY.get(family,{}).get(test_id,'numerical')
 
 # The workbook is recalculated under the framework's scenarios, not only at
 # its own inputs: a branch the base case never takes (a put, an expiry, a
 # zero volatility) is otherwise never compared at all. Each is one Excel run.
 WORKBOOK_SCENARIO_LIMIT = 12
 # Scenarios a family-specific workbook test already recalculates.
-WORKBOOK_SCENARIO_COVERED = frozenset({'notional_scaling'})
+WORKBOOK_SCENARIO_COVERED = frozenset({'notional_scaling', 'live_market'})
+# The live market (live_market.py): the trade's inputs moved to a fresh market
+# snapshot, recalculated in the workbook only once it has reproduced the
+# framework on its own inputs.
+LIVE_EXPECTED = "The workbook, recalculated on the live market's inputs, agrees with the framework at the same inputs"
+# Said by every reason the live test does not run for, and stripped again by
+# model_documentation.workbook_evidence, which imports it rather than spelling
+# it a second time.
+NOT_RECALCULATED = "Not recalculated on the live market: "
 # Run first: the branches and boundaries a workbook's own guards decide.
 WORKBOOK_SCENARIO_FIRST = ('at_expiry', 'zero_volatility', 'negative_rates')
+# Limits of the model, where a closed form's sigma*sqrt(T) is zero: no time
+# left, or no volatility. A workbook that gives no value there could not
+# calculate the case - reported as such, not as a wrong price. A recipe's
+# zero volatility is '<input>_zero', the only '_zero' scenario any builder makes.
+BOUNDARY_SCENARIOS = frozenset({'at_expiry', 'zero_volatility', 'intrinsic_at_expiry'})
+
+
+def _boundary(key):
+    return key in BOUNDARY_SCENARIOS or key.endswith('_zero')
 
 # Sensitivities a workbook may report beside its value, each defined by a
 # bump of the framework's own pricer on an input path, whatever the model.
@@ -68,10 +132,40 @@ MEASURES = {
     'theta': {'inputs': ('valuation_date',), 'order': 1, 'days': 1,
               'not_with': ('discount_factor', 'domestic_discount_factor', 'foreign_discount_factor', 'discount_curve', 'legs'),
               'quotations': {'per year': 1.0, 'per calendar day': 'day', 'per trading day': 1 / 252}},
+    # The rest of what a closed-form option moves in. A relative bump for the
+    # discount factors so the step scales with a factor near one and stays
+    # positive, which the pricer requires of it.
+    'dividend_rho': {'inputs': ('dividend_yield',), 'order': 1, 'absolute_bump': 1e-4,
+                     'quotations': {'per 1.00 of yield': 1.0, 'per 1% of yield': 0.01, 'per basis point': 1e-4}},
+    'rho_foreign': {'inputs': ('foreign_rate',), 'order': 1, 'absolute_bump': 1e-4,
+                    'quotations': {'per 1.00 of rate': 1.0, 'per 1% of rate': 0.01, 'per basis point': 1e-4}},
+    'domestic_discount_sensitivity': {'inputs': ('domestic_discount_factor',), 'order': 1, 'relative_bump': 1e-4,
+                                      'quotations': {'per 1.00 of the discount factor': 1.0}},
+    'foreign_discount_sensitivity': {'inputs': ('foreign_discount_factor',), 'order': 1, 'relative_bump': 1e-4,
+                                     'quotations': {'per 1.00 of the discount factor': 1.0}},
+    'discount_factor_sensitivity': {'inputs': ('discount_factor',), 'order': 1, 'relative_bump': 1e-4,
+                                    'quotations': {'per 1.00 of the discount factor': 1.0}},
 }
+# The sensitivities a reader of any option report looks for, so one the model
+# cannot form is reported as not applicable rather than left unmentioned. The
+# adapter-specific rest - an FX factor sensitivity on an equity option, a
+# dividend rho on a forward - is reported where the model has it and passed
+# over in silence where it does not, rather than filling every report with
+# the sensitivities its model was never going to have.
+CORE_MEASURES = ('delta', 'gamma', 'vega', 'rho', 'theta')
 MEASURE_POLICY = {'id': 'sensitivity-measure.v1', 'relative': 1e-4, 'absolute': 1e-8,
                   'scope': "A workbook sensitivity against a central finite difference of the framework's pricer, "
                            'at one of the standard quotations of that measure'}
+# The framework's own derivative against its own closed form. Tighter than
+# MEASURE_POLICY because both sides are the framework's: a workbook's Greek may
+# be a rounded human formula, a closed form may not. The step's own error is
+# not charged against the pricer - the two estimates' disagreement is the
+# measure's uncertainty and widens the band - so a coarse step costs confidence
+# rather than manufacturing a failure.
+GREEK_POLICY = {'id': 'framework-sensitivity.v1', 'relative': 1e-6, 'absolute': 1e-8,
+                'scope': "A central finite difference of the framework's own pricer, extrapolated over two step "
+                         'sizes, against the closed-form derivative of the same model, within the policy band '
+                         "widened by the finite difference's own uncertainty"}
 # Two QuantLib engines of different numerical class on one recipe: an
 # implementation check inside one library, never an independent valuation.
 RECIPE_CROSS_CHECK_BAND = {'id':'recipe-cross-check.v1','relative':1e-2,
@@ -96,9 +190,16 @@ def result(test_id, category, status, expected, actual=None, reason='', **eviden
 
 
 def close_test(test_id, category, actual, expected, **evidence):
-    ok=math.isfinite(actual) and math.isfinite(expected) and math.isclose(actual,expected,abs_tol=POLICY['absolute'],rel_tol=POLICY['relative'])
-    return result(test_id,category,'passed' if ok else 'failed',expected,actual,
-                  absolute_difference=abs(actual-expected),policy=POLICY,**evidence)
+    finite=math.isfinite(actual) and math.isfinite(expected)
+    ok=finite and math.isclose(actual,expected,abs_tol=POLICY['absolute'],rel_tol=POLICY['relative'])
+    test=result(test_id,category,'passed' if ok else 'failed',expected,actual,
+                absolute_difference=abs(actual-expected),policy=POLICY,**evidence)
+    if not ok:
+        # A failure says what disagreed and by how much, never only its name.
+        test['reason']=(f"Observed {actual:.10g} against {expected:.10g}: a difference of {abs(actual-expected):.3g}, beyond the "
+                        f"policy (absolute {POLICY['absolute']:g}, relative {POLICY['relative']:g})" if finite
+                        else f"Observed {actual!r} against {expected!r}: not a finite number")
+    return test
 
 
 def shift_curve(curve, asof, bump):
@@ -188,6 +289,39 @@ def _choice_scenarios(p, scenario, existing=()):
         if digest(trial) in seen: continue
         seen.add(digest(trial)); scenario(f'{path}_{other}',trial); added.append(f'{path}_{other}')
     return added
+
+
+def _one_branch(submission, spec, scenarios, choice_keys):
+    """The choice scenarios the workbook cannot take, as {key: what was found}.
+
+    A workbook built for one branch - a put-only formula beside an 'Option
+    type: put' label - is not asked for the other: the choice is held in no
+    input cell, or in a cell its value does not read. The second is concluded
+    only from a complete trace of what the value reads; without one the
+    scenario runs, so nothing is skipped on a guess."""
+    out={}
+    base=scenarios.get('base') or {}
+    value=(spec.get('outputs') or {}).get('value') or {}
+    value_cell=f"{value['sheet']}!{value['cell']}" if value.get('sheet') and value.get('cell') else 'the value'
+    traced=submission.get('output_dependencies')
+    read=({(d.get('sheet'),str(d.get('cell') or '').replace('$','').upper()) for d in traced}
+          if traced and not submission.get('trace_truncations') else None)
+    for key in choice_keys:
+        changed=[k for k,v in (scenarios.get(key) or {}).items() if base.get(k)!=v]
+        if len(changed)!=1: continue
+        path=changed[0]
+        words=path.replace('_',' ')
+        source=(spec.get('provenance') or {}).get(path) or {}
+        branch=base.get(path)
+        if source.get('status','supplied') in ('inferred','assumed') or not (source.get('sheet') and source.get('cell')):
+            read_from=f", read from {source['sheet']}!{source['cell']}" if source.get('sheet') and source.get('cell') else ''
+            out[key]={'path':path,'reason':f"the workbook implements {words} {branch!r} only: no input cell holds the {words}{read_from}"}
+        elif read is not None and (source['sheet'],str(source['cell']).replace('$','').upper()) not in read:
+            cell=f"{source['sheet']}!{source['cell']}"
+            held=source.get('value',branch)
+            out[key]={'path':path,'cell':cell,'held':held,'value_cell':value_cell,
+                      'reason':f"the workbook implements {words} {branch!r} only: {value_cell} does not read {cell}, which holds {held!r}"}
+    return out
 
 
 def _tree_scenarios(p, scenario):
@@ -335,21 +469,10 @@ def _tree_invariants(p, base, outputs, scenarios, tests):
     negative=value('negative_rates')
     if negative is not None:
         tests.append(result('negative_rates','boundary','passed','Finite valuation under a negative risk-free rate',negative,scenarios=['negative_rates']))
-    up,down=value('forward_up'),value('forward_down')
-    if up is not None and down is not None and stdev>0:
-        h=0.01*forward
-        d1=(math.log(forward/strike)+stdev*stdev/2)/stdev
-        cdf=lambda x: (1+math.erf(x/math.sqrt(2)))/2
-        density=math.exp(-d1*d1/2)/math.sqrt(2*math.pi)
-        analytic={'delta':discount*(cdf(d1) if phi==1 else cdf(d1)-1),'gamma':discount*density/(forward*stdev)}
-        for key,measured in (('delta',(up-down)/(2*h)),('gamma',(up-2*base['value']+down)/(h*h))):
-            difference=measured-analytic[key]
-            size=abs(difference)/abs(analytic[key]) if analytic[key] else abs(difference)
-            band,_=band_for(size,MATERIALITY_BANDS)
-            tests.append(result(key+'_central','sensitivity','passed' if math.isfinite(measured) else 'failed',
-                                f'Finite central-difference {key} for a +/-1% futures-price shift',measured,
-                                bump=h,black76_analytic=analytic[key],difference=difference,materiality_band=band,
-                                note='The Black-76 figure is the continuous limit, recorded for scale; the band is a description of size, not a verdict'))
+    # The lattice's own sensitivities come from _framework_sensitivities with
+    # the same extrapolated steps every family uses, so one code path forms
+    # them all; they are recorded against the Black-76 limit rather than
+    # judged against it, for the reason stated there.
     cross=base.get('quantlib_cross_check') or {}
     if 'value' in cross:
         difference=base['value']-cross['value']
@@ -473,8 +596,84 @@ def quotation_comparison(spec, base):
     return quoted_apart,(1.0 if factor is None else factor),converted,measure,apart
 
 
+def live_market_workbook_test(execute_excel, scenarios, outputs, tests, *, factor=1.0, quoted_apart=None, saved=None, time_left=None):
+    """The workbook recalculated on the live market inputs and held against the
+    framework at the same inputs - only once it has reproduced the framework's
+    value on its own inputs, since otherwise the comparison says nothing new."""
+    def not_run(reason):
+        return result('workbook_live_market','live_market','not_applicable',LIVE_EXPECTED,reason=reason,scenario='live_market')
+    output=outputs.get('live_market') or {}
+    if 'error' in output or 'value' not in output:
+        return not_run("The framework did not value the trade at the market's inputs, so there is nothing to hold the workbook against: "
+                       +str(output.get('error') or 'no value')[:300])
+    base=next((t for t in tests if t['id']=='workbook_recalculation'),None)
+    if not base or base['status']!='passed':
+        return not_run(NOT_RECALCULATED + "the workbook did not first reproduce the framework's value on its "
+                       f"own inputs (workbook_recalculation {base['status'] if base else 'not run'})")
+    if quoted_apart: return not_run(NOT_RECALCULATED + str(quoted_apart))
+    if time_left is not None and time_left()<45:
+        return result('workbook_live_market','live_market','blocked',LIVE_EXPECTED,scenario='live_market',
+                      reason=NOT_RECALCULATED + "the time this job allows for Excel was used up")
+    try:
+        got=dict(execute_excel(scenarios['live_market']))
+        moved=_recomputed(got.pop('ranges',None),saved)
+        if moved:
+            return not_run('The workbook recomputes '+', '.join(sorted(moved))+" from the market's inputs, which the framework "
+                           'holds as the file saved them, so the two are not comparable')
+        if not _number(got.get('value')): raise WorkbookNoValue('The workbook returned no numeric value')
+    except NotWritable as exc:
+        return not_run(f"Today's inputs cannot be written into the workbook faithfully: {exc}")
+    except ExcelUnavailable as exc:
+        return result('workbook_live_market','live_market','blocked','Successful native recalculation',
+                      reason=f'Environment: {exc}',fault='environment',scenario='live_market')
+    except WorkbookNoValue as exc:
+        return result('workbook_live_market','live_market','failed',LIVE_EXPECTED,scenario='live_market',
+                      reason=f"{exc}; the framework's value at the market's inputs is {output['value']:.10g}"[:500],
+                      framework_value=output['value'])
+    except Exception as exc:  # noqa: BLE001 - the workbook's own failure on the market's inputs is this test's finding
+        return result('workbook_live_market','live_market','failed',"The workbook recalculates on the live market inputs",
+                      reason=str(exc)[:500],scenario='live_market')
+    compared=close_test('workbook_live_market','live_market',*_on_framework_scale(got['value'],output['value'],factor),
+                        scenario='live_market',workbook_value=got['value'],framework_value=output['value'],
+                        method="Live market inputs written into the workbook's own cells; native Excel recalculation",
+                        **({'quotation_factor':factor} if factor!=1 else {}))
+    if factor!=1 and compared['status']=='passed':
+        compared['reason']=(f"The workbook gives {got['value']:.10g}, quoted as the framework's value times {factor:g}; "
+                            "compared on the framework's own quotation.")
+    return compared
+
+
+def _live_market_record(plan, outputs, tests):
+    """What the validation keeps of the live market: the plan's record with the values and outcomes."""
+    by={t['id']:t for t in tests}
+    def value(key):
+        out=(outputs or {}).get(key) or {}
+        return out.get('value') if 'error' not in out else None
+    framework=(outputs or {}).get('live_market') or {}
+    workbook=by.get('workbook_live_market') or {}
+    independent=by.get('live_market_repricing') or {}
+    return {**plan['record'],
+            'framework':({'value':framework['value'],'currency':framework.get('currency'),'engine_version':framework.get('engine_version')}
+                         if 'value' in framework and 'error' not in framework else {'error':framework.get('error')} if framework else None),
+            'independent':({'value':independent.get('expected'),'status':independent.get('status')} if independent else None),
+            'workbook':({'value':(workbook.get('evidence') or {}).get('workbook_value'),'status':workbook.get('status'),
+                         'reason':workbook.get('reason'),
+                         'quotation_factor':(workbook.get('evidence') or {}).get('quotation_factor')} if workbook else None),
+            'booked_value':value('base'),
+            'tests':[k for k in ('live_market_inputs','live_market','live_market_repricing','workbook_live_market') if k in by]}
+
+
+def _close_live_market(plan, tests, outputs):
+    """A ready plan whose workbook test never ran says why, rather than nothing."""
+    if not plan or plan.get('state')!='ready' or any(t['id']=='workbook_live_market' for t in tests): return
+    output=(outputs or {}).get('live_market') or {}
+    if 'error' in output: return  # the framework's own failure at the market's inputs is already recorded
+    tests.append(result('workbook_live_market','live_market','not_applicable',LIVE_EXPECTED,scenario='live_market',
+                        reason=NOT_RECALCULATED + "the workbook was not recalculated on its own inputs in this run"))
+
+
 def workbook_scenario_tests(execute_excel, scenarios, outputs, first=(), limit=None, saved=None, time_left=None, withheld=None,
-                            factor=1.0):
+                            factor=1.0, one_branch=None):
     """The workbook recalculated under the framework's scenarios, each held
     against the framework's value for the same scenario, and one coverage
     test saying which were not run in the workbook and why.
@@ -486,15 +685,21 @@ def workbook_scenario_tests(execute_excel, scenarios, outputs, first=(), limit=N
     started that it could not finish. `withheld` says why no scenario's value
     can be held against the framework's (the output is quoted otherwise):
     then none is run, and the coverage test says why. `factor` converts the
-    framework's value to the workbook's quotation (-1 for the other side)."""
+    framework's value to the workbook's quotation (-1 for the other side).
+    `one_branch` ({key: {reason, ...}}, from `_one_branch`) are choices the
+    workbook does not implement: never run in it, said, and not counted
+    against its coverage."""
     import time
     limit=WORKBOOK_SCENARIO_LIMIT if limit is None else limit
+    one_branch=one_branch or {}
     slowest=30.0
     ordered=list(dict.fromkeys([k for k in first if k in scenarios]+[k for k in WORKBOOK_SCENARIO_FIRST if k in scenarios]+list(scenarios)))
     candidates=[k for k in ordered if k!='base' and k not in EXPECTED_REJECTIONS and k not in WORKBOOK_SCENARIO_COVERED]
     tests,ran,not_run=[],[],{}
     stopped=None
     for key in candidates:
+        if key in one_branch:
+            not_run.setdefault(one_branch[key]['reason'],[]).append(key); continue
         output=outputs.get(key) or {}
         if 'error' in output or 'value' not in output:
             not_run.setdefault('the framework did not price it',[]).append(key); continue
@@ -516,12 +721,22 @@ def workbook_scenario_tests(execute_excel, scenarios, outputs, first=(), limit=N
                 not_run.setdefault('the workbook recomputes '+', '.join(sorted(moved))+' from the changed inputs, '
                                    'which the framework holds as the file saved them',[]).append(key)
                 continue
-            if not _number(got.get('value')): raise ValueError('The workbook returned no numeric value')
+            if not _number(got.get('value')): raise WorkbookNoValue('The workbook returned no numeric value')
         except NotWritable as exc:
             not_run.setdefault(str(exc),[]).append(key); continue
         except ExcelUnavailable as exc:
             stopped=f'Excel was unavailable: {exc}'
             not_run.setdefault(stopped,[]).append(key); continue
+        except WorkbookNoValue as exc:
+            ran.append(key)
+            if _boundary(key):
+                tests.append(result('workbook_'+key,'implementation','not_calculated','The workbook recalculates under the scenario',
+                                    reason=f"{exc}; the framework's value here is {output['value']:.10g}"[:500],
+                                    scenario=key,framework_value=output['value']))
+            else:
+                tests.append(result('workbook_'+key,'implementation','failed','The workbook recalculates under the scenario',
+                                    reason=str(exc)[:500],scenario=key))
+            continue
         except Exception as exc:  # noqa: BLE001 - the workbook's own failure under a scenario is a finding
             ran.append(key)
             tests.append(result('workbook_'+key,'implementation','failed','The workbook recalculates under the scenario',
@@ -536,11 +751,17 @@ def workbook_scenario_tests(execute_excel, scenarios, outputs, first=(), limit=N
                                 "compared on the framework's own quotation.")
         tests.append(compared)
     if not candidates: return tests
-    reason=(f"{len(ran)} of {len(candidates)} scenarios were recalculated in the workbook." +
-            ''.join(f" Not run in the workbook - {why}: {', '.join(keys)}." for why,keys in not_run.items()))
-    tests.append(result('workbook_scenario_coverage','implementation','passed' if not not_run else 'unassessed',
+    implemented=[k for k in candidates if k not in one_branch]
+    unrun={why:keys for why,keys in not_run.items() if not all(k in one_branch for k in keys)}
+    reason=(f"{len(ran)} of {len(implemented)} scenarios were recalculated in the workbook." +
+            ''.join(f" Not run in the workbook - {why}: {', '.join(keys)}." for why,keys in unrun.items()) +
+            ''.join(f" The workbook implements one branch only, so it was not run under {', '.join(keys)}: {why}."
+                    for why,keys in not_run.items() if why not in unrun))
+    inert=[{k:v for k,v in one_branch[key].items() if k!='reason'} for key in candidates if one_branch.get(key,{}).get('cell')]
+    tests.append(result('workbook_scenario_coverage','implementation','passed' if not unrun else 'unassessed',
                         'Every scenario the framework priced is also recalculated in the workbook',
-                        f'{len(ran)} of {len(candidates)}',reason=reason,ran=ran,not_run=not_run))
+                        f'{len(ran)} of {len(implemented)}',reason=reason,ran=ran,not_run=not_run,
+                        **({'one_branch':[k for k in candidates if k in one_branch],'inert_cells':inert} if one_branch else {})))
     return tests
 
 
@@ -582,7 +803,340 @@ def _elsewhere(case_plan, outputs):
     return out
 
 
-def measure_tests(adapter, p, mapped, workbook_values, base, exact, timeout=240, elsewhere=None, quoted_apart=None, factor=1.0):
+def _measure_plan(p, measure, definition=None):
+    """How this model forms `measure`, or why it cannot.
+
+    ('ok', input, step, trials) for a central difference at a step and twice
+    it - four trials to price - or ('no', reason) saying what about the model,
+    never about the workbook, stands in the way. This is the only place the
+    model-side gating of a measure is decided, so the framework's own profile
+    and the comparison against a workbook's figure refuse the same measures
+    for the same stated reasons.
+
+    `step` is the bump; for a valuation-date shift it is the pair of
+    half-widths, equal either side by the refusal below.
+    """
+    definition=definition or MEASURES.get(measure)
+    name=_measure_input(definition,p) if definition else None
+    if not definition or not name: return 'no',f'the framework has no definition of {measure} for this model'
+    held=[k for k in definition.get('not_with',()) if k in p]
+    if held:
+        return 'no',(f"the model holds {', '.join(held)} fixed, which already embed today's date, so moving the "
+                     f'valuation date does not give {measure}')
+    if name=='valuation_date':
+        step=definition['days']
+        expiry=p.get('expiry_date')
+        if expiry and _shifted(p,name,2*step)['valuation_date']>=expiry:
+            return 'no','the trade is within two days of expiry, where a day-step difference does not measure it'
+        day_count=p.get('day_count','Actual365Fixed')
+        def halves(k):
+            back=_shifted(p,name,-k*step)['valuation_date']; ahead=_shifted(p,name,k*step)['valuation_date']
+            return (year_fraction(back,p['valuation_date'],day_count),
+                    year_fraction(p['valuation_date'],ahead,day_count))
+        near,far=halves(1),halves(2)
+        # A day count that counts months rather than days is a step function of
+        # the calendar, so a day either side of the valuation date is not always
+        # the same fraction of a year on both sides - under Thirty360BondBasis a
+        # valuation date of 2026-03-30 has no width at all on its forward side,
+        # and 2026-02-27 has twice as much two days out as it has back. A
+        # difference over an uneven grid carries a first-order error whatever it
+        # is divided by, so it is reported as not validated, never averaged.
+        if min(near+far)<=0 or near[0]!=near[1] or far[0]!=far[1]:
+            return 'no',(f'its {day_count} day count does not span the same fraction of a year either side of the '
+                         f'valuation date ({near[0]:.6g} back against {near[1]:.6g} forward one day out, '
+                         f'{far[0]:.6g} against {far[1]:.6g} two days out), so a day-step difference does not measure it')
+        return 'ok',name,(near[1],far[1]),[_shifted(p,name,s) for s in (step,-step,2*step,-2*step)]
+    h=definition.get('absolute_bump') or definition['relative_bump']*abs(p[name]) or 1e-4
+    return 'ok',name,h,[_shifted(p,name,s) for s in (h,-h,2*h,-2*h)]
+
+
+def bump_jobs(p, measures=MEASURES):
+    """Every measure the framework defines, each planned or refused:
+    ([job], {measure: reason}).
+
+    A job's trials are priced in the run's own batch beside its scenarios, so
+    the framework's sensitivities cost no extra worker call. They are not
+    scenarios: nothing recalculates them in the workbook, and they never enter
+    the scenario inventory the coverage test counts.
+    """
+    jobs,refused=[],{}
+    for measure,definition in measures.items():
+        plan=_measure_plan(p,measure,definition)
+        if plan[0]=='no': refused[measure]=plan[1]; continue
+        _,name,step,trials=plan
+        jobs.append({'measure':measure,'input':name,'definition':definition,'step':step,'trials':trials})
+    return jobs,refused
+
+
+# Which Greek an input's name makes the sensitivity of, where the name says it
+# at all. A recipe is bumped by the KIND of its inputs, and the `price` kind
+# covers a strike as readily as an underlying: a difference over
+# strike_up/strike_down is a DUAL delta, not a delta. So a recipe's
+# sensitivity is named by its input and carries a Greek name only where this
+# map gives one, rather than calling whatever was moved a delta.
+GREEK_BY_INPUT = {'spot': 'delta', 'forward': 'delta', 'volatility': 'vega', 'risk_free_rate': 'rho',
+                  'domestic_rate': 'rho', 'dividend_yield': 'dividend_rho', 'foreign_rate': 'rho_foreign'}
+# The input kinds _recipe_scenarios moves, and so the only ones a recipe
+# sensitivity can be formed from at all.
+BUMPED_KINDS = ('price', 'rate', 'volatility')
+
+
+def _recipe_sensitivities(recipe, p, base, outputs, scenarios, tests):
+    """What a recipe's value does as each of its inputs moves, recorded as a
+    size and never judged.
+
+    A recipe has no closed form in this framework - METHODS has no recipe
+    entry and pure_python is null - so there is no derivative to hold it
+    against. What there is instead is the cross-check engine's own estimate of
+    the same difference, formed from the values it returned under the same two
+    scenarios: two engines of different numerical class differencing one
+    model. The gap between them is banded; neither of them is a verdict.
+    """
+    engine=(base.get('cross_check') or {}).get('engine')
+    for name,spec in (recipe.get('inputs') or {}).items():
+        if spec['kind'] not in BUMPED_KINDS: continue
+        words=name.replace('_',' ')
+        measure=GREEK_BY_INPUT.get(name)
+        expected=f"The framework's own sensitivity of the value to {words}"
+        up,down=outputs.get(name+'_up'),outputs.get(name+'_down')
+        if not up or not down or 'error' in up or 'error' in down:
+            tests.append(result(name+'_sensitivity','sensitivity','not_applicable',expected,
+                                reason=f'The {words} scenarios did not both price, so no difference could be formed '
+                                       'from them; what stopped them is reported on those scenarios themselves',
+                                input=name,measure=measure))
+            continue
+        rise=scenarios[name+'_up'][name]-p[name]; fall=p[name]-scenarios[name+'_down'][name]
+        if rise<=0 or fall<=0 or abs(rise-fall)>1e-12*max(abs(rise),1.0):
+            # A volatility bump is floored at zero, so on a nearly
+            # deterministic input the two scenarios are not the same distance
+            # out and a difference over them measures nothing.
+            tests.append(result(name+'_sensitivity','sensitivity','not_applicable',expected,
+                                reason=f'The {words} scenarios do not sit the same distance either side of the '
+                                       f'submitted value ({fall:.6g} below against {rise:.6g} above), so a '
+                                       'difference over them does not measure a derivative',
+                                input=name,measure=measure))
+            continue
+        per_unit=(up['value']-down['value'])/(rise+fall)
+        why=("A recipe has no closed form in this framework, so this difference is recorded as a size at the "
+             "scenario's own step and never judged.")
+        if not measure:
+            why+=(f' No standard Greek corresponds to {words}: this is the sensitivity of the value to the {words} '
+                  'itself, not a delta.')
+        evidence=dict(input=name,measure=measure,bump=rise,framework_per_unit=per_unit,
+                      quotation=f'per unit of {words}',
+                      note='Two engines of different numerical class differencing one model; neither is an '
+                           'independent valuation and neither figure is a verdict')
+        if name in ('spot','forward'):
+            evidence['second_difference']=(up['value']-2*base['value']+down['value'])/(rise*fall)
+        crosses=[(side.get('cross_check') or {}).get('value') for side in (up,down)]
+        if all(_number(c) for c in crosses):
+            cross_per_unit=(crosses[0]-crosses[1])/(rise+fall)
+            gap=per_unit-cross_per_unit
+            size=abs(gap)/abs(per_unit) if per_unit else abs(gap)
+            evidence.update(cross_check_per_unit=cross_per_unit,cross_check_difference=gap,cross_check_engine=engine,
+                            materiality_band=band_for(size,MATERIALITY_BANDS if per_unit else MATERIALITY_ABSOLUTE_BANDS)[0])
+        tests.append(result(name+'_sensitivity','sensitivity','passed' if math.isfinite(per_unit) else 'failed',
+                            expected,per_unit,
+                            reason=why if math.isfinite(per_unit) else 'The difference is not a finite number.',
+                            **evidence))
+
+
+def sensitivity_coverage_test(spec, tests):
+    """Whether the workbook had any sensitivity of its own to be compared.
+
+    Not applicable rather than unsettled: a workbook that prices only a
+    premium is not defective for pricing only a premium, and the framework's
+    own sensitivities are computed and reported either way. But it is said
+    rather than left silent, because a reader cannot otherwise tell a workbook
+    whose Greeks agreed from a workbook that had none. Where a mapped
+    sensitivity could not be compared, that measure's own test carries the
+    gap; this one never repeats it.
+    """
+    expected="Every sensitivity output the workbook maps is held against the framework's own"
+    mapped=[m for m in (spec.get('outputs') or {}) if m!='value']
+    if not mapped:
+        value=(spec.get('outputs') or {}).get('value') or {}
+        where=(f", only its value at {value['sheet']}!{value['cell']}"
+               if value.get('sheet') and value.get('cell') else '')
+        return result('sensitivity_coverage','sensitivity','not_applicable',expected,
+                      reason=f'The workbook maps no sensitivity output{where}, so it had none of its own to hold '
+                             "against the framework's. The framework's own sensitivities were computed and are "
+                             'reported in full.')
+    outcome={t['id']:t['status'] for t in tests}
+    settled=[m for m in mapped if outcome.get('workbook_'+m) in ('passed','failed')]
+    return result('sensitivity_coverage','sensitivity','passed',expected,f'{len(settled)} of {len(mapped)}',
+                  reason='; '.join(f"{m}: {outcome.get('workbook_'+m,'not recorded')}" for m in mapped),
+                  mapped=_listed(mapped),compared=_listed(settled) if settled else None)
+
+
+def _curve_convexity(p, base, outputs, independent, tests):
+    """How each curve's DV01 itself moves, from the +/-1bp pair already priced.
+
+    The DV01 beside it uses only (up - down)/2 and never the base, so the
+    curvature those two scenarios sit on costs nothing: no scenario and no
+    pricing is added. For the discount curve there is an exact reference - a
+    parallel shift of a continuously compounded zero curve multiplies every
+    discount factor by exp(-shift * tau), at any day count, because the curve
+    interpolates log-linearly in the same year fraction the shift is measured
+    in, so the value is sum(pv_i exp(-shift tau_i)) and its second derivative
+    is sum(tau_i^2 pv_i). A projection shift moves forecast rates rather than
+    discounting and has no such form, so it is reported without one.
+
+    Recorded, not judged, as every curve sensitivity of this family is: one
+    step pair cannot separate the step's own truncation from a difference.
+    """
+    exact=None
+    if 'base' in independent:
+        day_count=p['discount_curve']['day_count']
+        exact=sum(year_fraction(p['valuation_date'],f['payment_date'],day_count)**2*f['signed_pv']
+                  for leg in independent['base']['legs'] for f in leg['cashflows'])
+    for kind in ('discount','projection'):
+        up,down=outputs.get(kind+'_up'),outputs.get(kind+'_down')
+        expected=f'Finite central second difference of the PV under a parallel +/-1bp {kind}-curve shift'
+        if not up:
+            tests.append(result(kind+'_convexity','sensitivity','not_applicable','A projection curve',
+                                reason='No floating leg'))
+            continue
+        if 'error' in up or 'error' in down:
+            tests.append(result(kind+'_convexity','sensitivity','blocked',expected,
+                                reason='The shifted curves did not price: '+str(up.get('error') or down.get('error'))))
+            continue
+        bump=.0001
+        # Quoted per basis point squared, the convention the DV01 beside it
+        # uses: the bump is one basis point, so the plain second difference
+        # already is that figure.
+        per_bp=up['value']-2*base['value']+down['value']
+        evidence=dict(input=kind+'_curve',bump=bump,framework_per_unit=per_bp/(bump*bump),
+                      quotation='per basis point, squared',unit=p['currency']+'/bp^2',
+                      up=up['value'],down=down['value'],
+                      note='A local second derivative of a parallel zero shift: how this DV01 itself moves, not a '
+                           'convexity adjustment and not a risk limit')
+        reference=exact if kind=='discount' else None
+        if reference is not None:
+            difference=per_bp/(bump*bump)-reference
+            size=abs(difference)/abs(reference) if reference else abs(difference)
+            evidence.update(exact_reference=reference,difference=difference,
+                            materiality_band=band_for(size,MATERIALITY_BANDS if reference else MATERIALITY_ABSOLUTE_BANDS)[0],
+                            basis='sum of tau squared times the cashflow present values')
+        tests.append(result(kind+'_convexity','sensitivity','passed' if math.isfinite(per_bp) else 'failed',
+                            expected,per_bp,
+                            reason='' if math.isfinite(per_bp) else 'The second difference is not a finite number.',
+                            **evidence))
+
+
+def _extrapolated(values, job, base_value):
+    """(the measure, its own uncertainty) from a job's four priced trials.
+
+    A central difference at a step and at twice it, combined by the two
+    half-widths actually used rather than by an assumed doubling: a day count
+    that is a step function of the calendar gives a two-day span that is not
+    twice the one-day span, and the familiar (4*one - two)/3 weights are only
+    right where it is. Where the step does double this is identically those
+    weights. The two estimates' disagreement is the measure's own uncertainty,
+    which widens the band rather than counting against the pricer.
+    """
+    up,down,up2,down2=(v['value'] for v in values)
+    h=job['step']
+    if job['input']=='valuation_date':
+        # h is the pair of half-widths, equal either side by _measure_plan.
+        one,two=(up-down)/(2*h[0]),(up2-down2)/(2*h[1]); h1,h2=h
+    elif job['definition']['order']==1:
+        one,two=(up-down)/(2*h),(up2-down2)/(4*h); h1,h2=h,2*h
+    else:
+        one,two=(up-2*base_value+down)/(h*h),(up2-2*base_value+down2)/(4*h*h); h1,h2=h,2*h
+    weight=h2*h2-h1*h1
+    return (h2*h2*one-h1*h1*two)/weight, abs(one-two)*h1*h1/weight
+
+
+def _primary_quotation(definition):
+    """The label a measure is naturally quoted in - per unit of the input, per
+    year - which is the one the report's sensitivity profile shows."""
+    return next((label for label,scale in definition['quotations'].items() if scale==1.0),
+                next(iter(definition['quotations'])))
+
+
+def _framework_sensitivities(adapter, p, base, jobs, refused, priced, tests, judged=True):
+    """The framework's own sensitivities, each beside the closed-form
+    derivative of the same model.
+
+    `judged` holds the difference against GREEK_POLICY, which is right where
+    the framework's pricer IS that closed form. On a lattice it is not: the
+    value is American and discretised, so a bump of it departs from any closed
+    form by exactly the discretisation that step_convergence already measures,
+    and there the closed form is recorded for scale and banded rather than
+    made a verdict.
+    """
+    analytic=option_greeks(adapter,p)
+    for measure in CORE_MEASURES:
+        if measure not in refused: continue
+        tests.append(result(measure+'_central','sensitivity','not_applicable',
+                            f"The framework's own {measure}",
+                            reason=f'The framework does not form {measure} for this model: {refused[measure]}'))
+    for job in jobs:
+        measure=job['measure']
+        reference=analytic.get(measure)
+        expected=(f"The framework's own {measure} agrees with the closed-form {measure} of the same model" if judged and reference
+                  else f"A finite central-difference {measure} of the framework's own pricer")
+        values=priced.get(measure) or []
+        failed=next((v for v in values if 'error' in v),None)
+        if failed or len(values)!=len(job['trials']):
+            # Nothing else records this: the bumps are not scenarios, so there
+            # is no scenario test carrying the pricer's error.
+            tests.append(result(measure+'_central','sensitivity','blocked',expected,
+                                reason='The bumped valuations did not price: '
+                                       +str((failed or {}).get('error','they were not priced')),input=job['input']))
+            continue
+        framework,uncertainty=_extrapolated(values,job,base['value'])
+        quotation=_primary_quotation(job['definition'])
+        evidence=dict(input=job['input'],bump=job['step'][0] if isinstance(job['step'],tuple) else job['step'],
+                      framework_per_unit=framework,finite_difference_uncertainty=uncertainty,quotation=quotation)
+        if reference is None:
+            # The framework formed it, but this model has no closed form to
+            # hold it against - a size, honestly labelled as one.
+            tests.append(result(measure+'_central','sensitivity','passed' if math.isfinite(framework) else 'failed',
+                                expected,framework,
+                                reason=('The framework has no closed-form '+measure+' for this model at these inputs, so '
+                                        'this difference is recorded as a size and not judged.'),**evidence))
+            continue
+        difference=framework-reference
+        size=abs(difference)/abs(reference) if reference else abs(difference)
+        band,_=band_for(size,MATERIALITY_BANDS if reference else MATERIALITY_ABSOLUTE_BANDS)
+        evidence.update(closed_form=reference,difference=difference,materiality_band=band,
+                        **({'basis':'absolute'} if not reference else {}))
+        if not judged:
+            tests.append(result(measure+'_central','sensitivity','passed' if math.isfinite(framework) else 'failed',
+                                expected,framework,
+                                reason=f"Closed form {reference:.10g} against the framework's {framework:.10g}."
+                                       if math.isfinite(framework) else 'The difference is not a finite number.',
+                                note='The closed form is the continuous limit of this model, recorded for scale; the band '
+                                     'is a description of size, not a verdict',**evidence))
+            continue
+        # Two different claims, and the reader is told which one was earned.
+        # Inside the policy band the derivative is verified to the policy.
+        # Inside only the step's own uncertainty it agreed as closely as the
+        # step can resolve - true, and weaker - which is the honest outcome
+        # wherever the step is coarse by construction, as a whole-day theta is.
+        allowed=max(GREEK_POLICY['relative']*abs(reference),GREEK_POLICY['absolute'])
+        within=abs(difference)<=allowed
+        ok=math.isfinite(framework) and abs(difference)<=allowed+uncertainty
+        evidence['agreement']=('within the policy band' if within else
+                               "within the finite difference's own resolution" if ok else 'beyond both')
+        if ok and within: reason=''
+        elif ok:
+            reason=(f'Agrees to {abs(difference):.3g}, inside this difference\'s own uncertainty of '
+                    f'{uncertainty:.3g} though not inside the policy band of {allowed:.3g}. The step this measure '
+                    'can be taken over does not resolve it more finely, so that is the whole of the claim.')
+        else:
+            reason=(f"The framework's own {measure} is {framework:.10g} against a closed form of {reference:.10g}: "
+                    f'a difference of {abs(difference):.3g}, beyond the policy '
+                    f"(relative {GREEK_POLICY['relative']:g}, absolute {GREEK_POLICY['absolute']:g}) widened by the "
+                    f"finite difference's own uncertainty of {uncertainty:.3g}")
+        tests.append(result(measure+'_central','sensitivity','passed' if ok else 'failed',expected,framework,
+                            reason=reason,policy=GREEK_POLICY,**evidence))
+
+
+def measure_tests(adapter, p, mapped, workbook_values, base, exact, timeout=240, elsewhere=None, quoted_apart=None, factor=1.0,
+                  priced=None):
     """Every mapped output beside the value is tested or said to be untested.
 
     A measure the framework defines (MEASURES) is a central finite difference
@@ -598,71 +1152,57 @@ def measure_tests(adapter, p, mapped, workbook_values, base, exact, timeout=240,
     Where the output is quoted by a factor of the framework's (`factor`: -1
     from the other side, 0.001 in thousands), the workbook's measure may be
     quoted either way, and matching either is a match.
+    `priced` carries {measure: four priced trials} already computed in the
+    run's own batch; a measure absent from it is priced here.
     """
     tests,jobs=[],[]
     for measure,cell in (mapped or {}).items():
         if measure=='value': continue
         where=f"{cell.get('sheet')}!{cell.get('cell')}"
         definition=MEASURES.get(measure)
-        name=_measure_input(definition,p) if definition else None
         expected=f"The workbook's {measure} ({where}) agrees with the framework's"
         def untested(reason):
             tests.append(result('workbook_'+measure,'sensitivity','unassessed',expected,workbook_values.get(measure),
                                 reason=f"{measure} is mapped at {where}, but {reason}; it is not validated",cell=where))
         away=elsewhere.get(measure) if isinstance(elsewhere,dict) else elsewhere
         if away: untested(away); continue
-        if not definition or not name: untested(f"the framework has no definition of {measure} for this model"); continue
-        held=[k for k in definition.get('not_with',()) if k in p]
-        if held:
-            untested(f"the model holds {', '.join(held)} fixed, which already embed today's date, so moving the valuation date does not give {measure}")
-            continue
+        # What the model cannot form is said before what the workbook did with
+        # it: a measure this model has no derivative for was never going to be
+        # compared, whatever the workbook's cell holds.
+        plan=_measure_plan(p,measure,definition)
+        if plan[0]=='no': untested(plan[1]); continue
         error=(workbook_values.get('errors') or {}).get(measure)
         if error:
             tests.append(result('workbook_'+measure,'sensitivity','failed',expected,None,
                                 reason=f"The workbook's {measure} at {where} does not calculate: {error}",cell=where))
             continue
         if not _number(workbook_values.get(measure)): untested('the workbook was not recalculated, so it was not compared'); continue
-        if name=='valuation_date':
-            step=definition['days']
-            expiry=p.get('expiry_date')
-            if expiry and _shifted(p,name,2*step)['valuation_date']>=expiry:
-                untested('the trade is within two days of expiry, where a day-step difference does not measure it'); continue
-            trials=[_shifted(p,name,s) for s in (step,-step,2*step,-2*step)]
-            def span(k):
-                return year_fraction(_shifted(p,name,-k*step)['valuation_date'],_shifted(p,name,k*step)['valuation_date'],
-                                     p.get('day_count','Actual365Fixed'))
-            jobs.append((measure,where,name,definition,trials,(span(1),span(2))))
-        else:
-            h=definition.get('absolute_bump') or definition['relative_bump']*abs(p[name]) or 1e-4
-            trials=[_shifted(p,name,s) for s in (h,-h,2*h,-2*h)]
-            jobs.append((measure,where,name,definition,trials,h))
+        _,name,h,trials=plan
+        jobs.append({'measure':measure,'where':where,'input':name,'definition':definition,'step':h,'trials':trials})
     if not jobs: return tests
-    requests=[{'adapter':adapter,'inputs':trial} for job in jobs for trial in job[4]]
-    priced=iter(price_many(requests,timeout=timeout))
-    for measure,where,name,definition,trials,h in jobs:
-        values=[next(priced) for _ in trials]
+    outstanding=[job for job in jobs if not (priced or {}).get(job['measure'])]
+    fresh=iter(price_many([{'adapter':adapter,'inputs':trial} for job in outstanding for trial in job['trials']],timeout=timeout)
+               if outstanding else ())
+    for job in jobs:
+        measure,where,name,definition,h=job['measure'],job['where'],job['input'],job['definition'],job['step']
+        values=(priced or {}).get(measure) or [next(fresh) for _ in job['trials']]
         expected=f"The workbook's {measure} ({where}) agrees with the framework's"
         failed=next((v for v in values if 'error' in v),None)
         if failed:
             tests.append(result('workbook_'+measure,'sensitivity','blocked',expected,
                                 reason='The bumped valuations did not price: '+str(failed['error']),cell=where))
             continue
-        up,down,up2,down2=(v['value'] for v in values)
-        if name=='valuation_date':
-            one,two=(up-down)/h[0],(up2-down2)/h[1]
-        elif definition['order']==1:
-            one,two=(up-down)/(2*h),(up2-down2)/(4*h)
-        else:
-            one,two=(up-2*base['value']+down)/(h*h),(up2-2*base['value']+down2)/(4*h*h)
-        framework=(4*one-two)/3                     # Richardson: the step's leading error removed
-        uncertainty=abs(one-two)/3
+        framework,uncertainty=_extrapolated(values,job,base['value'])
         got=workbook_values[measure]
         scales={label:(1/_days_in_year(p) if scale=='day' else scale) for label,scale in definition['quotations'].items()}
         converted_label={}
         if factor not in (None,1,1.0):
             for label,scale in list(scales.items()):
-                name=f'{label}, as the output is quoted (times {factor:g})'
-                scales[name]=scale*factor; converted_label[name]=factor
+                # A separate name: reusing `name` here would overwrite the
+                # bumped input, which the evidence reports and the report's
+                # sensitivity profile reads.
+                converted=f'{label}, as the output is quoted (times {factor:g})'
+                scales[converted]=scale*factor; converted_label[converted]=factor
         quoted={label:framework*scale for label,scale in scales.items()}
         def agrees(label):
             # A quotation scaled like the output is held on the framework's own
@@ -1140,7 +1680,8 @@ def workbook_scenario_limit():
 
 
 def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=240, case_plan=None,
-                   read_workbook_cases=None, excel_writable=None, workbook_scenarios=False, time_left=None):
+                   read_workbook_cases=None, excel_writable=None, workbook_scenarios=False, time_left=None,
+                   live_market=None):
     """`excel_writable` is the set of structured paths whose cells a scenario
     may overwrite; None means every mapped one (a workbook laid out in the
     pricer's own fields). A scenario that would have to write over a formula
@@ -1148,7 +1689,20 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
 
     `workbook_scenarios` says `execute_excel` writes only what a scenario
     changes and raises NotWritable for what it cannot write faithfully; the
-    workbook is then recalculated under the framework's scenarios too."""
+    workbook is then recalculated under the framework's scenarios too.
+
+    `live_market` is `live_market.prepare`'s plan, given only when a reviewer
+    named the live series: the trade is valued on the live market too, and the
+    validation keeps what was used as `live_market`. Without it nothing of
+    the live market is added."""
+    def unrun(validation):
+        # No valuation ran on the workbook's own inputs, so none ran on the live market.
+        if live_market:
+            tests.append(result('live_market_inputs','live_market','not_applicable',"Live market inputs for the trade",
+                                reason="Not valued on the live market: no valuation ran on the workbook's own inputs"))
+            validation=summary(tests,{},{})
+            validation['live_market']=_live_market_record(live_market,{},tests)
+        return validation
     if case_plan: submission = case_plan['submission']
     spec=submission['specification']; adapter=spec.get('adapter'); p=spec['inputs']
     family=family_of(adapter)
@@ -1206,10 +1760,11 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
     if not can_run:
         reason='; '.join(gaps or submission.get('pricing_blockers') or ['Model identity requires review'])
         for test_id in FAMILY_NUMERICAL_TESTS.get(family,NUMERICAL_TESTS):
-            tests.append(result(test_id,'numerical','blocked','Required model inputs and execution prerequisites',reason=reason))
+            tests.append(result(test_id,catalogue_category(family,test_id),'blocked',
+                                'Required model inputs and execution prerequisites',reason=reason))
         unconfirmed=derived_inputs_test(spec,note='The numerical tests did not run, so no native recalculation confirmed them.')
         if unconfirmed: tests.append(unconfirmed)
-        return summary(tests,{}, {})
+        return unrun(summary(tests,{}, {}))
     if family not in PRICED_FAMILIES:
         # Fail closed: without registered pricing coverage no numerical test
         # can run, and the gap is one named finding rather than a wrong-branch
@@ -1218,8 +1773,9 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
         tests.append(result('scenario_coverage','static','blocked',
                             'A registered pricing and scenario catalogue for the model family',family,reason=reason))
         for test_id in FAMILY_NUMERICAL_TESTS.get(family,NUMERICAL_TESTS):
-            tests.append(result(test_id,'numerical','blocked','Registered pricing coverage for the model family',reason=reason))
-        return summary(tests,{}, {})
+            tests.append(result(test_id,catalogue_category(family,test_id),'blocked',
+                                'Registered pricing coverage for the model family',reason=reason))
+        return unrun(summary(tests,{}, {}))
     scenarios={}
     def scenario(key, values): scenarios[key]=copy.deepcopy(values)
     scenario('base',p)
@@ -1228,8 +1784,25 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
     if recipe: _recipe_scenarios(recipe,p,scenario)
     elif builder: builder(p, scenario)
     choice_keys=[] if recipe else _choice_scenarios(p,scenario,{digest(v) for v in scenarios.values()})
-    priced=price_many([{'adapter':adapter,'inputs':s} for s in scenarios.values()],timeout=timeout)
-    outputs=dict(zip(scenarios,priced))
+    if live_market:
+        if live_market.get('state')=='ready': scenario('live_market',live_market['inputs'])
+        else:
+            # A feed that cannot say the live market blocks this test only, never as the environment.
+            tests.append(result('live_market_inputs','live_market','blocked' if live_market.get('state')=='blocked' else 'not_applicable',
+                                "Live market inputs for the trade, from the series the reviewer named",
+                                reason=live_market.get('reason') or "The live market: not prepared",
+                                snapshot_sha256=((live_market.get('record') or {}).get('snapshot') or {}).get('sha256')))
+    # The sensitivity bumps ride in the scenarios' own batch: price_many spawns
+    # a worker per call, so a second call would cost a whole interpreter and
+    # QuantLib import for arithmetic the framework is already paying for. They
+    # are appended, never added to `scenarios`, so the scenario inventory, the
+    # workbook recalculation candidates and the coverage count are untouched.
+    sensitivity_jobs,sensitivity_refused=bump_jobs(p)
+    priced=price_many([{'adapter':adapter,'inputs':s} for s in scenarios.values()]
+                      +[{'adapter':adapter,'inputs':t} for job in sensitivity_jobs for t in job['trials']],timeout=timeout)
+    outputs=dict(zip(scenarios,priced))           # zip stops at the shorter: the bumps are not outputs
+    bumped=iter(priced[len(scenarios):])
+    sensitivity_priced={job['measure']:[next(bumped) for _ in job['trials']] for job in sensitivity_jobs}
     base=outputs['base']
     if 'error' in base:
         tests.append(result('base_valuation','numerical','failed','Finite model valuation',reason=base['error']))
@@ -1255,7 +1828,8 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
                 # The other branch of a choice the adapter does not price is not a fault of this one.
                 tests.append(result(key,'numerical','not_applicable','A valuation of the other branch of the choice',
                                     reason='The framework does not price this branch: '+str(output['error'])[:300]))
-            elif key!='base': tests.append(result(key,'numerical','failed','Finite scenario valuation',reason=output['error']))
+            elif key!='base': tests.append(result(key,'live_market' if key=='live_market' else 'numerical','failed',
+                                                  'Finite scenario valuation',reason=output['error']))
             continue
         if not independent_available and key!='base':
             tests.append(result(key,'numerical','passed','Finite scenario valuation',output['value'],input_sha256=digest(inputs)))
@@ -1293,6 +1867,17 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
                                              method='Native Excel CalculateFullRebuild; no cached fallback',
                                              **({'quotation_factor':factor,'workbook_value':workbook['value']} if converted else {}))
                     if converted: recalculation['reason']=converted+'; the two are compared on the framework\'s own quotation.'
+                    from assessment import power_of_ten
+                    scale=power_of_ten(recalculation['actual'],recalculation['expected']) if recalculation['status']=='failed' else None
+                    if scale:
+                        # Not a model difference: a unit read differently on one
+                        # side. Neither value can be put to the trade, and the
+                        # assessment withholds the report until it is settled.
+                        recalculation['evidence']['scale_factor']=scale
+                        recalculation['reason']=(f"The workbook recalculates to {workbook['value']:.10g}, the framework's value "
+                                                 f"{base['value']:.10g} times {scale:g} exactly. An exact power of ten is a unit read "
+                                                 "differently on one side (a notional in millions, a price per hundred), not a model "
+                                                 "difference; neither value can be put to the trade until it is settled.")
                     tolerance=2*max(POLICY['absolute'],POLICY['relative']*abs(base['value']))
                     if (converted and recalculation['status']=='failed' and abs(base['value'])>tolerance
                             and math.isclose(workbook['value'],base['value'],abs_tol=POLICY['absolute'],rel_tol=POLICY['relative'])):
@@ -1312,6 +1897,10 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
                                                      f"({stated}). Settle how the output is quoted before the two are compared."))
                         factor=1.0
                     tests.append(recalculation)
+                if 'live_market' in scenarios:
+                    # Before the other scenarios, so the test the reviewer asked for gets Excel's time first.
+                    tests.append(live_market_workbook_test(execute_excel,scenarios,outputs,tests,factor=factor,quoted_apart=quoted_apart,
+                                                           saved=saved_inputs(spec),time_left=time_left))
                 if 'notional_scaling' in scenarios:
                     scaled=[f'legs[{i}].notional' for i,_ in enumerate(p.get('legs') or [])]
                     expected_scaling='A notional held in a stored cell that a scenario can overwrite'
@@ -1335,7 +1924,8 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
                 if workbook_scenarios:
                     tests.extend(workbook_scenario_tests(execute_excel,scenarios,outputs,first=choice_keys,limit=workbook_scenario_limit(),
                                                          saved=saved_inputs(spec),time_left=time_left,withheld=quoted_apart,
-                                                         factor=factor if factor is not None else 1.0))
+                                                         factor=factor if factor is not None else 1.0,
+                                                         one_branch=_one_branch(submission,spec,scenarios,choice_keys)))
             except ExcelUnavailable as exc:
                 # The environment broke, not the workbook: rerunnable, and
                 # never allowed to masquerade as an implementation failure.
@@ -1372,7 +1962,12 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
             exact=family in ('black_scholes','interest_rate_swap') or engine_class=='analytic'
             tests.extend(measure_tests(adapter,p,spec.get('outputs'),outputs.get('workbook') or {},base,exact,timeout=timeout,
                                        elsewhere=_elsewhere(case_plan,spec.get('outputs')),
-                                       quoted_apart=quoted_apart,factor=factor if factor is not None else 1.0))
+                                       quoted_apart=quoted_apart,factor=factor if factor is not None else 1.0,
+                                       priced=sensitivity_priced))
+        # Outside that guard on purpose: a workbook with no sensitivity output
+        # is exactly the case a reader cannot otherwise tell apart from one
+        # whose sensitivities agreed.
+        tests.append(sensitivity_coverage_test(spec,tests))
         if family=='interest_rate_swap':
             tests.append(close_test('net_pv_reconciliation','reconciliation',base['value'],sum(l['signed_pv'] for l in base['legs'])))
             for i,leg in enumerate(base['legs']):
@@ -1421,21 +2016,48 @@ def run_validation(submission, *, execute_excel=None, reviewed_by=None, timeout=
                     if 'error' in output: tests.append(result(key,'boundary','failed','Scenario executes',reason=output['error'])); continue
                     expected=0.0 if key in ('par_rate','matured_flows','settlement_exclude') else independent_value(adapter,trial)['value']
                     tests.append(close_test(key,'boundary',output['value'],expected,input_sha256=digest(trial)))
-                if 'par_rate' not in extra: tests.append(result('par_rate','invariant','not_applicable','Live fixed/floating legs',reason='No nonzero fixed-leg annuity'))
-        elif family=='binomial_tree': _tree_invariants(p,base,outputs,scenarios,tests)
-        elif family=='black_scholes' and not recipe: _option_invariants(adapter,p,base,outputs,scenarios,tests)
-        elif recipe: _recipe_invariants(recipe,p,base,outputs,scenarios,tests)
+                if 'par_rate' not in extra: tests.append(result('par_rate',catalogue_category(family,'par_rate'),'not_applicable',
+                                                                'Live fixed/floating legs',reason='No nonzero fixed-leg annuity'))
+            _curve_convexity(p,base,outputs,independent,tests)
+        elif family=='binomial_tree':
+            _tree_invariants(p,base,outputs,scenarios,tests)
+            # Not judged: the lattice's value is American and discretised, so
+            # a bump of it departs from any closed form by exactly the
+            # discretisation step_convergence already measures.
+            _framework_sensitivities(adapter,p,base,sensitivity_jobs,sensitivity_refused,sensitivity_priced,tests,
+                                     judged=False)
+        elif family=='black_scholes' and not recipe:
+            _option_invariants(adapter,p,base,outputs,scenarios,tests)
+            # The pricer here IS the closed form, so its own derivative is held
+            # against the closed-form derivative rather than recorded as a size.
+            _framework_sensitivities(adapter,p,base,sensitivity_jobs,sensitivity_refused,sensitivity_priced,tests)
+        elif recipe:
+            _recipe_invariants(recipe,p,base,outputs,scenarios,tests)
+            _recipe_sensitivities(recipe,p,base,outputs,scenarios,tests)
     if case_plan:
         tests += _case_tests(adapter, case_plan, read_workbook_cases, timeout,
                              **({'contradicted':"The workbook's figures are on the framework's own quotation, not the one stated for them"}
                                 if contradicted else {'factor':factor,'quoted_apart':quoted_apart}))
     confirm_conventions(adapter,p,tests,outputs,timeout=timeout,measure=spec.get('output_measure'),time_left=time_left)
-    return summary(tests,outputs,scenarios)
+    _close_live_market(live_market,tests,outputs)
+    validation=summary(tests,outputs,scenarios)
+    if live_market: validation['live_market']=_live_market_record(live_market,outputs,tests)
+    return validation
 
 
 def summary(tests,outputs,scenarios):
+    for t in tests:
+        # An open test always says why: a reviewer cannot act on a name.
+        if t['status'] in ('failed','blocked','unassessed','not_calculated') and not str(t.get('reason') or '').strip():
+            actual=t.get('actual')
+            shown='; '.join(map(str,actual))[:400] if isinstance(actual,list) else str(actual)[:400]
+            t['reason']=(f"Expected {t.get('expected')}; observed {shown}" if actual not in (None,'',[])
+                         else f"Expected {t.get('expected')}; nothing was observed")
     counts=dict(Counter(t['status'] for t in tests))
-    state='failed' if counts.get('failed') else 'partial' if counts.get('blocked') or counts.get('unassessed') else 'completed'
+    # 'uncalculated': complete, except cases at a limit of the model the
+    # workbook could not calculate (its value cell held no number there).
+    state=('failed' if counts.get('failed') else 'partial' if counts.get('blocked') or counts.get('unassessed')
+           else 'uncalculated' if counts.get('not_calculated') else 'completed')
     return {'version':'model-validation.v1','state':state,'tests':tests,'counts':counts,'numerical_policy':POLICY,
             'outputs':outputs,'scenarios':{k:{'inputs':p,'sha256':digest(p)} for k,p in scenarios.items()},
             'approval_status':'Not approved; numerical consistency is not model governance approval'}

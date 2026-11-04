@@ -820,9 +820,10 @@ def test_a_case_does_not_repeat_the_same_blocker(workflow, tmp_path):
 # The analysis workflow: documentation and executed tests without a benchmark.
 # ---------------------------------------------------------------------------
 
-def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp_path, monkeypatch):
-    """Whatever the validation verdict, the job's product is a report and a PDF,
-    and the submission records how far each stage actually got."""
+def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp_path, monkeypatch, documentation_written):
+    """An issued run's product is a report and a PDF, and the submission records
+    how far each stage actually got. (A run whose write-up is the template is
+    held instead, with no file: test_assessment.)"""
     from pathlib import Path
 
     import report_templates
@@ -853,8 +854,9 @@ def test_the_analysis_job_documents_validates_and_exports_in_order(workflow, tmp
     assert finished["state"] == "completed", finished.get("error")
     stages = [e["message"].split(" ")[0] for e in finished["events"]]
     # ... methodology written, then the documentation agent's step and its
-    # outcome (off in offline tests, so the template stands), then the exports.
+    # outcome (a stand-in write-up here), then the exports.
     assert stages == ["Checking", "Executing", "Writing", "Writing", "Documentation", "Rendering", "Writing"]
+    assert finished["assessment_state"] == "issued"
     assert finished["events"][-1]["message"].startswith("Writing the audit workbook")
     assert Path(finished["audit_path"]).exists() and finished["audit_error"] is None
     assert finished["audit_check"]["state"] == "not_verified" and "Excel" in finished["audit_check"]["reason"]
@@ -935,7 +937,7 @@ def test_a_second_concurrent_analysis_of_one_submission_is_refused(workflow, tmp
     assert workflow.analyse(submission["id"])["id"] != first["id"]
 
 
-def test_a_broken_pdf_exporter_never_fails_a_finished_analysis(workflow, tmp_path, monkeypatch):
+def test_a_broken_pdf_exporter_never_fails_a_finished_analysis(workflow, tmp_path, monkeypatch, documentation_written):
     """The report and run records ARE the deliverable; a missing browser is an
     environment gap recorded on the job, not a failed analysis."""
     from pathlib import Path
@@ -967,10 +969,11 @@ def test_a_broken_pdf_exporter_never_fails_a_finished_analysis(workflow, tmp_pat
     assert refreshed["latest_report_id"] == finished["report_id"]
 
 
-def test_an_unpriced_family_still_delivers_report_and_pdf(workflow, tmp_path, monkeypatch):
-    """The extensibility acceptance: a registered documentation-only family
-    flows upload-shaped state through analysis to a report and PDF - blocked
-    numericals naming the family, researched documentation with citations."""
+def test_an_unpriced_family_is_recorded_but_never_issued(workflow, tmp_path, monkeypatch):
+    """A registered documentation-only family flows through analysis to a
+    record - blocked numericals naming the family, researched documentation -
+    but no PDF: nothing about this workbook's numbers can be said, so the
+    reviewer's rule (2026-10-20) withholds it, and no write-up is paid for."""
     import report_templates
     from workbench_store import now
     from workbook_execution import inspect_workbook
@@ -1024,4 +1027,113 @@ def test_an_unpriced_family_still_delivers_report_and_pdf(workflow, tmp_path, mo
     run = workflow.store.get("pricing_run", finished["run_id"])
     coverage = next(t for t in run["validation"]["tests"] if t["id"] == "scenario_coverage")
     assert coverage["status"] == "blocked" and UNPRICED_FAMILY in coverage["reason"]
-    assert exported["template"] == "model_validation"
+    assert finished["assessment_state"] == "withheld" and finished["pdf_path"] is None and not exported
+    assert report["assessment"]["reasons"][0]["code"] == "no_valuation"
+    assert documentation["tailoring"]["state"] == "not_needed"
+
+
+# ---------------------------------------------------------------------------
+# The live market: series named once, then every validation takes a fresh snapshot.
+# ---------------------------------------------------------------------------
+
+from datetime import date as _date, datetime as _datetime, timezone as _timezone
+
+MARKET_DAY = _date(2020, 4, 22)
+SERIES = {"spot": "NPN.JO", "rate": "zar_jibar_3m", "volatility": "as_booked"}
+
+
+def live_feed(monkeypatch):
+    """The feed as it answers on the market day: the JSE in cents, JIBAR a day late."""
+    import live_market
+    import market_feed as mf
+    from market_fixtures import FakeHttp
+    ts = int(_datetime(2020, 4, 22, tzinfo=_timezone.utc).timestamp())
+    http = FakeHttp({"chart/NPN.JO": {"chart": {"result": [{"meta": {"currency": "ZAc", "regularMarketPrice": 10050.0,
+                                                                      "regularMarketTime": ts + 40000}}]}},
+                     "CurrentMarketRates": [{"Name": "Jibar - 3 months", "Value": 5.0, "Date": "2020-04-21"}]})
+    monkeypatch.setattr(live_market, "market_date", lambda today=None: MARKET_DAY)
+    monkeypatch.setattr(live_market, "providers", lambda _: {"yahoo": mf.Yahoo(http), "sarb": mf.Sarb(http)})
+    return http
+
+
+def test_a_run_with_named_series_is_also_tested_on_todays_market(workflow, tmp_path, monkeypatch, documentation_written):
+    import hashlib
+    from pathlib import Path
+
+    from openpyxl import load_workbook
+
+    import report_templates
+    import workflow_service as ws
+    from workbench_store import now
+    from workflow_service import execute_analysis_job
+
+    def stub_pdf(snapshot, target, logo_uri=None):
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+        Path(target).write_bytes(b"%PDF-1.7 stub")
+        return target
+
+    live_feed(monkeypatch)
+    monkeypatch.setattr(report_templates, "export_pdf", stub_pdf)
+    monkeypatch.setattr(ws, "execute_workbook", lambda path, binding, inputs, timeout=120, **kw: {"value": BSM_PRICE})
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    workflow.store.transact("submission", submission["id"], lambda s: {**s, "live_market": {
+        "version": "live-market.v1", "series": SERIES, "by": "A Reviewer", "at": now()}})
+    job = workflow.store.put("job", {"state": "queued", "mode": "analysis", "submission_id": submission["id"],
+                                     "reviewed_by": None, "artifact_dir": str(tmp_path / "analysis"),
+                                     "created_at": now(), "events": [], "deadline_seconds": 900})
+    execute_analysis_job(workflow.store, job["id"])
+
+    finished = workflow.store.get("job", job["id"])
+    assert finished["state"] == "completed", finished.get("error")
+    # The snapshot is taken before any Excel time is spent.
+    assert [e["message"].split(" ")[0] for e in finished["events"]][:3] == ["Checking", "Taking", "Executing"]
+    report = workflow.store.get("report", finished["report_id"])
+    live = report["run"]["validation"]["live_market"]
+    assert live["state"] == "ready" and live["chosen_by"] == "A Reviewer" and live["market_date"] == "2020-04-22"
+    snapshot = Path(live["snapshot"]["file"])
+    assert snapshot.parent == tmp_path / "analysis" / "market"
+    assert hashlib.sha256(snapshot.read_bytes()).hexdigest() == live["snapshot"]["sha256"]
+    assert finished["live_market"] == {"state": "ready", "snapshot_sha256": live["snapshot"]["sha256"]}
+    # This workbook maps no value cell, so it was never recalculated on its own
+    # inputs: QuantLib is valued on the live market, the workbook is not, and the
+    # report says why in one gap.
+    tests = {t["id"]: t for t in report["run"]["validation"]["tests"]}
+    assert finished["workbook_reproduced"] is False and tests["workbook_recalculation"]["status"] == "blocked"
+    assert tests["live_market_repricing"]["status"] == "passed"
+    assert tests["workbook_live_market"]["status"] == "not_applicable"
+    assert "not recalculated on its own inputs" in tests["workbook_live_market"]["reason"]
+    assert [g for g in report["assessment"]["gaps"] if g["area"] == "Live market"]
+    documentation = report["documentation"]
+    assert {s["id"]: s for s in documentation["sources"]}["market_snapshot"]["sha256"] == live["snapshot"]["sha256"]
+    assert any(f["file"] == "live_market.py" for f in documentation["implementation"])
+    assert any("The live market (series named by A Reviewer)" in str(x) for x in documentation["limitations"])
+    assert finished["assessment_state"] == "issued" and "Live market" in load_workbook(finished["audit_path"]).sheetnames
+    # The PDF says which inputs moved and where from, and names the snapshot among its records.
+    html = report_templates.render_report(report)
+    assert "At the most recent market" in html and "feed:yahoo:NPN.JO@2020-04-22" in html and "Market snapshot" in html
+    assert html.count(live["snapshot"]["sha256"]) >= 2 and "<h2>Live market</h2>" in html
+
+
+def test_naming_todays_market_needs_a_name_and_starts_a_validation(workflow, tmp_path, monkeypatch):
+    live_feed(monkeypatch)
+    launched = []
+    monkeypatch.setattr(workflow, "_launch_job", lambda job: launched.append(job) or job)
+    submission = workflow.upload("submission.xlsx", workbook_bytes(tmp_path))
+    with pytest.raises(ValueError, match="Put your name to it"):
+        workflow.set_live_market(submission["id"], SERIES, reviewer=" ")
+    with pytest.raises(ValueError, match="not a symbol"):
+        workflow.set_live_market(submission["id"], {**SERIES, "spot": "NPN JO!"}, reviewer="A Reviewer")
+    assert not launched and "live_market" not in workflow.store.get("submission", submission["id"])
+    job = workflow.set_live_market(submission["id"], {**SERIES, "spot": " npn.jo "}, reviewer="A Reviewer")
+    assert [j["id"] for j in launched] == [job["id"]] and job["mode"] == "analysis"
+    chosen = workflow.store.get("submission", submission["id"])["live_market"]
+    assert chosen["series"] == SERIES and chosen["by"] == "A Reviewer" and chosen["adapter"] == "black_scholes_merton"
+    said = [i for i in workflow.thread(submission["id"])["items"] if i["kind"] == "live_market"]
+    assert said[-1]["text"] == "Test every validation on the live market: spot NPN.JO; rate from ZAR 3-month JIBAR (SARB); volatility as booked"
+    with pytest.raises(ValueError, match="running"):
+        workflow.set_live_market(submission["id"], None, reviewer="A Reviewer")
+    workflow.cancel(job["id"])
+    assert workflow.set_live_market(submission["id"], None, reviewer="A Reviewer")["cleared"]
+    assert "live_market" not in workflow.store.get("submission", submission["id"]) and len(launched) == 1
+    with pytest.raises(ValueError, match="not being tested"):
+        workflow.set_live_market(submission["id"], None, reviewer="A Reviewer")

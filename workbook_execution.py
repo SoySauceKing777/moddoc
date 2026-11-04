@@ -237,6 +237,13 @@ class NotWritable(ValueError):
     an input its own formulas compute, one it holds in another form, a
     convention no cell states, or a choice whose spelling it does not show.
     The scenario is then not run in the workbook, and the reason is said."""
+
+
+class WorkbookNoValue(ValueError):
+    """The workbook recalculated but its value cell holds an Excel error or
+    no number: the workbook could not calculate the case. At a limit of the
+    model (no time left, no volatility) that is reported as such, not as a
+    wrong price; anywhere else it is a failure."""
 MAX_HEADER_SCAN_ROWS = 200
 MAX_EVIDENCE_CELLS = 1200
 MAX_EVIDENCE_CHARS = 140000

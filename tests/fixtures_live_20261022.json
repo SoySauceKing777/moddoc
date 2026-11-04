@@ -1,0 +1,540 @@
+{
+ "sarb": [
+  {
+   "Name": "SARB Policy Rate",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD002A",
+   "Date": "2026-10-22",
+   "Value": 7.25,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Sabor",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD851A",
+   "Date": "2026-10-21",
+   "Value": 7.24,
+   "UpDown": -1,
+   "FormatNumber": "0.000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Zaronia",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD855A",
+   "Date": "2026-10-21",
+   "Value": 7.102,
+   "UpDown": 1,
+   "FormatNumber": "0.000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Overnight FX rate",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD853A",
+   "Date": "2026-10-21",
+   "Value": 7.13,
+   "UpDown": -1,
+   "FormatNumber": "0.000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Treasury bills - 91 day (tender rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD203A",
+   "Date": "2026-10-21",
+   "Value": 7.12,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Treasury bills - 182 day (tender rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD206A",
+   "Date": "2026-10-21",
+   "Value": 7.45,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Treasury bills - 273 day (tender rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD209A",
+   "Date": "2026-10-21",
+   "Value": 7.5,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Treasury bills - 364 day (tender rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD212A",
+   "Date": "2026-10-21",
+   "Value": 7.5,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "NCD's - 3 months (closing rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD303A",
+   "Date": "2026-10-21",
+   "Value": 7.25,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "NCD's - 6 months (closing rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD306A",
+   "Date": "2026-10-21",
+   "Value": 7.48,
+   "UpDown": 1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "NCD's - 12 months (closing rates)",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD312A",
+   "Date": "2026-10-21",
+   "Value": 8.08,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Jibar - 3 months",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD403A",
+   "Date": "2026-10-21",
+   "Value": 7.25,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Prime lending rate",
+   "SectionId": "CMRMMR",
+   "SectionName": "Money Market Rates",
+   "TimeseriesCode": "MMRD000A",
+   "Date": "2026-10-22",
+   "Value": 10.75,
+   "UpDown": 0,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "8.00% 2030 (R2030) (closing yields)",
+   "SectionId": "CMRCPM",
+   "SectionName": "Capital Market Rates",
+   "TimeseriesCode": "MMRD708A",
+   "Date": "2026-10-21",
+   "Value": 8.04,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "6.25% 2036 (R209) (closing yields)",
+   "SectionId": "CMRCPM",
+   "SectionName": "Capital Market Rates",
+   "TimeseriesCode": "MMRD709A",
+   "Date": "2026-10-21",
+   "Value": 8.725,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "5-10 years (daily average bond yields)",
+   "SectionId": "CMRCPM",
+   "SectionName": "Capital Market Rates",
+   "TimeseriesCode": "CMJD003A",
+   "Date": "2026-10-21",
+   "Value": 8.69,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "10 years and longer (daily average bond yields)",
+   "SectionId": "CMRCPM",
+   "SectionName": "Capital Market Rates",
+   "TimeseriesCode": "CMJD004A",
+   "Date": "2026-10-21",
+   "Value": 8.89,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Rand per US Dollar",
+   "SectionId": "CMREXC",
+   "SectionName": "Exchange rates",
+   "TimeseriesCode": "EXCX135D",
+   "Date": "2026-10-22",
+   "Value": 16.4688,
+   "UpDown": 1,
+   "FormatNumber": "0.0000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Rand per British Pound",
+   "SectionId": "CMREXC",
+   "SectionName": "Exchange rates",
+   "TimeseriesCode": "EXCZ001D",
+   "Date": "2026-10-22",
+   "Value": 22.0905,
+   "UpDown": 1,
+   "FormatNumber": "0.0000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Rand per Euro",
+   "SectionId": "CMREXC",
+   "SectionName": "Exchange rates",
+   "TimeseriesCode": "EXCZ002D",
+   "Date": "2026-10-22",
+   "Value": 18.511,
+   "UpDown": 1,
+   "FormatNumber": "0.0000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Rand per Japanese Yen",
+   "SectionId": "CMREXC",
+   "SectionName": "Exchange rates",
+   "TimeseriesCode": "EXCZ120D",
+   "Date": "2026-10-22",
+   "Value": 0.1048,
+   "UpDown": 1,
+   "FormatNumber": "0.0000",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Nominal effective exchange rate",
+   "SectionId": "CMREXC",
+   "SectionName": "Exchange rates",
+   "TimeseriesCode": "EER5504A",
+   "Date": "2026-10-22",
+   "Value": 100.1034,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "US Dollar",
+   "SectionId": "CMRLGP",
+   "SectionName": "London gold price per fine ounce (average of the day's am and pm price fixings)",
+   "TimeseriesCode": "GDPL201D",
+   "Date": "2026-10-21",
+   "Value": 4125.325,
+   "UpDown": 1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  },
+  {
+   "Name": "Rand",
+   "SectionId": "CMRLGP",
+   "SectionName": "London gold price per fine ounce (average of the day's am and pm price fixings)",
+   "TimeseriesCode": "GDPL203D",
+   "Date": "2026-10-21",
+   "Value": 67614.0908,
+   "UpDown": -1,
+   "FormatNumber": "0.00",
+   "FormatDate": "yyyy-MM-dd"
+  }
+ ],
+ "td_usdzar": {
+  "symbol": "USD/ZAR",
+  "name": "US Dollar / South African Rand",
+  "exchange": "Forex",
+  "datetime": "2026-10-22",
+  "timestamp": 1792612800,
+  "last_quote_at": 1792677420,
+  "open": "16.37109",
+  "high": "16.54659",
+  "low": "16.36881",
+  "close": "16.51224",
+  "previous_close": "16.37144",
+  "change": "0.14080000",
+  "percent_change": "0.86003430",
+  "is_market_open": true,
+  "fifty_two_week": {
+   "low": "15.63635",
+   "high": "17.57890",
+   "low_change": "0.87589000",
+   "high_change": "-1.066659",
+   "low_change_percent": "5.60163",
+   "high_change_percent": "-6.067839",
+   "range": "15.636350 - 17.578899"
+  }
+ },
+ "y_usdzar": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "ZAR",
+      "symbol": "USDZAR=X",
+      "exchangeName": "CCY",
+      "fullExchangeName": "CCY",
+      "instrumentType": "CURRENCY",
+      "firstTradeDate": 1070236800,
+      "regularMarketTime": 1792677453,
+      "hasPrePostMarketData": false,
+      "gmtoffset": 3600,
+      "timezone": "BST",
+      "exchangeTimezoneName": "Europe/London",
+      "regularMarketPrice": 16.505,
+      "regularMarketChangePercent": 0.831,
+      "fulldayPrice": 16.505,
+      "fulldayChange": 0.136,
+      "fulldayChangePercent": 0.831,
+      "fiftyTwoWeekHigh": 17.5768,
+      "fiftyTwoWeekLow": 15.6297,
+      "regularMarketDayHigh": 16.546,
+      "regularMarketDayLow": 16.3537,
+      "regularMarketVolume": 0,
+      "longName": "USD/ZAR",
+      "shortName": "USD/ZAR",
+      "chartPreviousClose": 16.369,
+      "priceHint": 4,
+      "currentTradingPeriod": {
+       "pre": {
+        "timezone": "BST",
+        "start": 1792623600,
+        "end": 1792623600,
+        "gmtoffset": 3600
+       },
+       "regular": {
+        "timezone": "BST",
+        "start": 1792623600,
+        "end": 1792709940,
+        "gmtoffset": 3600
+       },
+       "post": {
+        "timezone": "BST",
+        "start": 1792709940,
+        "end": 1792709940,
+        "gmtoffset": 3600
+       }
+      },
+      "dataGranularity": "1d",
+      "range": "1d",
+      "validRanges": [
+       "1d",
+       "5d",
+       "1mo",
+       "3mo",
+       "6mo",
+       "1y",
+       "2y",
+       "5y",
+       "10y",
+       "ytd",
+       "max"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "fr_usdzar": {
+  "amount": 1.0,
+  "base": "USD",
+  "date": "2026-10-21",
+  "rates": {
+   "ZAR": 16.3726
+  }
+ },
+ "y_npn": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "ZAc",
+      "symbol": "NPN.JO",
+      "exchangeName": "JNB",
+      "fullExchangeName": "Johannesburg",
+      "instrumentType": "EQUITY",
+      "firstTradeDate": 946969200,
+      "regularMarketTime": 1792676542,
+      "hasPrePostMarketData": false,
+      "gmtoffset": 7200,
+      "timezone": "SAST",
+      "exchangeTimezoneName": "Africa/Johannesburg",
+      "regularMarketPrice": 67621.0,
+      "regularMarketChangePercent": -0.887,
+      "fulldayPrice": 67621.0,
+      "fulldayChange": -605.0,
+      "fulldayChangePercent": -0.887,
+      "fiftyTwoWeekHigh": 129572.0,
+      "fiftyTwoWeekLow": 65056.0,
+      "regularMarketDayHigh": 67864.0,
+      "regularMarketDayLow": 65056.0,
+      "regularMarketVolume": 1214836,
+      "longName": "Naspers Limited",
+      "shortName": "Naspers Ltd -N-",
+      "chartPreviousClose": 68226.0,
+      "priceHint": 2,
+      "currentTradingPeriod": {
+       "pre": {
+        "timezone": "SAST",
+        "end": 1792652400,
+        "start": 1792652400,
+        "gmtoffset": 7200
+       },
+       "regular": {
+        "timezone": "SAST",
+        "end": 1792681200,
+        "start": 1792652400,
+        "gmtoffset": 7200
+       },
+       "post": {
+        "timezone": "SAST",
+        "end": 1792681200,
+        "start": 1792681200,
+        "gmtoffset": 7200
+       }
+      },
+      "dataGranularity": "1d",
+      "range": "1d",
+      "validRanges": [
+       "1d",
+       "5d",
+       "1mo",
+       "3mo",
+       "6mo",
+       "1y",
+       "2y",
+       "5y",
+       "10y",
+       "ytd",
+       "max"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "td_aapl": {
+  "symbol": "AAPL",
+  "name": "Apple Inc.",
+  "exchange": "NASDAQ",
+  "mic_code": "XNGS",
+  "currency": "USD",
+  "datetime": "2026-10-22",
+  "timestamp": 1792675800,
+  "last_quote_at": 1792677420,
+  "open": "344.89",
+  "high": "347.27",
+  "low": "344.68",
+  "close": "345.49",
+  "volume": "117534",
+  "previous_close": "343.98999",
+  "change": "1.50001",
+  "percent_change": "0.43606204",
+  "average_volume": "35866023",
+  "is_market_open": true,
+  "fifty_two_week": {
+   "low": "243.42000",
+   "high": "348.14999",
+   "low_change": "102.070002",
+   "high_change": "-2.65999",
+   "low_change_percent": "41.93164",
+   "high_change_percent": "-0.76403675",
+   "range": "243.419998 - 348.149994"
+  }
+ },
+ "y_aapl": {
+  "chart": {
+   "result": [
+    {
+     "meta": {
+      "currency": "USD",
+      "symbol": "AAPL",
+      "exchangeName": "NMS",
+      "fullExchangeName": "NasdaqGS",
+      "instrumentType": "EQUITY",
+      "firstTradeDate": 345479400,
+      "regularMarketTime": 1792677456,
+      "hasPrePostMarketData": true,
+      "gmtoffset": -14400,
+      "timezone": "EDT",
+      "exchangeTimezoneName": "America/New_York",
+      "regularMarketPrice": 345.33,
+      "regularMarketChangePercent": 0.39,
+      "fulldayPrice": 345.33,
+      "fulldayChange": 1.34,
+      "fulldayChangePercent": 0.39,
+      "fiftyTwoWeekHigh": 348.15,
+      "fiftyTwoWeekLow": 243.42,
+      "regularMarketDayHigh": 347.28,
+      "regularMarketDayLow": 344.6,
+      "regularMarketVolume": 4299062,
+      "longName": "Apple Inc.",
+      "shortName": "Apple Inc.",
+      "chartPreviousClose": 343.99,
+      "priceHint": 2,
+      "currentTradingPeriod": {
+       "pre": {
+        "timezone": "EDT",
+        "start": 1792656000,
+        "end": 1792675800,
+        "gmtoffset": -14400
+       },
+       "regular": {
+        "timezone": "EDT",
+        "start": 1792675800,
+        "end": 1792699200,
+        "gmtoffset": -14400
+       },
+       "post": {
+        "timezone": "EDT",
+        "start": 1792699200,
+        "end": 1792713600,
+        "gmtoffset": -14400
+       }
+      },
+      "dataGranularity": "1d",
+      "range": "1d",
+      "validRanges": [
+       "1d",
+       "5d",
+       "1mo",
+       "3mo",
+       "6mo",
+       "1y",
+       "2y",
+       "5y",
+       "10y",
+       "ytd",
+       "max"
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

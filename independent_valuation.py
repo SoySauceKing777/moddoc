@@ -91,6 +91,39 @@ def swap_value(inputs):
     return {'value':total,'legs':legs,'annuities':annuities,'method':'Independent DCF arithmetic; shared QuantLib date calendars only'}
 
 
+def norm_cdf(x):
+    """The standard normal distribution function, from math.erf alone."""
+    return (1+math.erf(x/math.sqrt(2)))/2
+
+
+def norm_pdf(x):
+    """The standard normal density."""
+    return math.exp(-x*x/2)/math.sqrt(2*math.pi)
+
+
+def black_partials(phi, forward, strike, stdev, discount):
+    """The partials of V = D phi [F Phi(phi d1) - K Phi(phi d2)] in its OWN variables.
+
+    Every closed-form Greek of every adapter of this family is one of these
+    composed with the derivative of F, D or sigma*sqrt(t) in the adapter's own
+    inputs, so the lognormal algebra is written out once here rather than per
+    adapter. `dstdev` uses the identity F n(d1) = K n(d2), which is what makes
+    the two density terms collapse to one.
+
+    None at a degenerate limit - no volatility, no time left, or a
+    non-positive forward or strike - where the value is a discounted intrinsic
+    payoff and no derivative exists.
+    """
+    if stdev <= 0 or forward <= 0 or strike <= 0: return None
+    d1=(math.log(forward/strike)+stdev*stdev/2)/stdev; d2=d1-stdev
+    value=discount*phi*(forward*norm_cdf(phi*d1)-strike*norm_cdf(phi*d2))
+    return {'value':value,'d1':d1,'d2':d2,
+            'dF':discount*phi*norm_cdf(phi*d1),
+            'dFF':discount*norm_pdf(d1)/(forward*stdev),
+            'dD':value/discount,
+            'dstdev':discount*forward*norm_pdf(d1)}
+
+
 def option_terms(adapter,p):
     """(time to expiry, forward to delivery, discount factor to delivery) of a
     closed-form option, by the adapter's own inputs. Parity and the expiry
@@ -107,6 +140,94 @@ def option_terms(adapter,p):
     return t,forward,d
 
 
+# Adapters whose value is a lognormal closed form, and so has closed-form
+# derivatives. The lattice is here for its continuous limit only: its own
+# value is American and discretised, and the limit is recorded for scale.
+GREEK_ADAPTERS = ('black_scholes_merton','garman_kohlhagen','black_forward','crr_american_futures')
+
+
+def option_greeks(adapter, p):
+    """{measure: the closed-form derivative of this adapter's value in its own
+    input}, under the measure names MEASURES uses.
+
+    A measure with no closed form for this adapter is absent from the result -
+    never a zero standing in for one, which would read as a measured
+    sensitivity of nothing. Empty for an adapter outside this family, and at a
+    degenerate limit where no derivative exists.
+
+    Everything here is `black_partials` composed with the derivative of F, D
+    or sigma*sqrt(t) in the adapter's own inputs. Two compositions are written
+    out already collapsed, because the composed form subtracts two nearly
+    equal terms: see the comments on rho and on the discount-factor
+    sensitivities.
+    """
+    if adapter not in GREEK_ADAPTERS: return {}
+    phi=1 if p.get('option_type')=='call' else -1
+    t=year_fraction(p['valuation_date'],p['expiry_date'],p['day_count'])
+    futures=p.get('premium_style')=='futures_style'
+    if adapter=='crr_american_futures':
+        # option_terms has no branch for the lattice (it holds no discount
+        # factor), so its limit's terms are formed here.
+        forward=p['forward']; d=1.0 if futures else math.exp(-p['risk_free_rate']*t)
+    else:
+        t,forward,d=option_terms(adapter,p)
+    vol=p['volatility']
+    g=black_partials(phi,forward,strike=p['strike'],stdev=vol*math.sqrt(t),discount=d) if t>0 else None
+    if not g: return {}
+    out={'vega':g['dstdev']*math.sqrt(t)}
+    if adapter=='garman_kohlhagen':
+        # Two times, and they are not the same one: t runs to expiry and lives
+        # only inside sigma*sqrt(t) and d1/d2, while td runs to delivery and
+        # lives in both discount factors and so in the forward. Using t for a
+        # rate factor is wrong on any option whose delivery is not its expiry.
+        td=year_fraction(p['valuation_date'],p.get('delivery_date',p['expiry_date']),p['day_count'])
+        factors='domestic_discount_factor' in p
+        p_dom=p['domestic_discount_factor'] if factors else math.exp(-p['domestic_rate']*td)
+        p_for=p['foreign_discount_factor'] if factors else math.exp(-p['foreign_rate']*td)
+        out['delta']=g['dF']*p_for/p_dom
+        out['gamma']=g['dFF']*(p_for/p_dom)**2
+        # dV/dP_dom collapsed: P_dom is in D and in F, and composing gives
+        # V/P_dom - F dV/dF, whose two terms cancel to this.
+        domestic=-phi*p['strike']*norm_cdf(phi*g['d2'])
+        foreign=p['spot']*phi*norm_cdf(phi*g['d1'])
+        if factors:
+            out['domestic_discount_sensitivity']=domestic
+            out['foreign_discount_sensitivity']=foreign
+        else:
+            # Each rate reaches the value only through its own factor, so each
+            # carries td - never t - from dP/dr = -td P.
+            out['rho']=-domestic*td*p_dom
+            out['rho_foreign']=-foreign*td*p_for
+            out['theta']=(-g['dstdev']*vol/(2*math.sqrt(t))
+                          -p['domestic_rate']*phi*p['strike']*p_dom*norm_cdf(phi*g['d2'])
+                          +p['foreign_rate']*p['spot']*p_for*phi*norm_cdf(phi*g['d1']))
+        return out
+    if adapter=='black_scholes_merton':
+        spot,rate,yield_=p['spot'],p['risk_free_rate'],p['dividend_yield']
+        out['delta']=g['dF']*forward/spot                   # dF/dS = F/S
+        out['gamma']=g['dFF']*(forward/spot)**2
+        # dV/dr collapsed. The rate is in BOTH F = S e^{(r-q)t} and D = e^{-rt},
+        # and composing gives t F dV/dF - t V, in which the F Phi(phi d1) terms
+        # cancel against V. Done in floating point that subtraction loses
+        # relative precision wherever F Phi(phi d1) is close to K Phi(phi d2),
+        # so the cancelled result is written directly.
+        out['rho']=phi*p['strike']*t*d*norm_cdf(phi*g['d2'])
+        out['dividend_rho']=-t*spot*out['delta']            # q is in F alone
+        # Advancing the valuation date shortens t, so theta is -dV/dt.
+        out['theta']=-(rate-yield_)*forward*g['dF']+rate*g['value']-g['dstdev']*vol/(2*math.sqrt(t))
+        return out
+    out['delta']=g['dF']                                     # the forward is the input
+    out['gamma']=g['dFF']
+    if adapter=='black_forward':
+        out['discount_factor_sensitivity']=g['dD']
+        return out
+    # The lattice: the rate reaches the value through the discount factor
+    # alone, and not at all when a futures-style premium is margined daily.
+    out['rho']=0.0 if futures else -t*g['value']
+    out['theta']=-g['dstdev']*vol/(2*math.sqrt(t))+(0.0 if futures else p['risk_free_rate']*g['value'])
+    return out
+
+
 def option_value(adapter,p):
     t,forward,d=option_terms(adapter,p)
     sign=1 if p['option_type']=='call' else -1
@@ -114,8 +235,7 @@ def option_value(adapter,p):
     if v==0: result=d*max(sign*(forward-p['strike']),0)
     else:
         d1=(math.log(forward/p['strike'])+v*v/2)/v; d2=d1-v
-        cdf=lambda x: (1+math.erf(x/math.sqrt(2)))/2
-        result=d*sign*(forward*cdf(sign*d1)-p['strike']*cdf(sign*d2))
+        result=d*sign*(forward*norm_cdf(sign*d1)-p['strike']*norm_cdf(sign*d2))
     return {'value':result,'method':'Independent closed-form arithmetic using math.erf'}
 
 
@@ -123,8 +243,7 @@ def black76(phi, forward, strike, stdev, discount):
     """Closed-form Black-76 on a forward; phi is +1 for a call, -1 for a put."""
     if stdev == 0: return discount*max(phi*(forward-strike),0.0)
     d1=(math.log(forward/strike)+stdev*stdev/2)/stdev; d2=d1-stdev
-    cdf=lambda x: (1+math.erf(x/math.sqrt(2)))/2
-    return discount*phi*(forward*cdf(phi*d1)-strike*cdf(phi*d2))
+    return discount*phi*(forward*norm_cdf(phi*d1)-strike*norm_cdf(phi*d2))
 
 
 def tree_value(adapter, p):

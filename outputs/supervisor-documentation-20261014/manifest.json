@@ -1,0 +1,267 @@
+{
+ "built_at": "2026-10-14T09:57:06+00:00",
+ "reviewer": null,
+ "families": [
+  "black_scholes"
+ ],
+ "adapters": [
+  "fixed_float_irs"
+ ],
+ "submissions": [
+  {
+   "workbook": "black_scholes_option.xlsx",
+   "sha256": "ee884b3cf7d5842ad49d872190cb5a641d1816bdf55004f94d28e19b4bec064c",
+   "submission_id": "2002c9d7a0e7474fb59564524134acef",
+   "adapter": "black_scholes_merton",
+   "model": "Black-Scholes-Merton European option with continuous dividend yield",
+   "identity": "established",
+   "reading_check": "confirmed",
+   "identification_usd": 0.0,
+   "outcome": "not documented",
+   "reason": "The analysis outlasted the script's wait (the machine slept mid-run); resubmit to collect it",
+   "elapsed_seconds": 23594
+  },
+  {
+   "workbook": "index_put_option.xlsx",
+   "sha256": "905560e7ddc50d5255b762bb060a9cdfd4d7dc0b0c11933d79faf237875b9fa3",
+   "submission_id": "3331cd0bc69c4e3292d15e18200de42f",
+   "outcome": "not documented",
+   "reason": "The script stopped waiting before the analysis was started (the machine slept mid-run); resubmit",
+   "elapsed_seconds": 394455
+  },
+  {
+   "workbook": "equity_option_book.xlsx",
+   "sha256": "7df1c18c0681ef38741bab99d5f9b1732915c2c702db4dc82e8238237e6f81ad",
+   "submission_id": "8882084f5852495ba9495404c103fceb",
+   "adapter": "black_scholes_merton",
+   "model": "Black-Scholes-Merton (European option, continuous dividend yield)",
+   "identity": "established",
+   "reading_check": "not_checkable",
+   "identification_usd": 0.0,
+   "outcome": "documented",
+   "report_id": "1930d191cdfc44d0a21c2894035d798f",
+   "job_id": "c316e1265c374466804d34897aa67e90",
+   "family": "black_scholes",
+   "currency": "ZAR",
+   "base_status": "passed",
+   "value": 18.07117325803696,
+   "validation": "failed",
+   "counts": {
+    "failed": 2,
+    "passed": 45
+   },
+   "failed": [
+    "workbook_zero_volatility",
+    "case_row_10"
+   ],
+   "blocked": [],
+   "unassessed": [],
+   "documentation": "complete",
+   "documentation_gaps": 0,
+   "tailoring": "tailored",
+   "tailoring_usd": 0.0,
+   "files": {
+    "submission": "Black-Scholes family/equity_option_book/equity_option_book.xlsx",
+    "audit": "Black-Scholes family/equity_option_book/equity_option_book - audit.xlsx",
+    "report": "Black-Scholes family/equity_option_book/equity_option_book - report.pdf"
+   },
+   "elapsed_seconds": 368,
+   "tailoring_reason": null
+  },
+  {
+   "workbook": "valuation_case.xlsx",
+   "sha256": "ca4944be3c2abb9dc546ff3924d12015c6bf40773d472c3eea5e1b1ccad4b130",
+   "submission_id": "f1dc44f6aba640fb81c13c0b3b4ae22e",
+   "adapter": "black_scholes_merton",
+   "model": "Black-Scholes-Merton vanilla option (call/put) with continuous dividend yield",
+   "identity": "established",
+   "reading_check": "confirmed",
+   "identification_usd": 0.0,
+   "outcome": "documented",
+   "report_id": "2c89e8b6c1de4c64866f78af71ebf314",
+   "job_id": "7b2c86e75c48403cbde7c8fc5f182528",
+   "family": "black_scholes",
+   "currency": "ZAR",
+   "base_status": "passed",
+   "value": 7.288586754332127,
+   "validation": "failed",
+   "counts": {
+    "failed": 2,
+    "passed": 36
+   },
+   "failed": [
+    "workbook_at_expiry",
+    "workbook_zero_volatility"
+   ],
+   "blocked": [],
+   "unassessed": [],
+   "documentation": "complete",
+   "documentation_gaps": 0,
+   "tailoring": "tailored",
+   "tailoring_usd": 0.0,
+   "files": {
+    "submission": "Black-Scholes family/valuation_case/valuation_case.xlsx",
+    "audit": "Black-Scholes family/valuation_case/valuation_case - audit.xlsx",
+    "report": "Black-Scholes family/valuation_case/valuation_case - report.pdf"
+   },
+   "elapsed_seconds": 362,
+   "tailoring_reason": null
+  },
+  {
+   "workbook": "usdzar_fx_option_clean.xlsx",
+   "sha256": "182d4d4e7cca5479d03a34fceff987a469e7b274a9fc181f2281874a5c107196",
+   "submission_id": "a1137741b7274e01bd0cf49bcf5fc26f",
+   "adapter": "garman_kohlhagen",
+   "model": "Garman-Kohlhagen FX option (spot form, discount-factor variant)",
+   "identity": "established",
+   "reading_check": "confirmed",
+   "identification_usd": 0.0,
+   "outcome": "documented",
+   "report_id": "308b87538f554798af7500714ae43aae",
+   "job_id": "1c5b7737910346f08dc2799606f9aa9b",
+   "family": "black_scholes",
+   "currency": "ZAR",
+   "base_status": "passed",
+   "value": 0.7681797961172533,
+   "validation": "completed",
+   "counts": {
+    "passed": 31
+   },
+   "failed": [],
+   "blocked": [],
+   "unassessed": [],
+   "documentation": "complete",
+   "documentation_gaps": 0,
+   "tailoring": "tailored",
+   "tailoring_usd": 0.0,
+   "files": {
+    "submission": "Black-Scholes family/usdzar_fx_option_clean/usdzar_fx_option_clean.xlsx",
+    "audit": "Black-Scholes family/usdzar_fx_option_clean/usdzar_fx_option_clean - audit.xlsx",
+    "report": "Black-Scholes family/usdzar_fx_option_clean/usdzar_fx_option_clean - report.pdf"
+   },
+   "elapsed_seconds": 62,
+   "tailoring_reason": null
+  },
+  {
+   "workbook": "usdzar_fx_option.xlsx",
+   "sha256": "ccaa699dea108132a8dda212d1f8466b8854ddfb9013ef4978532331f7e91152",
+   "submission_id": "23aefafae9864301becac7f0d8f3eef1",
+   "adapter": "black_forward",
+   "model": "Black's formula on a forward FX rate (discounted with the domestic discount factor)",
+   "identity": "established",
+   "reading_check": "confirmed",
+   "identification_usd": 0.0,
+   "outcome": "documented",
+   "report_id": "84e697e814524d73a784b94dc202bbcd",
+   "job_id": "a8e645a1967b46d9a9d618218fcea175",
+   "family": "black_scholes",
+   "currency": "ZAR",
+   "base_status": "passed",
+   "value": 0.7681797961172704,
+   "validation": "failed",
+   "counts": {
+    "failed": 2,
+    "passed": 26,
+    "unassessed": 1
+   },
+   "failed": [
+    "workbook_delta",
+    "workbook_vega"
+   ],
+   "blocked": [],
+   "unassessed": [
+    "workbook_scenario_coverage"
+   ],
+   "documentation": "complete",
+   "documentation_gaps": 0,
+   "tailoring": "tailored",
+   "tailoring_usd": 0.0,
+   "files": {
+    "submission": "Black-Scholes family/usdzar_fx_option/usdzar_fx_option.xlsx",
+    "audit": "Black-Scholes family/usdzar_fx_option/usdzar_fx_option - audit.xlsx",
+    "report": "Black-Scholes family/usdzar_fx_option/usdzar_fx_option - report.pdf"
+   },
+   "elapsed_seconds": 48,
+   "tailoring_reason": null
+  },
+  {
+   "workbook": "valuation_case_02.xlsx",
+   "sha256": "a917aa23edc167f2eb81ffee4f7f97fd6ee8be688f144c9edba6793df057381e",
+   "submission_id": "9f677350b4f345b0b9889c60ec37c77c",
+   "adapter": null,
+   "model": null,
+   "identity": "none",
+   "reading_check": "not_checkable",
+   "identification_usd": 0.0,
+   "outcome": "not documented",
+   "reason": "Identification did not run: Inference agent unavailable (ResultError: Claude Code returned an error result: Failed to authenticate: OAuth session expired and could not be refreshed (exit code: 1))",
+   "elapsed_seconds": 7
+  },
+  {
+   "workbook": "zar_interest_rate_swap.xlsx",
+   "sha256": "542680e2a61dbc710d6546c4e5a0033161f8b80a87076622fe46dbb9901d0b75",
+   "submission_id": "c81990bdd7da448f92dc7da4bf81efed",
+   "adapter": "fixed_float_irs",
+   "model": "Single-curve fixed/floating interest-rate swap (par-swap valuation, forwards implied from a NACA zero curve)",
+   "identity": "established",
+   "reading_check": "incomplete",
+   "identification_usd": 0.0,
+   "outcome": "held for review",
+   "reason": "The reading check is incomplete: discount_curve: both discount factors and zero rates are mapped; keep one; legs[1].forward_curve: both discount factors and zero rates are mapped; keep one; discount_curve.interpolation: expected log_linear_discount; legs[1].forward_curve.day_count: expected Actual365Fixed, Actual360, Thirty360BondBasis; legs[1].forward_curve.interpolation: expected log_linear_discount. 4 alternative reading(s) are offered in the workbench thread",
+   "elapsed_seconds": 23
+  },
+  {
+   "workbook": "interest_rate_swap.xlsx",
+   "sha256": "57e4c5bcab11872b7e4ab84b0370ab3adbcd9f56913ae5a74c585b6d454db5a8",
+   "submission_id": "0f34bb227468468d9f6c684c8ba27121",
+   "adapter": "fixed_float_irs",
+   "model": "Single-curve fixed/floating interest-rate swap (par-rate / annuity / PV01 / DV01 analytics)",
+   "identity": "established",
+   "reading_check": "confirmed",
+   "identification_usd": 0.0,
+   "outcome": "documented",
+   "report_id": "dc263c0cc11147ed8536d739436a4f00",
+   "job_id": "382a52d7f9f24d9d9e146d69e8bf518f",
+   "family": "interest_rate_swap",
+   "currency": "USD",
+   "base_status": "passed",
+   "value": 39721.221048772335,
+   "validation": "partial",
+   "counts": {
+    "passed": 62,
+    "unassessed": 3
+   },
+   "failed": [],
+   "blocked": [],
+   "unassessed": [
+    "unstated_conventions",
+    "workbook_scenario_coverage",
+    "valuation_date_fixing"
+   ],
+   "documentation": "complete",
+   "documentation_gaps": 0,
+   "tailoring": "unavailable",
+   "tailoring_usd": 0.0,
+   "files": {
+    "submission": "Vanilla interest rate swaps/interest_rate_swap/interest_rate_swap.xlsx",
+    "audit": "Vanilla interest rate swaps/interest_rate_swap/interest_rate_swap - audit.xlsx",
+    "report": "Vanilla interest rate swaps/interest_rate_swap/interest_rate_swap - report.pdf"
+   },
+   "elapsed_seconds": 85,
+   "tailoring_reason": "Claude Code returned an error result: Failed to authenticate: OAuth session expired and could not be refreshed (exit code: 1) (each of the 4 parts)"
+  },
+  {
+   "workbook": "valuation_case_03.xlsx",
+   "sha256": "dd7029766be214e709f2bda0ac4c8b9e170a73b254f8e554778fa3463229854c",
+   "submission_id": "6ba95e00eb144e4a978763207ded18db",
+   "adapter": null,
+   "model": null,
+   "identity": "none",
+   "reading_check": "not_checkable",
+   "identification_usd": 0.0,
+   "outcome": "not documented",
+   "reason": "Identification did not run: Inference agent unavailable (ResultError: Claude Code returned an error result: Failed to authenticate: OAuth session expired and could not be refreshed (exit code: 1))",
+   "elapsed_seconds": 4
+  }
+ ]
+}

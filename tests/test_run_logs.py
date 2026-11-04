@@ -154,3 +154,11 @@ def test_the_log_downloads_from_the_api(tmp_path, monkeypatch):
     handler = FileHandler("/api/workflow/thread/nope/log")
     workflow_api.handle(handler, "GET")
     assert handler.response[0] == 404
+
+
+def test_naming_todays_market_is_logged_with_who_named_it(flow, tmp_path):
+    submission = flow.upload("model.xlsx", workbook_bytes(tmp_path))
+    flow._note(submission["id"], "live_market", "A Reviewer", "Test every validation on the live market: spot NPN.JO",
+               series={"spot": "NPN.JO"})
+    text = run_logs.markdown(run_logs.collect(flow.store, submission["id"], artifacts=flow.artifacts))
+    assert "The live market series — A Reviewer" in text and "> Test every validation on the live market: spot NPN.JO" in text

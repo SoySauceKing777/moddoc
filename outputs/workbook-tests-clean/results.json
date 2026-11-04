@@ -1,0 +1,613 @@
+{
+ "reviewer": "Claude (test run for Tafara Kanyemba)",
+ "spend_usd": 0.86,
+ "results": [
+  {
+   "file": "c01_bsm_european_put.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "3c3dfb9ab7ee45e8a67e06a322dae392",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton European option (put, with dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.0585826,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "a560618b2ab54fa8a2333d21b6b38541",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "uncalculated",
+   "counts": {
+    "not_applicable": 1,
+    "not_calculated": 2,
+    "passed": 41
+   },
+   "base_status": "passed",
+   "base_value": 10.784305752770653,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Pricing!E7 is #DIV/0!; the framework's value here is 5",
+    "Scenarios not calculated: The workbook could not calculate zero volatility: The workbook's value in Pricing!E7 is #DIV/0!; the framework's value here is 1.875847633",
+    "Workbook content: Pricing!B10 holds the option type ('put'), but Pricing!E7 does not read it: the workbook implements that branch whatever the cell says.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 421.8,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c02_bsm_two_year_call.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "2f36d27273c14a488130b5a8bb9dc207",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton equity call option (continuous dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.0903368,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "94c3f1ef7fed4b05b60a9e0835b7fc1b",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "uncalculated",
+   "counts": {
+    "not_applicable": 1,
+    "not_calculated": 2,
+    "passed": 41
+   },
+   "base_status": "passed",
+   "base_value": 35.53052455946175,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Valuation!E7 is #DIV/0!; the framework's value here is 10",
+    "Scenarios not calculated: The workbook could not calculate zero volatility: The workbook's value in Valuation!E7 is #DIV/0!; the framework's value here is 21.07776802",
+    "Workbook content: Valuation!B10 holds the option type ('call'), but Valuation!E7 does not read it: the workbook implements that branch whatever the cell says.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 442.4,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c03_bsm_put_no_dividend.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "fb6c8c394f0a4e78b5babbb08e155c60",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_merton",
+   "model_name": "Black-Scholes-Merton European put (equity, continuous dividend yield)",
+   "inference_error": null,
+   "cost_usd": 0.0697196,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "b75afec5c4c5410b9817352c8667dc05",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "uncalculated",
+   "counts": {
+    "not_applicable": 1,
+    "not_calculated": 2,
+    "passed": 41
+   },
+   "base_status": "passed",
+   "base_value": 3.435408850173831,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Sheet1!E7 is #DIV/0!; the framework's value here is 0",
+    "Scenarios not calculated: The workbook could not calculate zero volatility: The workbook's value in Sheet1!E7 is #DIV/0!; the framework's value here is 0",
+    "Workbook content: Sheet1!B10 holds the option type ('put'), but Sheet1!E7 does not read it: the workbook implements that branch whatever the cell says.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 409.4,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c04_bsm_short_dated_high_vol_call.xlsx",
+   "error": "analysis refused: Identification did not run: Inference agent unavailable (ResultError: Claude Code returned an error result: Reached maximum number of turns (3) (exit code: 1)). Retry identification (with a larger budget if it ran out); nothing about the workbook was decided.",
+   "note": null,
+   "submission_id": "a1459966360b4ae5b69228e2100ba740",
+   "state": "needs_review",
+   "identity_basis": "none",
+   "adapter": null,
+   "model_name": null,
+   "inference_error": "Inference agent unavailable (ResultError: Claude Code returned an error result: Reached maximum number of turns (3) (exit code: 1))",
+   "cost_usd": null,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Inference agent unavailable (ResultError: Claude Code returned an error result: Reached maximum number of turns (3) (exit code: 1))",
+    "Model identity requires review",
+    "No executable adapter selected"
+   ],
+   "unresolved": [
+    "Inference agent unavailable (ResultError: Claude Code returned an error result: Reached maximum number of turns (3) (exit code: 1))"
+   ],
+   "rejected_mappings": [],
+   "elapsed": 149.2,
+   "verdict": {
+    "adapter": false,
+    "priced": false,
+    "clean": false,
+    "value": false
+   },
+   "ok": false
+  },
+  {
+   "file": "c05_black76_forward_call.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "148db63b1e6a4ae6ab9fb90c028e3d2a",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_forward",
+   "model_name": "Black 76 (Forward) Option Pricing Model",
+   "inference_error": null,
+   "cost_usd": 0.11144420000000001,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "a169e06efaa949a29ae616f9212a6b7a",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "uncalculated",
+   "counts": {
+    "not_applicable": 3,
+    "not_calculated": 2,
+    "passed": 28
+   },
+   "base_status": "passed",
+   "base_value": 8.790726244109749,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Forward option!E7 is #DIV/0!; the framework's value here is 1.94",
+    "Scenarios not calculated: The workbook could not calculate zero volatility: The workbook's value in Forward option!E7 is #DIV/0!; the framework's value here is 1.94",
+    "Workbook content: Forward option!B10 holds the option type ('call'), but Forward option!E7 does not read it: the workbook implements that branch whatever the cell says.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 353.3,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c06_black76_forward_put.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "966db45c2f404178bb466b34aacedfff",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_forward",
+   "model_name": "Black-76 (forward) option model",
+   "inference_error": null,
+   "cost_usd": 0.0392716,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "00a785a91e6440658023b7774538c726",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "uncalculated",
+   "counts": {
+    "not_applicable": 3,
+    "not_calculated": 2,
+    "passed": 28
+   },
+   "base_status": "passed",
+   "base_value": 9.013807996388415,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Forward option!E7 is #DIV/0!; the framework's value here is 4.4325",
+    "Scenarios not calculated: The workbook could not calculate zero volatility: The workbook's value in Forward option!E7 is #DIV/0!; the framework's value here is 4.4325",
+    "Workbook content: Forward option!B10 holds the option type ('put'), but Forward option!E7 does not read it: the workbook implements that branch whatever the cell says.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 437.5,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c07_fx_usdzar_call.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "3f9cb665558f4ec38fe852942fa67b6f",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_forward",
+   "model_name": "Black-76 forward option formula (on an FX outright forward derived by covered interest parity)",
+   "inference_error": null,
+   "cost_usd": 0.0893776,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: forward"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "062e6faf1e13432eacb76e55f796e0ee",
+   "pdf": false,
+   "pdf_error": null,
+   "assessment": "withheld",
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 2,
+    "passed": 2,
+    "unassessed": 1
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: forward",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: forward",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "Expected Complete typed pricing inputs; observed Missing input: forward"
+    },
+    {
+     "id": "reading_rebuild",
+     "reason": "The reading did not reproduce the workbook - the reading could not be priced: Missing input: forward - and was validated under Claude (test run for Tafara Kanyemba)'s name regardless."
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "volatility_up_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "volatility_down_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "zero_volatility_repricing",
+     "reason": "Missing input: forward"
+    }
+   ],
+   "gaps": [
+    "Missing input: forward"
+   ],
+   "content_basis": "implemented",
+   "assessment_reasons": [
+    "No valuation could be produced: Missing input: forward"
+   ],
+   "register": [],
+   "elapsed": 56.8,
+   "verdict": {
+    "adapter": false,
+    "priced": false,
+    "clean": false,
+    "value": false
+   },
+   "ok": false
+  },
+  {
+   "file": "c08_fx_eurusd_put.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "0a572fb36f274fd5b43b3efc99c3ac49",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_forward",
+   "model_name": "Black-76 forward FX option (Black model on outright forward)",
+   "inference_error": null,
+   "cost_usd": 0.14860839999999997,
+   "cached": false,
+   "pricing_readiness": "blocked",
+   "pricing_blockers": [
+    "Missing input: forward"
+   ],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "733ccc5e2b26410ea4fb28fd9ad4181d",
+   "pdf": false,
+   "pdf_error": null,
+   "assessment": "withheld",
+   "validation_state": "failed",
+   "counts": {
+    "blocked": 15,
+    "failed": 2,
+    "passed": 2
+   },
+   "base_status": "blocked",
+   "base_value": null,
+   "base_reason": "Missing input: forward",
+   "excel_status": "blocked",
+   "excel_reason": "Missing input: forward",
+   "independent_status": "blocked",
+   "failed": [
+    {
+     "id": "input_completeness",
+     "reason": "Expected Complete typed pricing inputs; observed Missing input: forward"
+    },
+    {
+     "id": "reading_rebuild",
+     "reason": "The reading did not reproduce the workbook - the reading could not be priced: Missing input: forward - and was validated under Claude (test run for Tafara Kanyemba)'s name regardless."
+    }
+   ],
+   "blocked": [
+    {
+     "id": "base_valuation",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "independent_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "workbook_recalculation",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "volatility_up_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "volatility_down_repricing",
+     "reason": "Missing input: forward"
+    },
+    {
+     "id": "zero_volatility_repricing",
+     "reason": "Missing input: forward"
+    }
+   ],
+   "gaps": [
+    "Missing input: forward"
+   ],
+   "content_basis": "implemented",
+   "assessment_reasons": [
+    "No valuation could be produced: Missing input: forward"
+   ],
+   "register": [],
+   "elapsed": 85.2,
+   "verdict": {
+    "adapter": false,
+    "priced": false,
+    "clean": false,
+    "value": false
+   },
+   "ok": false
+  },
+  {
+   "file": "c09_digital_cash_call.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "804b0c22c79b44209dff06b136f42289",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "black_scholes_cash_digital",
+   "model_name": "Black-Scholes cash-or-nothing digital call",
+   "inference_error": null,
+   "cost_usd": 0.0655486,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "3ab4fd6fb51c4b0eb440ef1948787c57",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "partial",
+   "counts": {
+    "blocked": 1,
+    "not_applicable": 1,
+    "not_calculated": 1,
+    "passed": 37,
+    "unassessed": 1
+   },
+   "base_status": "passed",
+   "base_value": 5.895770546434048,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "blocked",
+   "failed": [],
+   "blocked": [
+    {
+     "id": "independent_repricing",
+     "reason": "Recipe adapters are cross-checked in the pricing worker by a QuantLib engine of a different numerical class; no pure-Python method is registered for this recipe"
+    }
+   ],
+   "gaps": [],
+   "content_basis": "recipe",
+   "assessment_reasons": [],
+   "register": [
+    "Tests not run: 1 test(s) not run (independent_repricing): Recipe adapters are cross-checked in the pricing worker by a QuantLib engine of a different numerical class; no pure-Python method is registered for this recipe",
+    "Tests not settled: workbook_scenario_coverage: 12 of 14 scenarios were recalculated in the workbook. Not run in the workbook - beyond the limit of 12 workbook recalculations a run (QM_WORKBOOK_SCENARIOS): volatility_down, volatility_zero.",
+    "Scenarios not calculated: The workbook could not calculate at expiry: The workbook's value in Binary!E6 is #DIV/0!; the framework's value here is 0",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 277.9,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": true,
+    "value": true
+   },
+   "ok": true
+  },
+  {
+   "file": "c10_futures_tree_european_call_40.xlsx",
+   "error": null,
+   "note": null,
+   "submission_id": "742b0936de5d416da3abf6ba4ed877ba",
+   "state": "identified",
+   "identity_basis": "established",
+   "adapter": "crr_american_futures",
+   "model_name": "Cox-Ross-Rubinstein (CRR) binomial tree on a futures price, European/American toggle, upfront premium style, no terminal smoothing",
+   "inference_error": null,
+   "cost_usd": 0.1913736,
+   "cached": false,
+   "pricing_readiness": "ready",
+   "pricing_blockers": [],
+   "unresolved": [],
+   "rejected_mappings": [],
+   "job_state": "completed",
+   "job_error": null,
+   "report_id": "16b92c98be7c4a3db04001d8b416da87",
+   "pdf": true,
+   "pdf_error": null,
+   "assessment": "issued",
+   "validation_state": "failed",
+   "counts": {
+    "failed": 2,
+    "not_applicable": 2,
+    "not_calculated": 1,
+    "passed": 45,
+    "unassessed": 1
+   },
+   "base_status": "passed",
+   "base_value": 9.296981846215203,
+   "base_reason": "",
+   "excel_status": "passed",
+   "excel_reason": "",
+   "independent_status": "passed",
+   "failed": [
+    {
+     "id": "workbook_european_steps_2n",
+     "reason": "Observed 7.637697438 against 9.326077805: a difference of 1.69, beyond the policy (absolute 1e-06, relative 1e-10)"
+    },
+    {
+     "id": "workbook_european_steps_4n",
+     "reason": "Observed 6.439347315 against 9.314218025: a difference of 2.87, beyond the policy (absolute 1e-06, relative 1e-10)"
+    }
+   ],
+   "blocked": [],
+   "gaps": [],
+   "content_basis": "implemented",
+   "assessment_reasons": [],
+   "register": [
+    "Tests not settled: workbook_scenario_coverage: 12 of 14 scenarios were recalculated in the workbook. Not run in the workbook - premium_style: the cell holds 'upfront', and how the workbook spells 'futures_style' is not shown: futures_american, futures_european. The workbook implements one branch only, so…",
+    "Scenarios not calculated: The workbook could not calculate intrinsic at expiry: The workbook's value in Inputs!B30 is #DIV/0!; the framework's value here is 5",
+    "Workbook content: Inputs!B15 holds the terminal smoothing ('none'), but Inputs!B30 does not read it: the workbook implements that branch whatever the cell says.",
+    "Documentation: The independent review of the write-up did not complete (TimeoutError); its statements stand unreviewed.",
+    "Governance: No model owner is recorded and no approval is granted; this report tests numerical consistency only."
+   ],
+   "elapsed": 526.8,
+   "verdict": {
+    "adapter": true,
+    "priced": true,
+    "clean": false,
+    "value": true
+   },
+   "ok": false
+  }
+ ]
+}

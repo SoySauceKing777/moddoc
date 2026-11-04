@@ -490,7 +490,7 @@ def test_the_implementation_list_follows_the_imports():
 def test_recorded_values_print_as_text_not_as_dumps():
     assert display(1e-10) == "1e-10" and display(0.0) == "0.00000000" and display(1234.5) == "1,234.50000000"
     assert display({"currency": "ZAR", "unit": "currency"}) == "currency: ZAR; unit: currency"
-    assert display(["a", "b"]) == "a, b" and display([]) == "None" and display({}) == "None"
+    assert display(["a", "b"]) == "a, b" and display([]) == "None found" and display({}) == "Not recorded"
     assert display(list(range(20))) == "20 values, from 0 to 19"
 
 
@@ -669,6 +669,9 @@ def test_numbers_and_cells_are_read_the_way_they_are_written():
     assert dr.check_text("It pays 17/32 of the rate.", ["a"], facts) == ["states 17, which the run record does not hold",
                                                                           "states 32, which the run record does not hold"]
     assert "on a sheet the run did not record" in dr.check_text("See DiscountCurve!D4.", ["a"], facts)[0]
+    # A digest in a test's evidence once overflowed the reader and held a run's documentation.
+    assert tokens("67e69551eac6af472b5510df5d252e3f737d40a5872b6d83") == []
+    assert dr._numbers({"input_sha256": "0e400", "value": 4.25}) == [4.25]
 
 
 def test_a_family_of_tests_with_two_outcomes_is_two_facts(swap):

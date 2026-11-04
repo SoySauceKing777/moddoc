@@ -152,6 +152,95 @@ def test_a_fault_on_a_branch_the_base_case_never_takes_is_found():
     assert tests["workbook_option_type_put"]["status"] == "failed" and validation["state"] == "failed"
 
 
+def traced(sub, *cells):
+    """The submission with a complete trace of the cells its value reads."""
+    sub["output_dependencies"] = [{"sheet": s, "cell": c} for s, c in (x.split("!") for x in ("Pricing!B25",) + cells)]
+    sub["trace_truncations"] = []
+    return sub
+
+
+def test_a_choice_the_value_reads_is_tested_on_both_branches():
+    def wrong_put(values, out):
+        return {**out, "value": out["value"] + 1.0} if values["option_type"] == "put" else out
+    validation = mv.run_validation(traced(option_submission(), "Inputs!B8"), execute_excel=workbook(wrong_put), workbook_scenarios=True)
+    assert by_id(validation)["workbook_option_type_put"]["status"] == "failed"
+
+
+def test_a_workbook_built_for_one_branch_is_not_asked_for_the_other():
+    """A call-only formula beside an 'Option type' cell nothing reads: the put
+    is never written into the workbook, and that is said, not failed."""
+    excel = workbook()
+    validation = mv.run_validation(traced(option_submission()), execute_excel=excel, workbook_scenarios=True)
+    tests = by_id(validation)
+    assert "workbook_option_type_put" not in tests
+    assert all(call["option_type"] == "call" for call in excel.calls)
+    coverage = tests["workbook_scenario_coverage"]
+    assert coverage["status"] == "passed" and coverage["evidence"]["one_branch"] == ["option_type_put"]
+    assert "one branch only, so it was not run under option_type_put" in coverage["reason"]
+    assert "Pricing!B25 does not read Inputs!B8, which holds 'Call'" in coverage["reason"]
+    # The framework still prices the other branch for its own checks.
+    assert tests["option_type_put_repricing"]["status"] == "passed" and tests["put_call_parity"]["status"] == "passed"
+    assert validation["state"] == "completed"
+
+
+def test_a_choice_no_input_cell_holds_is_not_asked_of_the_workbook():
+    sub = option_submission()
+    sub["specification"]["provenance"]["option_type"] = {"status": "inferred", "value": "call", "sheet": "Pricing", "cell": "B25",
+                                                         "reason": "The value formula prices a call"}
+    tests = by_id(mv.run_validation(sub, execute_excel=workbook(), workbook_scenarios=True))
+    coverage = tests["workbook_scenario_coverage"]
+    assert "workbook_option_type_put" not in tests and coverage["status"] == "passed"
+    assert "no input cell holds the option type, read from Pricing!B25" in coverage["reason"]
+    assert coverage["evidence"]["inert_cells"] == []
+
+
+def test_nothing_is_concluded_from_a_trace_cut_short():
+    sub = traced(option_submission())
+    sub["trace_truncations"] = ["The trace stopped after 5000 cells"]
+    assert by_id(mv.run_validation(sub, execute_excel=workbook(), workbook_scenarios=True))["workbook_option_type_put"]["status"] == "passed"
+
+
+def test_a_limit_the_workbook_could_not_calculate_is_reported_as_that_not_as_a_failure():
+    """At expiry and at zero volatility a closed form's sigma*sqrt(T) is zero. A
+    workbook with no guard there gives no value: it could not calculate the
+    case, which the framework did. That is said as such, not as a wrong price."""
+    def unguarded(values, out):
+        if values["volatility"] == 0 or values["expiry_date"] == values["valuation_date"]:
+            raise we.WorkbookNoValue("The workbook's value in Pricing!B25 is #DIV/0!")
+        return out
+    validation = mv.run_validation(option_submission(), execute_excel=workbook(unguarded), workbook_scenarios=True)
+    tests = by_id(validation)
+    assert validation["state"] == "uncalculated" and validation["counts"].get("failed", 0) == 0
+    for key in ("at_expiry", "zero_volatility"):
+        test, framework = tests["workbook_" + key], validation["outputs"][key]["value"]
+        assert test["status"] == "not_calculated" and test["evidence"]["framework_value"] == framework
+        assert f"#DIV/0!; the framework's value here is {framework:.10g}" in test["reason"]
+    assert tests["intrinsic_at_expiry"]["status"] == "passed" and tests["zero_volatility_limit"]["status"] == "passed"
+
+
+def test_no_value_is_still_a_failure_inside_the_model_and_a_wrong_value_at_a_limit_is_one():
+    def no_value_off_the_base_spot(values, out):
+        if values["spot"] != BSM["spot"]: raise we.WorkbookNoValue("The workbook's value in Pricing!B25 is #VALUE!")
+        return out
+    def wrong_at_expiry(values, out):
+        return {**out, "value": out["value"] + 1.0} if values["expiry_date"] == values["valuation_date"] else out
+    def crash_at_expiry(values, out):
+        if values["expiry_date"] == values["valuation_date"]: raise RuntimeError("Excel could not open the workbook")
+        return out
+    for fault, key in ((no_value_off_the_base_spot, "spot_up"), (wrong_at_expiry, "at_expiry"), (crash_at_expiry, "at_expiry")):
+        validation = mv.run_validation(option_submission(), execute_excel=workbook(fault), workbook_scenarios=True)
+        assert by_id(validation)["workbook_" + key]["status"] == "failed" and validation["state"] == "failed", fault.__name__
+
+
+def test_a_trade_at_the_limit_itself_is_still_a_failure():
+    """Then the workbook cannot value the submitted trade at all: that is not a scenario."""
+    def unguarded(values, out):
+        if values["volatility"] == 0: raise we.WorkbookNoValue("The workbook's value in Pricing!B25 is #DIV/0!")
+        return out
+    validation = mv.run_validation(option_submission(volatility=0.0), execute_excel=workbook(unguarded), workbook_scenarios=True)
+    assert by_id(validation)["workbook_recalculation"]["status"] == "failed" and validation["state"] == "failed"
+
+
 def test_a_scenario_the_workbook_cannot_be_given_is_named_not_skipped():
     validation = mv.run_validation(option_submission(), execute_excel=workbook(refuse=("dividend_yield",)), workbook_scenarios=True)
     tests = by_id(validation)
@@ -330,6 +419,38 @@ def test_theta_is_not_formed_where_the_model_holds_a_discount_factor_fixed():
     assert tests[0]["status"] == "unassessed" and "discount_factor" in tests[0]["reason"]
 
 
+@pytest.mark.parametrize("asof", ["2026-02-27", "2026-03-30", "2026-03-31"])
+def test_theta_is_not_formed_where_the_day_count_is_uneven_either_side_of_today(asof):
+    """A day count that counts months rather than days is a step function of
+    the calendar, so a day either side of the valuation date is not always the
+    same fraction of a year on both sides. Under Thirty360BondBasis 2026-03-30
+    has no width at all on its forward side, 2026-03-31 none on its back side,
+    and 2026-02-27 spans twice as much two days forward as two days back. A
+    difference over an uneven grid carries a first-order error whatever it is
+    divided by, so theta is reported as not validated rather than averaged.
+    """
+    p = {**BSM, "day_count": "Thirty360BondBasis", "valuation_date": asof, "expiry_date": "2027-04-16"}
+    tests = mv.measure_tests("black_scholes_merton", p, {"theta": {"sheet": "P", "cell": "B36"}},
+                             {"theta": -0.1}, {"value": option_value("black_scholes_merton", p)["value"]}, True)
+    assert tests[0]["status"] == "unassessed", tests[0]
+    assert "does not span the same fraction of a year either side" in tests[0]["reason"]
+    assert "Thirty360BondBasis" in tests[0]["reason"]
+
+
+def test_theta_is_extrapolated_over_the_steps_actually_taken():
+    """The two estimates are combined by their own half-widths, not by assuming
+    the second step is twice the first. On an even day count it doubles and the
+    weights are the familiar (4*one - two)/3; the generalised form has to agree
+    with the closed form either way, which is what this holds.
+    """
+    p = {**BSM, "day_count": "Thirty360BondBasis", "valuation_date": "2026-06-15", "expiry_date": "2027-04-16"}
+    tests = mv.measure_tests("black_scholes_merton", p, {"theta": {"sheet": "P", "cell": "B36"}},
+                             {"theta": bsm_theta_per_year(p)}, {"value": option_value("black_scholes_merton", p)["value"]}, True)
+    assert tests[0]["status"] == "passed", tests[0]["reason"]
+    # The reported step is the half-width, as it is for every other measure.
+    assert tests[0]["evidence"]["bump"] == pytest.approx(1 / 360, rel=1e-12)
+
+
 def test_a_theta_two_days_from_expiry_is_not_judged():
     p = {**BSM, "expiry_date": "2026-10-14"}
     tests = mv.measure_tests("black_scholes_merton", p, {"theta": {"sheet": "P", "cell": "B36"}}, {"theta": -0.1}, {"value": 12.0}, True)
@@ -409,3 +530,102 @@ def test_a_choice_flip_that_repeats_a_scenario_is_not_added_twice():
     twin = {**tree, "exercise_style": "european"}
     names = mv._choice_scenarios(tree, lambda key, values: None, {mv.digest(twin)})
     assert "exercise_style_european" not in names and "option_type_put" in names
+
+
+# ---------------------------------------------------------------------------
+# The live market: the trade valued again on a live snapshot (live_market.py),
+# in the workbook too - but only once it has reproduced the framework.
+# ---------------------------------------------------------------------------
+
+import assessment
+from independent_valuation import option_value as _option_value
+
+LIVE_INPUTS = {**BSM, "valuation_date": "2026-10-22", "spot": 318.2, "risk_free_rate": 0.0721}
+
+
+def live_plan(state="ready", reason=None, inputs=LIVE_INPUTS):
+    return {"state": state, "reason": reason, "inputs": dict(inputs) if state == "ready" else None,
+            "record": {"version": "live-market.v1", "state": state, "reason": reason, "market_date": "2026-10-22",
+                       "series": {"spot": "NPN.JO", "rate": "zar_jibar_3m", "volatility": "as_booked"},
+                       "snapshot": {"sha256": "a" * 64, "taken_at": "2026-10-22T13:57:00+00:00"},
+                       "inputs": [], "kept_as_booked": [], "refused": []}}
+
+
+def test_todays_market_is_recalculated_in_the_workbook_once_it_reproduces():
+    excel = workbook()
+    validation = mv.run_validation(option_submission(), execute_excel=excel, workbook_scenarios=True, live_market=live_plan())
+    tests = by_id(validation)
+    live = tests["workbook_live_market"]
+    assert live["status"] == "passed" and live["category"] == "live_market"
+    assert tests["live_market_repricing"]["status"] == "passed"
+    # The base first, writing nothing; then the live market, before any other scenario.
+    assert excel.calls[0] == BSM and excel.calls[1] == LIVE_INPUTS
+    record = validation["live_market"]
+    assert record["framework"]["value"] == pytest.approx(_option_value("black_scholes_merton", LIVE_INPUTS)["value"])
+    assert record["workbook"]["status"] == "passed" and record["snapshot"]["sha256"] == "a" * 64
+    assert "live_market" in validation["scenarios"] and record["booked_value"] == pytest.approx(validation["outputs"]["base"]["value"])
+    # The generic scenario loop does not run it again, so its coverage is what it was.
+    plain = by_id(mv.run_validation(option_submission(), execute_excel=workbook(), workbook_scenarios=True))
+    assert tests["workbook_scenario_coverage"]["reason"] == plain["workbook_scenario_coverage"]["reason"]
+
+
+def test_a_workbook_with_a_hard_coded_term_passes_on_its_own_inputs_and_fails_on_todays():
+    stuck = lambda values, out: {**out, "value": greeks({**values, "valuation_date": BSM["valuation_date"]})["value"]}
+    tests = by_id(mv.run_validation(option_submission(), execute_excel=workbook(fault=stuck), workbook_scenarios=True,
+                                    live_market=live_plan()))
+    assert tests["workbook_recalculation"]["status"] == "passed"
+    assert tests["workbook_live_market"]["status"] == "failed" and "beyond the policy" in tests["workbook_live_market"]["reason"]
+
+
+def test_a_workbook_that_does_not_reproduce_is_not_recalculated_on_todays_market():
+    excel = workbook(fault=lambda values, out: {**out, "value": out["value"] + 1.0})
+    tests = by_id(mv.run_validation(option_submission(), execute_excel=excel, workbook_scenarios=True, live_market=live_plan()))
+    assert tests["workbook_recalculation"]["status"] == "failed"
+    live = tests["workbook_live_market"]
+    assert live["status"] == "not_applicable" and "did not first reproduce" in live["reason"]
+    assert LIVE_INPUTS not in excel.calls
+
+
+def test_a_valuation_date_the_workbook_computes_is_not_overwritten():
+    tests = by_id(mv.run_validation(option_submission(), execute_excel=workbook(refuse=("valuation_date",)), workbook_scenarios=True,
+                                    live_market=live_plan()))
+    live = tests["workbook_live_market"]
+    assert live["status"] == "not_applicable" and "cannot be written into the workbook faithfully" in live["reason"]
+
+
+def test_a_feed_that_could_not_say_todays_market_blocks_only_that_test():
+    sub = option_submission()
+    why = ("Live market: no spot for NPN.JO within 5 business days of 2026-10-22: "
+           "values are for another date: yahoo 2026-10-08 (valuation date 2026-10-22)")
+    validation = mv.run_validation(sub, execute_excel=workbook(), workbook_scenarios=True, live_market=live_plan("blocked", why))
+    tests = by_id(validation)
+    assert tests["live_market_inputs"]["status"] == "blocked" and tests["live_market_inputs"]["reason"] == why
+    assert "live_market" not in validation["scenarios"] and "workbook_live_market" not in tests
+    assert validation["live_market"]["state"] == "blocked"
+    # Not the environment: the report is not withheld for it, and the gap says why in one line.
+    assert assessment.withhold_reasons(sub, validation) == []
+    gaps = [g for g in assessment.register(sub, validation, {}) if g["area"] == "Live market"]
+    assert len(gaps) == 1 and gaps[0]["gap"].startswith("Not tested on the live market: no spot for NPN.JO")
+    assert not any("live_market" in g["gap"] for g in assessment.register(sub, validation, {}) if g["area"] == "Tests not run")
+
+
+def test_out_of_excel_time_blocks_todays_market_without_blaming_the_environment():
+    tests = by_id(mv.run_validation(option_submission(), execute_excel=workbook(), workbook_scenarios=True,
+                                    live_market=live_plan(), time_left=lambda: 10.0))
+    live = tests["workbook_live_market"]
+    assert live["status"] == "blocked" and "time this job allows for Excel" in live["reason"]
+    assert not assessment.environment_fault(live)
+
+
+def test_a_run_that_could_not_value_the_trade_says_so_for_todays_market_too():
+    validation = mv.run_validation(option_submission(spot=None), execute_excel=workbook(), live_market=live_plan())
+    tests = by_id(validation)
+    assert tests["live_market_inputs"]["status"] == "not_applicable" and "no valuation ran" in tests["live_market_inputs"]["reason"]
+    assert validation["live_market"]["series"]["spot"] == "NPN.JO"
+
+
+def test_without_named_series_nothing_of_todays_market_is_added():
+    plain = mv.run_validation(option_submission(), execute_excel=workbook(), workbook_scenarios=True)
+    none = mv.run_validation(option_submission(), execute_excel=workbook(), workbook_scenarios=True, live_market=None)
+    assert [t["id"] for t in plain["tests"]] == [t["id"] for t in none["tests"]]
+    assert "live_market" not in none and "live_market" not in none["scenarios"]

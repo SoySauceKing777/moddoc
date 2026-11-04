@@ -32,8 +32,10 @@ p math,td math,li math{font-family:math,'Cambria Math','STIX Two Math',serif;fon
 .math-wide{display:block;max-width:100%;overflow-x:auto;margin:4pt 0;font-size:9.5pt;} .math-wide math{font-size:1em;}
 span.unrendered{font-family:Consolas,monospace;font-size:8.5pt;border-bottom:1pt dotted #bd8c2e;}
 .notice{padding:10pt;background:#fff4da;border-left:3pt solid #bd8c2e;}
-.failed{color:#a12727;font-weight:bold;} .blocked,.partial,.unassessed{color:#825507;font-weight:bold;}
+.failed{color:#a12727;font-weight:bold;} .blocked,.partial,.unassessed,.not_calculated,.uncalculated{color:#825507;font-weight:bold;}
 .passed,.completed{color:#25445b;} .small{font-size:8pt;} .source{font-size:8pt;color:#4d6070;}
+/* Not applicable is neither an outcome nor a gap: muted, never the amber a blocked test carries. */
+.not_applicable{color:#536575;}
 @media screen {body{background:#e9eef2;padding:24px;} main{max-width:900px;margin:auto;background:white;padding:60px;} .section{margin-top:48px;}}
 '''
 
@@ -55,9 +57,9 @@ def display(value):
     """Any recorded value as a reader's text - never a JSON dump."""
     if isinstance(value,float): return number(value)
     if isinstance(value,dict):
-        return '; '.join(f'{k}: {display(v)}' for k,v in value.items()) if value else 'None'
+        return '; '.join(f'{k}: {display(v)}' for k,v in value.items()) if value else 'Not recorded'
     if isinstance(value,(list,tuple)):
-        if not value: return 'None'
+        if not value: return 'None found'
         if len(value)>8 and not any(isinstance(v,(dict,list)) for v in value):
             return f'{len(value)} values, from {display(value[0])} to {display(value[-1])}'
         return (', ' if not any(isinstance(v,(dict,list)) for v in value) else ' | ').join(display(v) for v in value)
@@ -66,6 +68,56 @@ def display(value):
 
 class Html(str):
     """A cell already rendered as HTML; `table` escapes everything else."""
+
+
+# What a test with nothing observed shows, by why nothing was.
+NOT_OBSERVED={'blocked':'Not run','unassessed':'Not settled','not_applicable':'Not applicable',
+              'not_calculated':'No value from the workbook'}
+
+
+def assessment_block(verdict):
+    """At the top of the report: what the run found, and everything it did not establish."""
+    if not verdict: return ''
+    out=''
+    found=verdict.get('findings') or []
+    if found:
+        out+=('<h2>Findings</h2>'+table(['Test','What failed'],[[f['test'],f['reason']] for f in found],[28,72]))
+    gaps=verdict.get('gaps') or []
+    out+='<h2>What this assessment did not establish</h2>'
+    if not [g for g in gaps if g['area']!='Governance']:
+        out+='<p>Nothing is open within the executed test scope.</p>'
+    out+=('<p class="source">Every gap below is a limit of this assessment, not a finding about the workbook: something not looked '
+          'at, not settled, or taken on trust. Each says what would close it.</p>' if gaps else '')
+    if gaps: out+=table(['Area','Not established','To close it'],[[g['area'],g['gap'],g['action']] for g in gaps],[16,56,28])
+    return out
+
+
+def render_note(snapshot, verdict):
+    """The short note that stands where a report was not produced: why, and what to do."""
+    sub=snapshot.get('submission') or {}
+    v=(snapshot.get('run') or {}).get('validation') or {}
+    held=verdict.get('state')=='held'
+    title='Validated - the report is held' if held else 'Not assessed - no report was produced'
+    body=('<p>'+esc(('The validation of this workbook finished, but its report is held, because the documentation was not written '
+                     'for this workbook. The validation is kept; writing the documentation again needs no new validation.')
+                    if held else
+                    'The framework could not say anything about this workbook’s numbers, so it produced no report, no '
+                    'PDF and no audit workbook. Nothing below is a finding about the workbook.')+'</p>')
+    body+=table(['Why','What to do'],[[r['text'],r['action']] for r in verdict.get('reasons') or []],[62,38])
+    if held:
+        counts=', '.join(f'{n} {s}' for s,n in (v.get('counts') or {}).items())
+        base=(v.get('outputs') or {}).get('base') or {}
+        rows=[['Tests',counts or 'none']]+([['Framework value',f"{base['value']:,.8f} {base.get('currency') or ''}".rstrip()]]
+                                           if isinstance(base.get('value'),(int,float)) else [])
+        body+='<h2>What the validation recorded</h2>'+table(['Item','Recorded'],rows,[30,70])+assessment_block(verdict)
+    if verdict.get('legacy'):
+        body+=('<p class="source">This report was written before the framework withheld reports it cannot stand behind; '
+               'the same rule has been applied to its record.</p>')
+    body+=table(['Record','Identifier'],[['Workbook',sub.get('original_name')],['Workbook SHA-256',sub.get('workbook_sha256')],
+                                         ['Report record',snapshot.get('id')],['Validation record',(snapshot.get('run') or {}).get('id')]],[30,70])
+    return ('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>'+CSS+'</style></head><body><main>'
+            '<p class="label muted">MODEL DOCUMENTATION AND VALIDATION</p><h1>'+esc(title)+'</h1><p>'+esc(sub.get('original_name'))
+            +'</p>'+body+'</main></body></html>')
 
 
 def table(headers,rows,widths=None):
@@ -330,6 +382,141 @@ def workbook_said(v, methods):
 # Tests that run on the framework's own pricer, beside which the workbook's
 # outcome under the same scenario is shown where it was recalculated.
 FRAMEWORK_GROUPS=('invariant','boundary','convergence')
+# What a category's tests are, where the heading alone does not say it.
+# Sensitivity is not in FRAMEWORK_GROUPS because that group's preamble says
+# the tests do not run on the workbook, and a workbook_ sensitivity does.
+CATEGORY_PREAMBLE={'sensitivity':
+    "The sensitivities below are the framework's own: each is a central finite difference of its pricer, held against "
+    'the closed-form derivative of the same model where one exists and reported as a size where it does not. A test '
+    "whose name begins workbook_ is the workbook's own figure for that measure, compared with the framework's."}
+
+
+def sensitivity_profile(v):
+    """Section 5's risk profile: the framework's own sensitivities, each as it
+    is quoted, beside the closed form it was held against where the model has
+    one.
+
+    Read from the tests, so nothing here can disagree with section 8. The
+    workbook's own figures are excluded - they are the workbook's, not the
+    model's - and they carry the same evidence key, which is why the prefix is
+    tested rather than the category alone.
+    """
+    rows=[t for t in v['tests']
+          if t['category']=='sensitivity' and not t['id'].startswith('workbook_')
+          and 'framework_per_unit' in (t.get('evidence') or {})]
+    if not rows: return ''
+    out=[]
+    for t in rows:
+        e=t['evidence']
+        reference=e.get('closed_form',e.get('exact_reference',e.get('cross_check_per_unit')))
+        out.append([e.get('measure') or t['id'].removesuffix('_central').removesuffix('_sensitivity').replace('_',' '),
+                    str(e.get('input','')).replace('_',' '),e['framework_per_unit'],
+                    reference if reference is not None else '—',
+                    e.get('difference','—'),e.get('quotation') or '',
+                    Html('<span class="'+esc(t['status'])+'">'+esc(t['status'].replace('_',' ').upper())+'</span>')])
+    return ('<h2>Sensitivities</h2><p>'+esc(
+        "These are the framework's own sensitivities: each is a central finite difference of the framework's pricer "
+        'at the submitted inputs, taken at two step sizes and extrapolated, with the difference’s own uncertainty '
+        'allowed for. Where the model has a closed-form derivative the two are held against each other under the '
+        'sensitivity policy (section 7); where it does not, the figure is reported with the size of its own '
+        'disagreement and no verdict. They are local derivatives at one set of inputs, not a scenario loss and not a '
+        'risk limit.')+'</p>'
+        +table(['Measure','Input moved','Framework','Closed form','Difference','Quoted','Outcome'],out,
+               [15,14,18,17,12,14,10]))
+
+
+def derivations_html(derived):
+    """Section 4's account of what the workbook's own formulas did to produce
+    what the market does not quote, and which method that was where the
+    framework names one.
+
+    Disclosure: no status, no verdict. Where a shape is not named that is said
+    in the row, so an unrecognised derivation reads as unrecognised rather
+    than as absent."""
+    if not derived: return ''
+    out=('<h2>How the workbook derives what the market does not quote</h2><p>'+esc(
+        'A workbook computes some of what it prices from: a discount factor from a zero rate, a factor between two '
+        'curve nodes, a time from two dates. The framework prices from the numbers those formulas produced, so what '
+        'the formulas did is set out here with the cells each one reads. Where the arithmetic matches a method the '
+        'framework names, it is named; where it does not, that is said and the formula stands on its own. Naming a '
+        'method is a description of the workbook, not a test of it - nothing here passes or fails.')+'</p>')
+    stated=derived.get('stated') or {}
+    if stated:
+        from workbook_conventions import CURVE_DESCRIPTIONS
+        out+='<p>'+esc('The workbook states its interpolation: '+'; '.join(
+            f"{path.rsplit('.',1)[0].replace('_',' ')} {CURVE_DESCRIPTIONS.get(value,value)}"
+            for path,value in sorted(stated.items()))+'. What its own cells do is below.')+'</p>'
+    rows=[]
+    for path,entry in sorted((derived.get('inputs') or {}).items()):
+        own=[s for s in entry.get('steps') or [] if s.get('depth')==0]
+        rows.append([path,f"{entry.get('sheet')}!{entry.get('reference')}",
+                     entry.get('method') or Html('<span class="not_applicable">'
+                                                 +esc('not named: '+str(entry.get('unnamed') or ''))+'</span>'),
+                     Html('<code class="cell-formula">'+esc(str((own[0] if own else {}).get('formula') or ''))+'</code>'),
+                     reads_of(own[0] if own else {})])
+    if rows:
+        out+='<h3>Inputs the workbook computed</h3>'
+        out+=table(['Input','Cells','Method','Formula','Reads'],rows,[20,14,22,24,20])
+    behind=derived.get('behind_output') or []
+    if behind:
+        out+='<h3>Methods its own calculation uses</h3>'
+        out+=table(['Method','Convention','Cells','Formula'],
+                   [[e['method'],e.get('convention') or '—',
+                     f"{e['count']} cell(s): "+', '.join(e['cells']),
+                     Html('<code class="cell-formula">'+esc(str(e.get('formula') or ''))+'</code>')]
+                    for e in behind],[26,18,22,34])
+        out+=('<p class="source">'+esc(f"Followed back from the mapped output over {behind[0].get('examined')} formula "
+              'cells. A reference built when Excel calculates, a link into a workbook that was not submitted, and a '
+              "call into the workbook's own macro project cannot be followed from the file.")+'</p>')
+    return out
+
+
+def reads_of(step):
+    """The cells one derivation reads, with the words naming them."""
+    reads=step.get('reads') or []
+    if not reads: return ''
+    return Html('<br>'.join(esc(f"{r['cell']}{' ' + r['label'] if r.get('label') else ''}") for r in reads[:6]))
+
+def live_market_html(live):
+    """Section 5's account of the valuation on the most recent market: which
+    inputs moved and from where, what each side gave, and the snapshot it rests
+    on. The market date is the date the spot belongs to, not the date the
+    snapshot was taken."""
+    snapshot=live.get('snapshot') or {}
+    behind,asked=live.get('market_date_lag_business_days'),live.get('asked_for_date')
+    older=(f" - the newest date any reading used is quoted for, {behind} business day{'s' if behind != 1 else ''} before "
+           f"the {asked} the snapshot was taken for" if behind and asked else '')
+    out=('<h2>At the most recent market</h2><p>'+esc(
+        f"The trade valued again on the market of {live.get('market_date')}{older}: the inputs the reviewer's live series "
+        "quote are moved and the rest kept as booked. The workbook is recalculated at the same inputs only once it has "
+        "reproduced the framework on its own. This tests reproduction at those inputs, not agreement with prices quoted "
+        "in the market.")+'</p>')
+    if live.get('state')!='ready':
+        out+='<p>'+esc(str(live.get('reason') or 'Not run.'))+'</p>'
+    else:
+        def quoted_for(i):
+            lag=i.get('lag_business_days') or 0
+            return (str(i.get('as_of_date') or '')
+                    + (f" ({lag} business day{'s' if lag != 1 else ''} behind)" if lag else ''))
+        rows=[[i['input'],i.get('booked'),i.get('live'),quoted_for(i),
+               '; '.join(str(x) for x in (i.get('source'),i.get('derived')) if x)]
+              for i in live.get('inputs') or []]
+        rows+=[[k['input'],k.get('value'),'As booked','',k.get('why')] for k in live.get('kept_as_booked') or []]
+        out+=table(['Input','As booked','At the market','Quoted for','Source and method'],rows,[15,13,13,16,43])
+        outcome=lambda status: Html('<span class="'+esc(status)+'">'+esc(status.upper())+'</span>') if status else ''
+        framework,independent,workbook=live.get('framework') or {},live.get('independent') or {},live.get('workbook') or {}
+        values=([['Framework (QuantLib)',framework['value'],'']] if 'value' in framework else
+                [['Framework (QuantLib)',framework.get('error') or 'Not valued','']])
+        if independent.get('value') is not None: values.append(['Independent arithmetic',independent['value'],outcome(independent.get('status'))])
+        if workbook: values.append(['Workbook, recalculated in Excel',workbook.get('value') if workbook.get('value') is not None
+                                    else 'Not recalculated',outcome(workbook.get('status'))])
+        if live.get('booked_value') is not None: values.append(['Framework at the booked inputs, for comparison',live['booked_value'],''])
+        out+=table(['Valuation','Value','Outcome'],values,[44,32,24])
+        if workbook.get('reason'): out+='<p class="source">'+esc(workbook['reason'])+'</p>'
+    if snapshot.get('sha256'):
+        out+=('<p class="source">'+esc(f"Snapshot {snapshot['sha256']}, taken {snapshot.get('taken_at')} ({snapshot.get('version')}). "
+                                       "The sources are free, delayed and unofficial; every value names its provider and time.")+'</p>')
+    return out
 
 
 def workbook_counterpart(test, by_id):
@@ -343,7 +530,8 @@ def workbook_counterpart(test, by_id):
         if not key: continue
         twin=by_id.get('workbook_'+key)
         if twin:
-            what=twin['status']+(': '+str(twin['reason']).split('. ')[0] if twin.get('reason') and twin['status']!='passed' else '')
+            status={'not_calculated':'could not be calculated'}.get(twin['status'],twin['status'])
+            what=status+(': '+str(twin['reason']).split('. ')[0] if twin.get('reason') and twin['status']!='passed' else '')
             said.append(f"{key} {what}")
             continue
         why=next((reason for reason,keys in not_run.items() if key in keys),None)
@@ -388,7 +576,11 @@ def _render(snapshot,toc_pages=None):
         technical+='; sections 2, 3 and 6 are the family template, not written for this workbook'
     elif (tailoring.get('parts') or {}).get('failed'):
         technical+='; some statements are the family template, not written for this workbook (see the notice above)'
-    summary=[['Implemented model',d['scope']],['Identity evidence',d['identity']['basis']],
+    from assessment import of_report
+    verdict=of_report(snapshot)
+    summary=([['Assessment','Draft for review: '+verdict['summary']+('' if verdict.get('complete') else ' (listed below)')]]
+             if verdict and verdict['state']=='issued' else [])
+    summary+=[['Implemented model',d['scope']],['Identity evidence',d['identity']['basis']],
              ['Technical documentation',technical],
              ['Documentation basis',{'implemented':'Implemented pricing path','researched':'Source-backed research; no pricing implementation','coverage_gap':'Coverage gap; no established methodology',
                                      'recipe':'Reviewer-approved QuantLib recipe; cross-checked within QuantLib'}.get(d.get('content_basis'),'Implemented pricing path')],
@@ -404,7 +596,9 @@ def _render(snapshot,toc_pages=None):
                                 'none approved at the time' if lessons=='none' else f'version {lessons} (reviewer-approved)'])
     sections[0]=(('<p>'+narrative(d['conclusion'])+'</p>') if d.get('conclusion') else '')+tailoring_notice(tailoring)
     sections[0]+=table(['Assessment','Result'],summary,[35,65])
-    if d['completeness']['gaps']:
+    if verdict and verdict['state']=='issued':
+        sections[0]+=assessment_block(verdict)
+    elif d['completeness']['gaps']:
         sections[0]+='<div class="notice">Documentation remains partial because the following information is unresolved: '+esc('; '.join(d['completeness']['gaps']))+'</div>'
     scope=str(d.get('scope') or '')
     sections[1]=paras([d['purpose']])+('<p>'+esc('Implemented model: '+scope+('' if scope.endswith('.') else '.'))+'</p>' if scope else '')
@@ -571,6 +765,12 @@ def _render(snapshot,toc_pages=None):
             quoted=(quoted+'; ' if quoted else '')+f"compared with the framework\u2019s value times {factor:g}"
         outputs.append([origin,output['value'],output.get('currency'),quoted])
     if outputs: sections[5]+=table(['Origin','Value','Currency','Quotation'],outputs,[24,26,12,38])
+    # The risk profile belongs beside the price, not mined out of the test log.
+    sections[5]+=sensitivity_profile(v)
+    coverage=next((t for t in v['tests'] if t['id']=='sensitivity_coverage'),None)
+    if coverage and coverage['status']=='not_applicable':
+        sections[5]+='<p class="source">'+esc('The workbook mapped no sensitivity output of its own, so there was '
+                                              'nothing to compare these with.')+'</p>'
     if d.get('untested_outputs'):
         sections[5]+=('<h2>Computed from the outputs, not tested</h2><p>'+esc(
             'These cells take a mapped output further - scaled to a position, converted, compared with a quote. '
@@ -578,6 +778,8 @@ def _render(snapshot,toc_pages=None):
             'is as the file saved it.')+'</p>')
         sections[5]+=table(['Cell','Label beside it','Saved value'],
                            [[f"{u['sheet']}!{u['cell']}",u.get('label') or '',u.get('saved')] for u in d['untested_outputs']],[20,55,25])
+    sections[4]+=derivations_html(d.get('derivations'))
+    if v.get('live_market'): sections[5]+=live_market_html(v['live_market'])
     for i,leg in enumerate(base.get('legs',[])):
         sections[5]+=f'<h2>Leg {i+1}: {esc(leg["type"])} ({"pay" if leg["payer"] else "receive"})</h2>'
         sections[5]+=table(['Payment date','Included','Cash flow','Discount factor','Signed PV'],
@@ -609,6 +811,8 @@ def _render(snapshot,toc_pages=None):
         if category in FRAMEWORK_GROUPS:
             sections[8]+=('<p class="source">'+esc('These tests run on the framework\u2019s own pricer, not on the workbook. Where the '
                           'same scenario was recalculated in the workbook, its outcome is given beside the test.')+'</p>')
+        elif category in CATEGORY_PREAMBLE:
+            sections[8]+='<p class="source">'+esc(CATEGORY_PREAMBLE[category])+'</p>'
         for t in (tests if category in FRAMEWORK_GROUPS else grouped_tests(tests)):
             if isinstance(t,list):
                 sections[8]+=table(['Test','Expected','Observed','Difference','Outcome'],
@@ -616,7 +820,8 @@ def _render(snapshot,toc_pages=None):
                                      Html('<span class="'+esc(m['status'])+'">'+esc(m['status'].upper())+'</span>')] for m in t],[28,22,22,14,14])
                 continue
             sections[8]+='<h3>'+esc(t['id'])+' - <span class="'+esc(t['status'])+'">'+esc(t['status'].upper())+'</span></h3>'
-            sections[8]+=table(['Expected','Observed'],[[t['expected'],t['actual']]],[50,50])
+            observed=t['actual'] if t['actual'] is not None else NOT_OBSERVED.get(t['status'],'Not recorded')
+            sections[8]+=table(['Expected','Observed'],[[t['expected'],observed]],[50,50])
             if t['reason']: sections[8]+='<p>'+esc(t['reason'])+'</p>'
             details=evidence_line(t)
             if details: sections[8]+='<p class="source">'+esc(details)+'</p>'
@@ -645,6 +850,7 @@ def _render(snapshot,toc_pages=None):
     sections[11]+=tailoring_record(tailoring)
     sections[11]+='<h2>Reproducibility</h2>'+table(['Record','SHA-256 or identifier'],[
         ['Workbook',d['workbook_sha256']],['Model specification',d['specification_sha256']],['Validation',d['validation_sha256']],
+        *([['Market snapshot',v['live_market']['snapshot']['sha256']]] if ((v.get('live_market') or {}).get('snapshot') or {}).get('sha256') else []),
         ['Validation record',run.get('id')],['Documentation version',d['version']],['Created',d['created_at']]], [30,70])
     sections[11]+=table(['Implementation file','SHA-256'],[[f['file'],f['sha256']] for f in d['implementation']],[35,65])
     sections[11]+='<h2>Scenario inventory</h2>'+table(['Scenario','Input SHA-256'],[[k,r['sha256']] for k,r in v['scenarios'].items()],[32,68])

@@ -186,7 +186,18 @@ def plan_pricing(submission, registered):
 def report_record(submission, results, *, run_by):
     keep = ("id", "original_name", "workbook_sha256", "created_at", "submission_type", "evidence", "market_data")
     market = submission.get("market_data") or {}
+    record_market = {k: market.get(k) for k in ("uploaded_by", "uploaded_at", "sha256", "issues", "cases")}
+    if market.get("feed_snapshots"):
+        # The uploaded file's source cells cite live-feed snapshots: the report
+        # carries the sha of each, resolved while the submission is at hand, so
+        # the frozen record stands alone.
+        held = {s.get("sha256"): s for s in submission.get("market_feed_snapshots") or []}
+        record_market["feed_snapshots"] = list(market["feed_snapshots"])
+        record_market["feed_sources"] = dict(market.get("feed_sources") or {})
+        record_market["feed_snapshot_details"] = [
+            {"sha256": sha, **{k: held.get(sha, {}).get(k) for k in ("taken_at", "valuation_date", "requested_by", "version")}}
+            for sha in market["feed_snapshots"]]
     return {"template": "system_test_evidence", "results": results,
             "submission": {k: submission.get(k) for k in keep if k != "market_data"},
-            "market_data": {k: market.get(k) for k in ("uploaded_by", "uploaded_at", "sha256", "issues", "cases")},
+            "market_data": record_market,
             "run_by": run_by, "review_status": "Draft", "created_at": now()}

@@ -235,8 +235,12 @@ RESPONSE_SCHEMA = _object({
     "input_mappings": {"type": "array", "items": _object({
         "parameter": _STRING, "sheet": _STRING, "cell": _STRING,
         "unit": {"type": "string", "enum": ["as_stored", "percent", "basis_points"]}})},
+    # rho and theta are mappable now that the framework forms its own and can
+    # hold a workbook's against it; a measure the model has no input for is
+    # reported as not validated, so offering them costs nothing.
     "output_mappings": {"type": "array", "items": _object({
-        "measure": {"type": "string", "enum": ["value", "delta", "gamma", "vega"]}, "sheet": _STRING, "cell": _STRING})},
+        "measure": {"type": "string", "enum": ["value", "delta", "gamma", "vega", "rho", "theta"]},
+        "sheet": _STRING, "cell": _STRING})},
     "structured_mappings": {"type": "array", "items": _object({"path": _STRING, "sheet": _STRING, "range": _STRING})},
     # What the formulas establish and no cell holds. Conventions only; see
     # workbook_conventions.coerce_convention for what may be stated.

@@ -490,6 +490,16 @@ none. Submit one as **System test evidence** (the choice under the drop zone), o
    candidates for one field, neither is filled. Spot, discount factor, dividends (cash, or
    a yield) and basket constituents come from the reviewer. Anything missing blocks its
    case by name.
+
+   *Pre-fill from live feed* takes one snapshot from the free tier-C providers
+   (`market_feed.py`: Twelve Data where its key is set, Yahoo, the ECB via frankfurter,
+   SARB) and pre-fills a copy of the template under the same rules: only blank cells, only
+   values dated the valuation date (a SARB rate published a business day late says so),
+   nothing where sources disagree, and every fill names its provider and time in the row's
+   `source` column — derived values (cents to rand, a discount factor from a rate) say
+   how. The snapshot is kept whole on the run, append-only, with every raw response. The
+   reviewer still checks the file and uploads it under their own name — the feed attaches
+   nothing — and the report then cites the snapshot's SHA-256 beside the workbook hash.
 5. **QuantLib only.** An equity forward is priced as a composite of QuantLib instruments,
    a call minus a put at the trade price (put-call parity). It runs in closed form
    (`AnalyticEuropeanEngine`, or `AnalyticDividendEuropeanEngine` with cash dividends),
@@ -680,9 +690,11 @@ as not settled. Nothing an agent returns is executed and no input, test or figur
 changed by it. Section 11 of the report records what was kept, rewritten, removed and found,
 and card sources are listed only while a printed statement rests on them.
 
-It never fails a run. Switched off (`QM_DOCUMENTATION_AGENT=0`), unavailable or refused, the
-report prints the template and the card as written and says so in the executive summary. A
-tailoring is cached by content, so rendering the same run again spends nothing. Each run is
+It never fails a run, and it never lets the template pass for a write-up. Switched off
+(`QM_DOCUMENTATION_AGENT=0`), unavailable or refused, the validation is kept and the report
+is **held** - no PDF, no audit workbook - until "Write documentation again" redoes only the
+write-up (below). A tailoring is cached by content, so rendering the same run again spends
+nothing. Each run is
 on the `documentation` agent's ledger with its refused rewrites and the contradictions the
 review found, so recurring faults become reviewer-approved lessons like any other agent's
 (`quant_model_sources/agent_lessons/documentation.md`).
@@ -695,6 +707,43 @@ Without the agent the generator is also less generic than it was: the executive 
 and the recommendations are written from the run's own findings, the input table says what
 the workbook holds beside what the pricer consumed, look-alike tests share one table, the
 implementation hashes follow the modules' imports, and no value prints as a JSON dump.
+
+### When the framework produces no report
+
+A finished run used to become a report whatever it had established: twenty pages under the
+same cover as a validated swap, for an identification that never ran, a model no adapter
+implements, or a write-up that was the family template because the agent could not sign in.
+The gap sat in a record field the reader never saw. `assessment.py` decides, from the run's
+own record and without an agent, what the run can support (the reviewer's rule, 2026-10-20):
+
+```
+withheld  nothing can be said about this workbook's numbers. A short note says why and what
+          to do; no PDF, no audit workbook, and no write-up is paid for.
+            identification_failed  the agent never answered (an expired login names the fix)
+            no_model               no registered adapter implements what was identified
+            no_valuation           the base valuation did not run (inputs missing, identity
+                                   presumed with nobody's name to it, ...)
+            environment            Excel or the agent stopped a test; the workbook was not at fault
+            scale                  the workbook's value is the framework's times an exact power
+                                   of ten: a unit read differently (a notional in millions), so
+                                   neither value can be put to the trade
+held      validated, but the documentation is not written for this workbook (agent off,
+          unavailable, or a part left as template). "Write documentation again" - a button,
+          under the reviewer's name - reruns only the write-up on the kept validation; the new
+          report supersedes the held one. Nothing is retried automatically.
+issued    the report is produced, and its executive summary opens with the findings and a
+          register of everything the assessment did not establish - presumed identity,
+          unconfirmed reading, conventions no cell holds, an unstated output quotation, a
+          workbook value that was not compared, tests not run or not settled, downstream cells
+          not tested, VBA not reviewed, open documentation contradictions, governance - each
+          with what would close it.
+```
+
+The verdict is stored on the report and on its job, shown in the run's thread, the
+Documentation tab and `samples/build_documentation_pack.py`'s index, and the PDF, audit
+workbook and "show in folder" refuse an unissued report with its reason. A report written
+before the gate is judged by the same rule when it is read. Analysis refuses a submission
+whose identification never ran, and a failed comparison or blocked test always records why.
 
 ## The research pipeline
 
@@ -865,6 +914,7 @@ workflow_api.py      HTTP surface for the workflow, beside the existing internal
 workbench_store.py   additive SQLite persistence; immutable evidence stays immutable.
 workbench_types.py   the shared wire contracts.
 report_templates.py  the two source-matched report templates and the PDF export.
+market_feed.py       free tier-C market data as an immutable, source-tagged snapshot.
 
 samples/             two runnable submissions: one trade, and a case table.
 validation_database.py  PDF -> tables, values and legacy candidates, with provenance.

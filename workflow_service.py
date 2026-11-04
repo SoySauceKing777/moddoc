@@ -18,7 +18,7 @@ import model_schema as ms
 import pricing_recipes as recipes
 import workbook_inference
 from pricing_engine import ADAPTERS, FAMILY_TEMPLATES, HAND_WRITTEN, compare, price, price_many, requirements
-from workbook_execution import (ExcelUnavailable, WORKBOOK_SUFFIXES, inspect_workbook, validate_binding,
+from workbook_execution import (ExcelUnavailable, WORKBOOK_SUFFIXES, WorkbookNoValue, inspect_workbook, validate_binding,
                                 validate_binding_structure, validate_case_inputs,
                                 execute_workbook)
 from workbench_store import MissingRecord, Store, digest, now
@@ -84,6 +84,51 @@ def reference_measures(benchmark):
         if measure and legacy not in found:
             found[legacy] = measure
     return found
+
+
+# A feed provenance tag as market_feed.Observation.source() writes it into the
+# template's `source` column: feed:<provider>:<identifier>@<when>. Identifiers
+# carry spaces and slashes ("ECB USD/ZAR", "Jibar - 3 months") but never "@".
+FEED_TAG = re.compile(r"feed:(\w+):([^@]+)@(\S+)")
+
+
+def _feed_references(raw, snapshots, known_cases):
+    """The feed tags in an uploaded market-data file's `source` column, per
+    case; the sha256 of every stored snapshot they cite; and an issue for a
+    tag no stored snapshot holds. `market_data.parse` does not read `source`,
+    so the tags are read from the file itself and the parsed record is as it
+    always was."""
+    import io
+    from openpyxl import load_workbook
+    try:
+        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        rows = list(book["Cases"].iter_rows(values_only=True)) if "Cases" in book.sheetnames else []
+    except Exception:       # noqa: BLE001 - parse() already said what is wrong with the file
+        return {}, [], []
+    if not rows: return {}, [], []
+    header = {h: i for i, h in enumerate(rows[0]) if isinstance(h, str)}
+    if "source" not in header or "case_id" not in header: return {}, [], []
+    held = {}               # "provider:identifier@when" -> the snapshot that holds it
+    for s in snapshots:
+        try: observations = json.loads(s.get("json") or "{}").get("observations") or []
+        except json.JSONDecodeError: observations = []
+        for o in observations:
+            when = o.get("observed_at") or o.get("as_of_date") or "time unknown"
+            held.setdefault(f"{o.get('provider')}:{o.get('identifier')}@{when}", s.get("sha256"))
+    sources, cited, issues = {}, set(), set()
+    for row in rows[2:]:    # row 1 is the keys, row 2 the help text
+        case_id = row[header["case_id"]] if header["case_id"] < len(row) else None
+        text = row[header["source"]] if header["source"] < len(row) else None
+        if not case_id or str(case_id) not in known_cases or not text: continue
+        tags = FEED_TAG.findall(str(text))
+        if not tags: continue
+        sources[str(case_id)] = str(text)
+        for provider, identifier, when in tags:
+            sha = held.get(f"{provider}:{identifier}@{when}")
+            if sha: cited.add(sha)
+            else: issues.add(f"{case_id}: source cites a feed snapshot this run does not hold "
+                             f"(feed:{provider}:{identifier}@{when})")
+    return sources, sorted(cited), sorted(issues)
 
 
 class Workflow:
@@ -474,7 +519,8 @@ class Workflow:
         submission, check = self._reading_held(identifier)
         if check.get("state") not in ("differs", "incomplete"):
             raise ValueError("Only a reading the check could not confirm is sent back to the agent")
-        return self.reinspect(identifier, defer_inference=True, guidance=reading_check.feedback(check),
+        refused = ((submission.get("inference") or {}).get("decision") or {}).get("rejected_mappings")
+        return self.reinspect(identifier, defer_inference=True, guidance=reading_check.feedback(check, refused),
                               requested_by=requested_by, guidance_source=reading_check.FEEDBACK_SOURCE,
                               analyse_after=True)
 
@@ -635,7 +681,13 @@ class Workflow:
         stray = sorted(set(parsed["cases"]) - known)
         if stray: parsed["issues"].append(f"Rows for unknown test case(s) ignored: {', '.join(stray)}")
         parsed["cases"] = {k: v for k, v in parsed["cases"].items() if k in known}
-        stored = {**parsed, "uploaded_by": uploaded_by, "uploaded_at": now(), "sha256": hashlib.sha256(raw).hexdigest()}
+        # Rows whose `source` cites the live feed carry the snapshot the report
+        # cites beside the workbook hash; a tag this run holds no snapshot for
+        # is an issue, never silently kept.
+        feed_sources, feed_snapshots, feed_issues = _feed_references(raw, sub.get("market_feed_snapshots") or [], known)
+        parsed["issues"].extend(feed_issues)
+        stored = {**parsed, "uploaded_by": uploaded_by, "uploaded_at": now(), "sha256": hashlib.sha256(raw).hexdigest(),
+                  **({"feed_snapshots": feed_snapshots, "feed_sources": feed_sources} if feed_sources else {})}
         self.store.transact("submission", identifier, lambda current: {**current, "market_data": stored})
         blocked = {c["case_id"]: market_data.case_requests(c, stored) for c in sub["evidence"]["cases"]
                    if c["product"] in market_data.PRICED_PRODUCTS}
@@ -643,6 +695,98 @@ class Workflow:
         self._note(identifier, "market_data", uploaded_by,
                    f"Market data for {len(parsed['cases'])} case(s)", issues=parsed["issues"], missing=missing)
         return {"cases": len(parsed["cases"]), "issues": parsed["issues"], "missing": missing}
+
+    def market_data_from_feed(self, identifier, *, requested_by, mapping, valuation_date=None, http=None, providers=None):
+        """A live tier-C snapshot (market_feed.py) and this run's market-data
+        template pre-filled from it, under the feed's own rules: nothing is
+        defaulted, a value for another date or from sources that disagree fills
+        nothing and says why, and anything derived says how. The snapshot is
+        kept whole on the submission as immutable evidence. Nothing here
+        attaches market data: the reviewer checks the filled file and uploads
+        it through the normal control, under their name."""
+        import market_data
+        import market_feed
+        from dataclasses import asdict
+        from datetime import date as _date
+        requested_by = requested_by.strip() if isinstance(requested_by, str) else ""
+        if not requested_by: raise ValueError("A named requester is required: the snapshot is recorded under it")
+        sub = self._evidence(identifier)
+        known = {c["case_id"] for c in sub["evidence"]["cases"]}
+        columns = {key for key, _ in market_data.CASE_COLUMNS}
+        if not isinstance(mapping, dict) or not mapping:
+            raise ValueError('Say which case takes which series, as {"<case_id>": {"spot": "NPN.JO", '
+                             '"discount_factor": ["ZAR", "rate_3m"]}}')
+        clean, fx, equities, currencies = {}, set(), set(), set()
+        for case_id, fields in mapping.items():
+            if case_id not in known: raise ValueError(f"Unknown test case: {case_id}")
+            if not isinstance(fields, dict) or not fields:
+                raise ValueError(f"{case_id}: expected an object naming a series per template column")
+            clean[case_id] = {}
+            for field, subject in fields.items():
+                if field not in columns:
+                    raise ValueError(f"{case_id}: {field} is not a column of the market-data template")
+                if isinstance(subject, (list, tuple)):
+                    if len(subject) != 2 or not all(isinstance(x, str) and x.strip() for x in subject):
+                        raise ValueError(f'{case_id}: {field} takes [currency, rate field], such as ["ZAR", "rate_3m"]')
+                    currencies.add(subject[0]); clean[case_id][field] = tuple(subject)
+                elif isinstance(subject, str) and subject.strip():
+                    (fx if "/" in subject else equities).add(subject.strip())
+                    clean[case_id][field] = subject.strip()
+                else:
+                    raise ValueError(f"{case_id}: {field} needs a series, such as NPN.JO or USD/ZAR")
+        if valuation_date is None:
+            dates = sorted({((c.get("valuation") or {}).get("system_date") or {}).get("date")
+                            for c in (sub.get("confirmed_cases") or {}).values()} - {None})
+            if len(dates) > 1:
+                raise ValueError("The confirmed cases carry different valuation dates ("
+                                 + ", ".join(dates) + "); say which one the snapshot is for")
+            if not dates:
+                raise ValueError("No confirmed case states the valuation date; pass valuation_date")
+            valuation_date = dates[0]
+        try:
+            valuation_date = _date.fromisoformat(str(valuation_date)).isoformat()
+        except ValueError:
+            raise ValueError(f"valuation_date must be a YYYY-MM-DD date, not {valuation_date!r}") from None
+        http = http or market_feed.Http()
+        snap = market_feed.take_snapshot(valuation_date, fx=sorted(fx), equities=sorted(equities),
+                                         rates=sorted(currencies), http=http, providers=providers)
+        # Serialised before the fill: reconcile annotates the observations it
+        # chooses, and the stored snapshot must stay exactly what came back.
+        observations = [asdict(o) for o in snap.observations]
+        record = {"kind": "market_feed_snapshot", "version": snap.version, "sha256": snap.sha256(),
+                  "taken_at": snap.taken_at, "valuation_date": snap.valuation_date, "json": snap.to_json(),
+                  "raw": list(http.raw_log), "requested_by": requested_by,
+                  "mapping": {cid: {f: (list(v) if isinstance(v, tuple) else v) for f, v in fields.items()}
+                              for cid, fields in clean.items()},
+                  "counts": {"observations": len(observations),
+                             "values": sum(1 for o in observations if o["value"] is not None),
+                             "errors": sum(1 for o in observations if o["error"])}}
+        self.store.transact("submission", identifier, lambda current: {
+            **current, "market_feed_snapshots": [*(current.get("market_feed_snapshots") or []), record]})
+        filled, log = market_feed.fill_template(market_data.template(sub), snap, clean)
+        filled_count = sum(1 for _, notes in log for note in notes if ": feed:" in note)
+        refused = sum(1 for _, notes in log for note in notes if "not filled" in note)
+        self._note(identifier, "market_feed", requested_by,
+                   f"Feed snapshot {record['sha256'][:12]}: {filled_count} value(s) filled, {refused} refused",
+                   sha256=record["sha256"], filled=filled_count, refused=refused, notes=list(snap.notes))
+        stem = re.sub(r"[^A-Za-z0-9_-]+", "_", Path(sub.get("original_name") or "run").stem).strip("_")[:50] or "run"
+        return {"snapshot_sha256": record["sha256"], "valuation_date": valuation_date,
+                "filled_template": base64.b64encode(filled).decode(),
+                "filename": f"market-data_{stem}_{identifier[:8]}_feed-{record['sha256'][:8]}.xlsx",
+                "log": log, "observations": observations, "notes": list(snap.notes),
+                "filled": filled_count, "refused": refused}
+
+    def market_feed_snapshots(self, identifier):
+        """Every snapshot taken for this run, newest last, without the raw bodies."""
+        sub = self._evidence(identifier)
+        return [{k: s.get(k) for k in ("sha256", "taken_at", "valuation_date", "requested_by", "counts")}
+                for s in sub.get("market_feed_snapshots") or []]
+
+    def market_feed_snapshot(self, identifier, sha256):
+        sub = self._evidence(identifier)
+        for s in sub.get("market_feed_snapshots") or []:
+            if s.get("sha256") == sha256: return s
+        raise MissingRecord(f"Unknown market-feed snapshot: {sha256}")
 
     def propose_forward_recipes(self, identifier, *, requested_by):
         """Dry-run the shipped QuantLib forward recipes on this run's market data
@@ -892,6 +1036,12 @@ class Workflow:
         submission = self.store.get('submission', submission_id)
         if submission.get('state') == 'inferring':
             raise ValueError('Model inference is still running; retry when the submission settles')
+        error = (submission.get('inference') or {}).get('error')
+        if error:
+            # Nothing was read, so there is nothing to validate or document.
+            from assessment import withhold_reasons
+            reason = withhold_reasons(submission, {})[0]
+            raise ValueError(f"{reason['text']}. {reason['action']}.")
         if not submission.get('specification'):
             # Never silently run a minutes-long agent call on the caller's
             # thread; reinspection is its own explicit, deferrable action.
@@ -904,6 +1054,60 @@ class Workflow:
                 raise ValueError(f"An analysis of this submission is already {running['state']} (job {running['id']})")
             job = self.store.put('job', {'state':'queued','mode':'analysis','submission_id':submission_id,
                                         'reviewed_by':reviewed_by,'artifact_dir':str(self.artifacts.resolve()),
+                                        'created_at':now(),'events':[],'deadline_seconds':900})
+        return self._launch_job(job)
+
+    def set_live_market(self, identifier, series, *, reviewer, run=True):
+        """Name, under a reviewer's name, the live series that stand for the
+        trade's market inputs (live_market.py): from then on every validation
+        of this submission is also tested on the live market. `series` None
+        stops it. Saving starts a validation, which spends on the
+        documentation, so it is the reviewer's click, never the framework's."""
+        import live_market
+        reviewer = " ".join(str(reviewer or "").split())
+        if not reviewer:
+            raise ValueError("Put your name to it: every validation of this run is tested on these series under it")
+        submission, _ = self._reading_held(identifier)
+        if submission.get("submission_type") == "evidence":
+            raise ValueError("An evidence run has no model to test on the live market")
+        if series is None:
+            if not submission.get("live_market"): raise ValueError("This run is not being tested on the live market")
+            self.store.transact("submission", identifier, lambda latest: {k: v for k, v in latest.items() if k != "live_market"})
+            note = self._note(identifier, "live_market", reviewer, "Stop testing on the live market", cleared=True)
+            return {"cleared": True, "message_id": note["id"]}
+        clean = live_market.validate_series(submission, series)
+        choice = {"version": live_market.VERSION, "series": clean, "by": reviewer, "at": now(),
+                  "adapter": (submission.get("specification") or {}).get("adapter"),
+                  "inspected_at": submission.get("inspected_at")}
+        self.store.transact("submission", identifier, lambda latest: {**latest, "live_market": choice})
+        self._note(identifier, "live_market", reviewer, "Test every validation on the live market: " + live_market.describe(clean),
+                   series=clean)
+        if not run: return {"live_market": choice}
+        # The identity a reviewer took responsibility for stays theirs.
+        last = next((j for j in self.store.list("job") if j.get("submission_id") == identifier and j.get("mode") == "analysis"), None)
+        return self.analyse(identifier, reviewed_by=(last or {}).get("reviewed_by"))
+
+    def redocument(self, report_id, *, requested_by):
+        """"Write documentation again": only the write-up of a held report, on
+        its finished validation. Asked for by a named person, because it spends
+        their Claude allowance; never started by the framework itself."""
+        from assessment import of_report
+        name = " ".join(str(requested_by or "").split())
+        if not name: raise ValueError("Put your name to it: writing the documentation spends your Claude allowance")
+        report = self.store.get('report', report_id)
+        verdict = of_report(report)
+        if not verdict or verdict['state'] != 'held':
+            raise ValueError("Only a report held for its documentation can have it written again"
+                             + (f"; this one is {verdict['state']}" if verdict else ""))
+        if any(r.get('supersedes') == report_id for r in self.store.list('report')):
+            raise ValueError("This report's documentation has already been written again; open the newer report")
+        with self.lock:
+            running = next((j for j in self.store.list('job') if j.get('mode') == 'documentation'
+                            and j.get('source_report_id') == report_id and j['state'] in ACTIVE_STATES), None)
+            if running: raise ValueError(f"The documentation is already being written (job {running['id']})")
+            job = self.store.put('job', {'state':'queued','mode':'documentation','source_report_id':report_id,
+                                        'submission_id':(report.get('submission') or {}).get('id'),
+                                        'requested_by':name,'artifact_dir':str(self.artifacts.resolve()),
                                         'created_at':now(),'events':[],'deadline_seconds':900})
         return self._launch_job(job)
 
@@ -1087,12 +1291,20 @@ class Workflow:
         job = next((j for j in self.store.list("job") if j.get("report_id") == report_id and j.get("audit_path")), None)
         return Path(job["audit_path"]) if job else self.pdf_path(report_id).with_suffix(".xlsx")
 
+    def issued(self, report):
+        """Refuse a deliverable of a report its assessment does not issue."""
+        from assessment import of_report, refusal
+        verdict = of_report(report)
+        if verdict and verdict["state"] != "issued": raise ValueError(refusal(verdict))
+        return report
+
     def audit_workbook(self, report_id):
         """The audit workbook for a model-validation report, written (and calculated) if missing or stale."""
         from audit_workbook import is_current, write_audit_workbook
         report = self.store.get("report", report_id)
         if report.get("template") != "model_validation":
             raise MissingRecord("Only a model-validation report has an audit workbook")
+        self.issued(report)
         target = self.audit_path(report_id)
         if not is_current(target):
             built = write_audit_workbook(report, target)
@@ -1112,9 +1324,15 @@ class Workflow:
         far more than a list needs. This is what the Documentation tab reads:
         what the document is about, how it came out, and where its PDF is.
         """
+        from assessment import of_report
         jobs = {j["report_id"]: j for j in self.store.list("job") if j.get("report_id")}
+        reports = self.store.list("report")
+        # A held report whose documentation was written again is history: the
+        # newer report stands for the run.
+        superseded = {r["supersedes"] for r in reports if r.get("supersedes")}
         rows = []
-        for report in self.store.list("report"):
+        for report in reports:
+            if report["id"] in superseded: continue
             job = jobs.get(report["id"], {})
             submission = report.get("submission") or {}
             run = report.get("run") or {}
@@ -1146,10 +1364,19 @@ class Workflow:
                        "counts": {k: v for k, v in summary.items() if k != "total" and v} or {},
                        "completeness": None, "gaps": 0,
                        "card": {"label": card.get("label"), "basis": None} if card.get("label") else None}
-            if report.get("template") == "model_validation":
+            verdict = of_report(report)
+            if verdict:
+                row["assessment"] = {"state": verdict["state"], "summary": verdict.get("summary"),
+                                     "reasons": verdict.get("reasons") or [], "legacy": bool(verdict.get("legacy")),
+                                     "gaps": len([g for g in verdict.get("gaps") or [] if g["area"] != "Governance"]),
+                                     "findings": len(verdict.get("findings") or [])}
+            if report.get("template") == "model_validation" and (not verdict or verdict["state"] == "issued"):
                 audit = Path(job["audit_path"]) if job.get("audit_path") else path.with_suffix(".xlsx")
                 row["audit"] = {"path": str(audit.resolve()), "exists": audit.exists(), "error": job.get("audit_error"),
                                 "check": job.get("audit_check")}
+            if verdict and verdict["state"] != "issued":
+                # A file that exists gets sent on: an unissued report offers none.
+                exists = False
             rows.append({**row, "id": report["id"], "template": report.get("template"),
                          "created_at": report.get("created_at"), "review_status": report.get("review_status"),
                          "workbook": submission.get("original_name"), "submission_id": submission.get("id"),
@@ -1168,7 +1395,7 @@ class Workflow:
         code last changed, is exported first, so the folder shows what a
         re-render would.
         """
-        report = self.store.get("report", report_id)
+        report = self.issued(self.store.get("report", report_id))
         target = self.pdf_path(report["id"]).resolve()
         from report_templates import pdf_is_current
         if not pdf_is_current(target):
@@ -1230,6 +1457,8 @@ def execute_job(store, identifier):
     mode = store.get('job', identifier).get('mode')
     if mode == 'analysis':
         return execute_analysis_job(store, identifier)
+    if mode == 'documentation':
+        return execute_documentation_job(store, identifier)
     if mode == 'pricer_search':
         return execute_pricer_search_job(store, identifier)
     if mode == 'lesson_proposal':
@@ -1511,11 +1740,85 @@ EXPORT_RESERVE_SECONDS=150
 DOCUMENTATION_RESERVE_SECONDS=240
 
 
+def issue_report(report, artifact_dir, event):
+    """The report's deliverables, written only when its assessment issues it.
+
+    A withheld or held report is a record and a note, never a PDF or an
+    audit workbook: a file that exists gets sent on. For an issued report a
+    broken exporter (missing browser, locked file) is recorded beside the
+    finished analysis, never a failed job; the preview still renders it."""
+    from report_templates import export_pdf
+    verdict=report['assessment']
+    if verdict['state']!='issued':
+        event(('Not assessed, so no report was produced: ' if verdict['state']=='withheld' else
+               'Validated; the report is held: ')+verdict['reasons'][0]['text'])
+        return {'pdf_path':None,'pdf_error':None,'audit_path':None,'audit_error':None,'audit_check':None,
+                'assessment_state':verdict['state']}
+    event('Rendering and exporting the validation PDF')
+    target=Path(artifact_dir)/(report['id']+'.pdf')
+    pdf_error=None
+    try: export_pdf(report,target)
+    except Exception as exc: pdf_error=f"{type(exc).__name__}: {exc}"[:500]
+    # The same run laid out in live Excel formulas, for an auditor to trace.
+    event('Writing the audit workbook and calculating it in Excel')
+    audit_target=target.with_suffix('.xlsx')
+    audit_error=audit_check=None
+    try:
+        from audit_workbook import write_audit_workbook
+        audit_check=write_audit_workbook(report,audit_target)['check']
+    except Exception as exc: audit_error=f"{type(exc).__name__}: {exc}"[:500]
+    return {'pdf_path':None if pdf_error else str(target),'pdf_error':pdf_error,
+            'audit_path':None if audit_error else str(audit_target),'audit_error':audit_error,'audit_check':audit_check,
+            'assessment_state':'issued'}
+
+
+def pdf_stage(verdict, issued):
+    if verdict['state']!='issued': return f"{verdict['state']}: {verdict['reasons'][0]['text']}"
+    return f"failed: {issued['pdf_error']}" if issued.get('pdf_error') else 'generated'
+
+
+def execute_documentation_job(store, identifier):
+    """Write the documentation of a held report again, on its finished validation.
+
+    No Excel and no identification: the held report's record is the input,
+    exactly as the analysis left it. The result is a new report (reports are
+    immutable) that supersedes the held one, issued only if its assessment
+    now issues it."""
+    import documentation_review
+    from assessment import assess
+    def event(message):
+        update_job(store, identifier, lambda record: {'state': 'running',
+            'events': [*record.get('events', []), {'at': now(), 'message': message}]})
+    try:
+        job=store.get('job',identifier)
+        held=store.get('report',job['source_report_id'])
+        validation=held['run']['validation']
+        documented=held['submission']
+        documentation={k:v for k,v in held['documentation'].items() if k!='tailoring'}
+        event("Writing the documentation for this workbook and checking it against the run's record")
+        left=(job.get('deadline_seconds') or 900)-EXPORT_RESERVE_SECONDS
+        documentation=documentation_review.tailor(documentation, validation, store, documented, time_left=left)
+        event(documentation_review.describe(documentation['tailoring']))
+        verdict=assess(documented,validation,documentation)
+        report=store.put('report',{**{k:v for k,v in held.items() if k not in ('id','created_at','assessment','documentation')},
+                                 'documentation':documentation,'assessment':verdict,'supersedes':held['id'],'created_at':now()})
+        issued=issue_report(report,Path(job['artifact_dir']),event)
+        update_job(store, identifier, {'state':'completed','run_id':held['run'].get('id'),'report_id':report['id'],**issued,
+                                       'validation_state':validation['state']})
+        if documented.get('id'):
+            try:
+                store.transact('submission', documented['id'], lambda latest: {**latest, 'latest_report_id':report['id'],
+                    'stages':{**latest.get('stages',{}),'pdf':pdf_stage(verdict,issued)}})
+            except (KeyError, ValueError): pass
+    except Exception as exc:
+        try: update_job(store, identifier, {'state':'failed','error':str(exc) or type(exc).__name__})
+        except (KeyError, ValueError): pass
+
+
 def execute_analysis_job(store, identifier):
     """Always record a substantive report; blocked numerical checks remain visible."""
     from model_validation import run_validation
     from model_documentation import build_documentation
-    from report_templates import export_pdf
     from workbook_specification import flatten_inputs
     def event(message):
         update_job(store, identifier, lambda record: {'state': 'running',
@@ -1544,6 +1847,13 @@ def execute_analysis_job(store, identifier):
             binding={**binding,'input_cells':{**{k:v for k,v in scalar_cells.items() if k not in plan['case_cells']},
                                              **plan['case_cells']},
                      'output_cells':rspec['outputs'],'conventions':rspec['inputs']}
+        # The live market, only where a reviewer named the live series: a fresh
+        # snapshot every run, taken before any Excel time is spent.
+        live=None
+        if submission.get('live_market'):
+            import live_market
+            event("Taking the market for the live test: "+live_market.describe(submission['live_market'].get('series')))
+            live=live_market.prepare(documented,submission['live_market'],artifacts=Path(job['artifact_dir']))
         event('Executing static, independent-pricing, Excel and model-behaviour tests')
         from model_validation import saved_inputs
         from workbook_execution import choice_lists, scenario_binding
@@ -1570,7 +1880,7 @@ def execute_analysis_job(store, identifier):
                 where=call_binding['output_cells']['value']
                 others=sorted(k for k in errors if k!='value')
                 shown=lambda text: text.split(': ',1)[1] if text.startswith('Excel formula error: ') else 'not a number'
-                raise ValueError(f"The workbook's value in {where['sheet']}!{where['cell']} is {shown(errors['value'])}"
+                raise WorkbookNoValue(f"The workbook's value in {where['sheet']}!{where['cell']} is {shown(errors['value'])}"
                                  +(f"; so is {' and '.join(others)}" if len(others)==1 else
                                    f"; so are {', '.join(others[:-1])} and {others[-1]}" if others else ''))
             return got
@@ -1583,7 +1893,12 @@ def execute_analysis_job(store, identifier):
                                   workbook_scenarios=True,
                                   # No scenario recalculation is started that could run the job past its deadline.
                                   time_left=lambda: (job.get('deadline_seconds') or 900)-(time.monotonic()-began)
-                                                    -EXPORT_RESERVE_SECONDS-DOCUMENTATION_RESERVE_SECONDS)
+                                                    -EXPORT_RESERVE_SECONDS-DOCUMENTATION_RESERVE_SECONDS,
+                                  live_market=live)
+        # Decided before a write-up is paid for: a run that can say nothing
+        # about this workbook's numbers produces a note, not a report.
+        from assessment import assess, withhold_reasons
+        withheld=withhold_reasons(documented,validation)
         event('Writing model methodology, input provenance, test results and findings')
         # The card is resolved again NOW, not taken from the upload: a link
         # made after the workbook was submitted must reach the next document
@@ -1610,49 +1925,38 @@ def execute_analysis_job(store, identifier):
         # describe the workbook, and checks it against the run's own record.
         # It never fails the job: without it the template is printed as it is,
         # and the report says so.
-        event("Writing the documentation for this workbook and checking it against the run's record")
         import documentation_review
-        # The PDF and the audit workbook still have to be written inside the
-        # job's deadline; the agent gets what is left after their share.
-        left=(job.get('deadline_seconds') or 900)-(time.monotonic()-began)-EXPORT_RESERVE_SECONDS
-        documentation=documentation_review.tailor(documentation, validation, store, documented, time_left=left)
-        event(documentation_review.describe(documentation['tailoring']))
+        if withheld:
+            # Nothing to write about: no agent call is made for a report that
+            # will not be produced.
+            documentation={**documentation,'tailoring':{'version':documentation_review.VERSION,'at':now(),'state':'not_needed',
+                                                        'reason':'The run is withheld: '+withheld[0]['text']}}
+        else:
+            event("Writing the documentation for this workbook and checking it against the run's record")
+            # The PDF and the audit workbook still have to be written inside the
+            # job's deadline; the agent gets what is left after their share.
+            left=(job.get('deadline_seconds') or 900)-(time.monotonic()-began)-EXPORT_RESERVE_SECONDS
+            documentation=documentation_review.tailor(documentation, validation, store, documented, time_left=left)
+            event(documentation_review.describe(documentation['tailoring']))
+        verdict=assess(documented,validation,documentation,withheld=withheld)
         dspec=documented['specification']
         run=store.put('pricing_run',{'mode':'analysis','state':validation['state'],'adapter':dspec['adapter'],
                                     'inputs':dspec['inputs'],'validation':validation,'comparisons':[],
                                     'blockers':dspec['input_issues'],'framework':validation['outputs'].get('base',{})})
         report=store.put('report',{'template':'model_validation','documentation':documentation,'run':run,
                                  'submission':{k:v for k,v in documented.items() if k not in ('formulas','workbook_evidence')},
-                                 'review_status':'Draft','created_at':now()})
-        event('Rendering and exporting the validation PDF')
-        target=Path(job['artifact_dir'])/(report['id']+'.pdf')
-        # The report and run records above are already the deliverable; a
-        # broken PDF exporter (missing browser, locked file) must not turn a
-        # finished analysis into a failed job. The gap is recorded instead,
-        # and the preview endpoint still renders the same snapshot.
-        pdf_error=None
-        try: export_pdf(report,target)
-        except Exception as exc: pdf_error=f"{type(exc).__name__}: {exc}"[:500]
-        # The same run laid out in live Excel formulas, for an auditor to trace.
-        # Like the PDF it is a rendering of the report, so a failure here is
-        # recorded beside the finished analysis rather than failing it.
-        event('Writing the audit workbook and calculating it in Excel')
-        audit_target=target.with_suffix('.xlsx')
-        audit_error=audit_check=None
-        try:
-            from audit_workbook import write_audit_workbook
-            audit_check=write_audit_workbook(report,audit_target)['check']
-        except Exception as exc: audit_error=f"{type(exc).__name__}: {exc}"[:500]
-        update_job(store, identifier, {'state':'completed','run_id':run['id'],'report_id':report['id'],
-                                       'pdf_path':None if pdf_error else str(target),'pdf_error':pdf_error,
-                                       'audit_path':None if audit_error else str(audit_target),
-                                       'audit_error':audit_error,'audit_check':audit_check,
-                                       'validation_state':validation['state']})
+                                 'assessment':verdict,'review_status':'Draft','created_at':now()})
+        issued=issue_report(report,Path(job['artifact_dir']),event)
+        reproduced=next((t['status']=='passed' for t in validation['tests'] if t['id']=='workbook_recalculation'),False)
+        tested=validation.get('live_market')
+        update_job(store, identifier, {'state':'completed','run_id':run['id'],'report_id':report['id'],**issued,
+                                       'validation_state':validation['state'],'workbook_reproduced':reproduced,
+                                       **({'live_market':{'state':tested.get('state'),'snapshot_sha256':(tested.get('snapshot') or {}).get('sha256')}}
+                                          if tested else {})})
         store.transact('submission', submission['id'], lambda latest: {**latest,
             'latest_report_id':report['id'],
             'stages':{**latest.get('stages',{}),'documentation':documentation['completeness']['technical'],
-                      'validation':validation['state'],
-                      'pdf':f'failed: {pdf_error}' if pdf_error else 'generated'}})
+                      'validation':validation['state'],'pdf':pdf_stage(verdict,issued)}})
     except Exception as exc:
         try:
             update_job(store, identifier, {'state':'failed','error':str(exc) or type(exc).__name__})

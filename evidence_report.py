@@ -55,13 +55,15 @@ def framework_text(f):
     return reason
 
 
-def case_section(case):
+def case_section(case, feed_source=None):
     rows = [["Product", esc(case["product_label"])], ["Contract", esc(case.get("contract") or "-")],
             ["Status", f'<span class="status">{esc(STATUS.get(case["status"], case["status"]))}</span>'],
             ["Planned ticket", esc(", ".join(f"{k}: {v}" for k, v in case["planned"].items()) or "-")],
             ["Booked (confirmed)", esc(", ".join(f"{k}: {v}" for k, v in (case.get("booked") or {}).items()) or "-")],
             ["Framework (QuantLib)", framework_text(case.get("framework"))],
             ["Confirmed by", esc(case.get("confirmed_by") or "-")]]
+    if feed_source:
+        rows.append(["Market-data provenance", f'<span class="small">{esc(feed_source)}</span>'])
     for flag in case.get("flags") or []:
         rows.append(["Note", f"{esc(flag['meaning'])} <span class=small>({esc(flag['cell'])})</span>"])
     out = f'<div class="case"><h2>{esc(case["case_id"])}: {esc(case["title"])}</h2>' + table(["", ""], rows, ["24%", "76%"])
@@ -117,8 +119,15 @@ def render(snapshot, toc_pages=None, logo_uri=None):
              "recorded as needing manual coding; nothing else prices them.</p>"
              f"<p class=small>Market data: uploaded by {esc(market.get('uploaded_by') or 'nobody')} "
              f"{esc((market.get('uploaded_at') or '')[:19])}, sha256 {esc((market.get('sha256') or '')[:16])}. Run by "
-             f"{esc(snapshot.get('run_by'))}; workbook sha256 {esc((sub.get('workbook_sha256') or '')[:16])}.</p>")
-    body = f'<div class="section"><h1>{HEADINGS[2]}</h1>' + "".join(case_section(c) for c in cases) + "</div>"
+             f"{esc(snapshot.get('run_by'))}; workbook sha256 {esc((sub.get('workbook_sha256') or '')[:16])}.</p>"
+             + "".join(f'<p class="small">Live market-data snapshot {esc(s.get("sha256"))}: taken '
+                       f'{esc((s.get("taken_at") or "")[:19])} for valuation date {esc(s.get("valuation_date"))} by '
+                       f'{esc(s.get("requested_by"))} ({esc(s.get("version") or "market feed")}). The values it filled are '
+                       "cited in each case's market-data provenance; the reviewer confirmed every value before upload.</p>"
+                       for s in market.get("feed_snapshot_details") or []))
+    feed_sources = market.get("feed_sources") or {}
+    body = (f'<div class="section"><h1>{HEADINGS[2]}</h1>'
+            + "".join(case_section(c, feed_sources.get(c["case_id"])) for c in cases) + "</div>")
     findings = [f for c in cases for f in c.get("booking_findings") or []]
     booking = (f'<div class="section"><h1>{HEADINGS[3]}</h1>' +
                (table(["Test case", "Field", "Instructions", "Murex booked", "Where"],
@@ -135,7 +144,11 @@ def render(snapshot, toc_pages=None, logo_uri=None):
               "<li>Settlement-day (backdated) tests have no QuantLib mark-to-market; their settlement amounts are compared "
               "with the tester's check only.</li>"
               "<li>Differences are sized with the framework's materiality bands; none is a pass or a fail without a "
-              "named tolerance policy.</li></ul></div>")
+              "named tolerance policy.</li>"
+              + ("<li>Some market data came from delayed or derived free-feed quotes; see each case's market-data "
+                 "provenance and the snapshot cited in section 1.</li>"
+                 if any("(delayed)" in t or "[derived:" in t for t in (market.get("feed_sources") or {}).values()) else "")
+              + "</ul></div>")
     head = (f'<!doctype html><html><head><meta charset="utf-8"><title>{esc(title)}</title><style>{CSS}{EXTRA_CSS}</style></head>'
             f'<body><main class="document"><div class="front"><h1>{esc(title)}</h1>'
             f'<p class="small">Report {esc(snapshot.get("id"))} · {esc((snapshot.get("created_at") or "")[:19])} · '

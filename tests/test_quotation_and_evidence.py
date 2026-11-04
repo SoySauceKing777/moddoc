@@ -413,6 +413,19 @@ def test_the_conclusion_names_each_failure_once_with_what_it_was():
     assert "The workbook itself was recalculated under 12 of the framework's 12 scenarios." in text
 
 
+def test_a_limit_the_workbook_could_not_calculate_is_said_as_that_not_as_a_failure():
+    def no_value(values, out):
+        if values["volatility"] == 0 or values["expiry_date"] == values["valuation_date"]:
+            raise we.WorkbookNoValue("The workbook's value in Pricing!B25 is #DIV/0!")
+        return out
+    v = mv.run_validation(option_submission(), execute_excel=workbook(no_value), workbook_scenarios=True)
+    text = conclusion("T", "S", "established", v, [])
+    assert "Failed:" not in text and "2 not calculated by the workbook" in text
+    assert ("The workbook could not calculate 2 scenarios at a limit of the model: workbook_at_expiry "
+            "(the workbook's value in Pricing!B25 is #DIV/0!; the framework's value here is") in text
+    assert "(2 at a limit of the model it could not calculate: at_expiry and zero_volatility)" in md.workbook_evidence(v)
+
+
 @pytest.mark.parametrize("statuses,expected", [
     (("passed",), "it is confirmed by the workbook's own value"),
     (("partial",), "1 is confirmed by the workbook's own value; section 4 lists the other 1"),
@@ -481,7 +494,7 @@ def test_the_report_says_what_was_done_with_the_workbook():
                        {"sheet": "Pricing", "cell": "B40", "formula": "=B25*100", "dependencies": ["B25"], "saved": 100.0}]
     sub["workbook_evidence"] = {"cells": [{"sheet": "Pricing", "cell": "A40", "value": "Position value"}]}
     def fault(values, out):
-        if values["volatility"] == 0: raise ValueError("The workbook's value in Pricing!B25 is #DIV/0!")
+        if values["volatility"] == 0: raise we.WorkbookNoValue("The workbook's value in Pricing!B25 is #DIV/0!")
         return out
     v = mv.run_validation(sub, execute_excel=workbook(fault), workbook_scenarios=True)
     documentation, html = report_for(sub, v)
@@ -493,7 +506,7 @@ def test_the_report_says_what_was_done_with_the_workbook():
     assert "Confirmed by the run" in html and "Yes: Actual360 and Thirty360BondBasis would each have moved" in html
     assert "Computed from the outputs, not tested" in html and "Position value" in html
     assert "These tests run on the framework’s own pricer" in html
-    assert "In the workbook: zero_volatility failed: The workbook&#x27;s value in" in html
+    assert "In the workbook: zero_volatility could not be calculated: The workbook&#x27;s value in" in html
     assert '<code class="cell-formula">#DIV/0!</code>' in html and "<mo>/</mo><mn>0</mn>" not in html
     assert documentation["untested_outputs"][0]["cell"] == "B40"
 

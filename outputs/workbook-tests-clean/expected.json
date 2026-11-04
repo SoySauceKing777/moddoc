@@ -1,0 +1,62 @@
+{
+  "c01_bsm_european_put.xlsx": {
+    "adapter": "black_scholes_merton",
+    "priced": true,
+    "value": 10.784306,
+    "clean": true
+  },
+  "c02_bsm_two_year_call.xlsx": {
+    "adapter": "black_scholes_merton",
+    "priced": true,
+    "value": 35.530525,
+    "clean": true
+  },
+  "c03_bsm_put_no_dividend.xlsx": {
+    "adapter": "black_scholes_merton",
+    "priced": true,
+    "value": 3.435409,
+    "clean": true
+  },
+  "c04_bsm_short_dated_high_vol_call.xlsx": {
+    "adapter": "black_scholes_merton",
+    "priced": true,
+    "value": 97.680938,
+    "clean": true
+  },
+  "c05_black76_forward_call.xlsx": {
+    "adapter": "black_forward",
+    "priced": true,
+    "value": 8.790726,
+    "clean": true
+  },
+  "c06_black76_forward_put.xlsx": {
+    "adapter": "black_forward",
+    "priced": true,
+    "value": 9.013808,
+    "clean": true
+  },
+  "c07_fx_usdzar_call.xlsx": {
+    "adapter": "garman_kohlhagen",
+    "priced": true,
+    "value": 1.101804,
+    "clean": true
+  },
+  "c08_fx_eurusd_put.xlsx": {
+    "adapter": "garman_kohlhagen",
+    "priced": true,
+    "value": 0.031723,
+    "clean": true
+  },
+  "c09_digital_cash_call.xlsx": {
+    "adapter": "black_scholes_cash_digital",
+    "priced": true,
+    "value": 5.895771,
+    "clean": true
+  },
+  "c10_futures_tree_european_call_40.xlsx": {
+    "adapter": "crr_american_futures",
+    "priced": true,
+    "value": 9.296982,
+    "clean": true
+  }
+}

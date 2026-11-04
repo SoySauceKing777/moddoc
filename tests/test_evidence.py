@@ -389,3 +389,220 @@ def test_screenshots_and_the_template_are_served_and_actions_need_names(flow, tm
         handler = FileHandler(path, payload)
         workflow_api.handle(handler, "POST")
         assert handler.response[0] == 422, (path, handler.response)
+
+
+# ---------------------------------------------------------------------------
+# Pre-filling the market data from the live feed. No network: replayed routes.
+# ---------------------------------------------------------------------------
+
+from datetime import datetime, timezone
+
+import evidence_run
+import evidence_report
+import run_logs
+from market_fixtures import FakeHttp, providers as feed_providers
+
+FEED_DAY = "2025-11-07"       # the valuation date the ABG case's screens confirm
+FEED_TS = int(datetime(2025, 11, 7, 15, tzinfo=timezone.utc).timestamp())
+ABG_MAPPING = {"UC10_FORW-TC1": {"spot": "ABG.JO", "discount_factor": ["ZAR", "rate_3m"]}}
+
+
+def feed_fake(**over):
+    """The feed as it answered on the valuation date: the JSE in cents, JIBAR
+    same-day; Twelve Data unrouted, so its failure is an error observation."""
+    routes = {"chart/ABG.JO": {"chart": {"result": [{"meta": {"currency": "ZAc", "regularMarketPrice": 18500.0,
+                                                               "regularMarketTime": FEED_TS}}]}},
+              "CurrentMarketRates": [{"Name": "Jibar - 3 months", "Value": 7.25, "Date": FEED_DAY}], **over}
+    http = FakeHttp(routes)
+    return http, feed_providers(http)
+
+
+def prefill(flow, sub, mapping=None, http=None, chosen=None, **kwargs):
+    if http is None: http, chosen = feed_fake()
+    return flow.market_data_from_feed(sub["id"], requested_by=kwargs.pop("requested_by", "A Reviewer"),
+                                      mapping=mapping or ABG_MAPPING,
+                                      valuation_date=kwargs.pop("valuation_date", FEED_DAY),
+                                      http=http, providers=chosen, **kwargs)
+
+
+def cells_of(result):
+    sheet = load_workbook(io.BytesIO(base64.b64decode(result["filled_template"])))["Cases"]
+    header = {sheet.cell(1, c).value: c for c in range(1, sheet.max_column + 1)}
+    rows = {sheet.cell(r, 1).value: r for r in range(3, sheet.max_row + 1)}
+    return lambda case_id, field: sheet.cell(rows[case_id], header[field]).value
+
+
+def test_the_feed_prefills_blanks_only_and_every_fill_names_its_source(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    result = prefill(flow, sub)
+    cell = cells_of(result)
+    # Yahoo quotes the JSE in cents; the fill is in rand and says so.
+    assert cell("UC10_FORW-TC1", "spot") == pytest.approx(185.0)
+    source = cell("UC10_FORW-TC1", "source")
+    assert "spot: feed:yahoo:ABG.JO@" in source and "(delayed)" in source and "quoted in ZAc" in source
+    # Nothing is defaulted: the dates the discount factor needs are the
+    # reviewer's to enter, so it is refused with the reason, not invented.
+    assert "discount_factor: not filled - valuation or settlement date blank" in source
+    assert result["filled"] == 1 and result["refused"] >= 1 and result["valuation_date"] == FEED_DAY
+    assert result["filename"].startswith("market-data_UC_") and f"feed-{result['snapshot_sha256'][:8]}" in result["filename"]
+    # The snapshot is stored whole, raw responses and all, and counted honestly.
+    [snap] = flow.store.get("submission", sub["id"])["market_feed_snapshots"]
+    assert snap["sha256"] == result["snapshot_sha256"] and len(snap["sha256"]) == 64
+    assert snap["requested_by"] == "A Reviewer" and snap["valuation_date"] == FEED_DAY and snap["raw"]
+    assert snap["counts"]["observations"] == len(result["observations"])
+    assert snap["counts"]["values"] >= 2 and snap["counts"]["errors"] >= 1      # Twelve Data was down
+    by_provider = {o["provider"]: o for o in result["observations"] if o["field"] == "spot"}
+    assert by_provider["twelvedata"]["error"] and by_provider["yahoo"]["value"] == pytest.approx(185.0)
+    # The run's conversation shows it, under the requester's name.
+    thread = flow.thread(sub["id"])
+    [note] = [i for i in thread["items"] if i["kind"] == "market_feed"]
+    assert note["author"] == "A Reviewer" and note["text"].startswith(f"Feed snapshot {snap['sha256'][:12]}")
+    [evidence] = [i for i in thread["items"] if i["kind"] == "evidence"]
+    assert [s["sha256"] for s in evidence["feed_snapshots"]] == [snap["sha256"]]
+    assert any(a["action"] == "market_feed" and a["form"]["cases"] for a in thread["actions"])
+    assert "Market data from the live feed" in run_logs.markdown(run_logs.collect(flow.store, sub["id"], artifacts=flow.artifacts))
+
+
+def test_a_second_snapshot_appends_and_never_replaces(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    first = prefill(flow, sub)
+    prefill(flow, sub)
+    snapshots = flow.store.get("submission", sub["id"])["market_feed_snapshots"]
+    assert len(snapshots) == 2 and snapshots[0]["sha256"] == first["snapshot_sha256"]
+    assert snapshots[0]["json"]            # the first record is still whole
+
+
+def test_every_provider_down_yields_a_snapshot_of_errors_and_no_raise(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    http = FakeHttp({})
+    result = prefill(flow, sub, http=http, chosen=feed_providers(http))
+    assert result["filled"] == 0 and all(o["value"] is None for o in result["observations"])
+    cell = cells_of(result)
+    assert cell("UC10_FORW-TC1", "spot") is None
+    assert "spot: not filled - no source returned a value" in cell("UC10_FORW-TC1", "source")
+    [snap] = flow.store.get("submission", sub["id"])["market_feed_snapshots"]
+    assert snap["counts"]["values"] == 0
+    [note] = [i for i in flow.thread(sub["id"])["items"] if i["kind"] == "market_feed"]
+    assert "0 value(s) filled" in note["text"]
+
+
+def test_feed_requests_are_refused_in_plain_words(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    with pytest.raises(ValueError, match="named requester"):
+        prefill(flow, sub, requested_by=" ")
+    with pytest.raises(ValueError, match="Unknown test case: NOPE"):
+        prefill(flow, sub, mapping={"NOPE": {"spot": "ABG.JO"}})
+    with pytest.raises(ValueError, match="volatility is not a column"):
+        prefill(flow, sub, mapping={"UC10_FORW-TC1": {"volatility": "ABG.JO"}})
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        prefill(flow, sub, valuation_date="7 Nov 2025")
+    with pytest.raises(ValueError, match="No confirmed case states the valuation date"):
+        prefill(flow, sub, valuation_date=None)
+    flow.store.transact("submission", sub["id"], lambda s: {**s, "confirmed_cases": {
+        "UC10_FORW-TC1": {"valuation": {"system_date": {"date": FEED_DAY}}},
+        "UC10_FORW-TC2": {"valuation": {"system_date": {"date": "2025-11-10"}}}}})
+    with pytest.raises(ValueError, match="different valuation dates"):
+        prefill(flow, sub, valuation_date=None)
+    assert "market_feed_snapshots" not in flow.store.get("submission", sub["id"])
+
+
+def test_a_confirmed_system_date_is_the_default_valuation_date(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    flow.store.transact("submission", sub["id"], lambda s: {**s, "confirmed_cases": {
+        "UC10_FORW-TC1": {"valuation": {"system_date": {"date": FEED_DAY}}}}})
+    assert prefill(flow, sub, valuation_date=None)["valuation_date"] == FEED_DAY
+
+
+def attach_filled(flow, sub, result, stray_tag=None):
+    """The reviewer completes the feed-filled file and uploads it, keeping the source column."""
+    book = load_workbook(io.BytesIO(base64.b64decode(result["filled_template"])))
+    sheet = book["Cases"]
+    header = {sheet.cell(1, c).value: c for c in range(1, sheet.max_column + 1)}
+    rows = {sheet.cell(r, 1).value: r for r in range(3, sheet.max_row + 1)}
+    abg = rows["UC10_FORW-TC1"]
+    for key, value in ABG_MARKET.items():
+        if key != "spot": sheet.cell(abg, header[key]).value = value       # the feed's spot stands
+    if stray_tag:
+        cell = sheet.cell(abg, header["source"])
+        cell.value = f"{cell.value}; {stray_tag}"
+    out = io.BytesIO(); book.save(out)
+    return flow.attach_market_data(sub["id"], uploaded_by="A Reviewer", content=base64.b64encode(out.getvalue()).decode())
+
+
+def test_an_upload_citing_the_snapshot_links_it_and_a_stray_tag_is_an_issue(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    result = prefill(flow, sub)
+    summary = attach_filled(flow, sub, result, stray_tag="feed:yahoo:ZZZ.JO@2020-01-01T00:00:00+00:00")
+    [issue] = [i for i in summary["issues"] if "feed snapshot" in i]
+    assert "this run does not hold" in issue and "feed:yahoo:ZZZ.JO@2020-01-01" in issue
+    market = flow.store.get("submission", sub["id"])["market_data"]
+    assert market["feed_snapshots"] == [result["snapshot_sha256"]]
+    assert "feed:yahoo:ABG.JO@" in market["feed_sources"]["UC10_FORW-TC1"]
+    # The feed's spot survived the round trip, so the case can price from it.
+    assert market["cases"]["UC10_FORW-TC1"]["spot"] == pytest.approx(185.0)
+
+
+def test_an_upload_without_feed_tags_is_recorded_exactly_as_before(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    content = filled(md.template(flow.store.get("submission", sub["id"])), {"UC10_FORW-TC1": ABG_MARKET})
+    summary = flow.attach_market_data(sub["id"], uploaded_by="A Reviewer", content=base64.b64encode(content).decode())
+    market = flow.store.get("submission", sub["id"])["market_data"]
+    assert "feed_snapshots" not in market and "feed_sources" not in market
+    assert not any("feed snapshot" in i for i in summary["issues"])
+
+
+def test_the_evidence_report_cites_the_snapshot_beside_the_workbook_hash(flow, tmp_path):
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    result = prefill(flow, sub)
+    attach_filled(flow, sub, result)
+    stub = {"summary": {"cases": 1, "statuses": {"compared": 1}, "priced": 1, "no_adapter": 0, "booking_mismatches": 0,
+                        "comparisons": 0, "worst_band": None, "tester_error": None},
+            "cases": [{"case_id": "UC10_FORW-TC1", "title": "ABG forward", "product": "equity_forward",
+                       "product_label": "Equity forward", "contract": None, "flags": [], "issues": [], "planned": {},
+                       "booked": {}, "images": [], "framework": {"state": "priced", "value": 1.0}, "murex": [],
+                       "tester": [], "comparisons": [], "booking_findings": [], "status": "compared"}]}
+    report = evidence_run.report_record(flow.store.get("submission", sub["id"]), stub, run_by="A Reviewer")
+    sha = result["snapshot_sha256"]
+    assert report["market_data"]["feed_snapshots"] == [sha]
+    [details] = report["market_data"]["feed_snapshot_details"]
+    assert details["requested_by"] == "A Reviewer" and details["valuation_date"] == FEED_DAY and details["taken_at"]
+    html = evidence_report.render({**report, "id": "r1"})
+    assert sha in html and "Live market-data snapshot" in html
+    assert "feed:yahoo:ABG.JO@" in html                                     # the case's own provenance row
+    assert "delayed or derived free-feed quotes" in html                    # the limitation, since Yahoo is delayed
+    plain = evidence_report.render({**report, "id": "r1", "market_data": {k: report["market_data"][k]
+                                                                          for k in ("uploaded_by", "uploaded_at", "sha256")}})
+    assert "Live market-data snapshot" not in plain and "free-feed quotes" not in plain
+
+
+def test_the_feed_routes_answer_truthfully(flow, tmp_path, monkeypatch):
+    import workflow_api
+    monkeypatch.setattr(workflow_api, "_service", flow)
+    sub = flow.upload("UC.xlsx", encoded(evidence_workbook(tmp_path)), submission_type="evidence")
+    for payload, missing in (({"mapping": ABG_MAPPING}, "requested_by"), ({"requested_by": "A"}, "mapping")):
+        handler = FileHandler(f"/api/workflow/thread/{sub['id']}/market-data/from-feed", payload)
+        workflow_api.handle(handler, "POST")
+        assert handler.response[0] == 422 and missing in handler.response[1]["error"]
+    handler = FileHandler(f"/api/workflow/thread/{sub['id']}/market-feed-snapshots")
+    workflow_api.handle(handler, "GET")
+    assert handler.response[0] == 200 and handler.response[1]["result"] == []
+    handler = FileHandler(f"/api/workflow/thread/{sub['id']}/market-feed-snapshot/{'0' * 64}")
+    workflow_api.handle(handler, "GET")
+    assert handler.response[0] == 404
+    handler = FileHandler("/api/workflow/thread/nope/market-feed-snapshots")
+    workflow_api.handle(handler, "GET")
+    assert handler.response[0] == 404
+    from test_workflow_service import workbook_bytes
+    model = flow.upload("model.xlsx", workbook_bytes(tmp_path))
+    handler = FileHandler(f"/api/workflow/thread/{model['id']}/market-data/from-feed",
+                          {"requested_by": "A", "mapping": ABG_MAPPING})
+    workflow_api.handle(handler, "POST")
+    assert handler.response[0] == 422 and "not system-test evidence" in handler.response[1]["error"]
+    result = prefill(flow, sub)
+    handler = FileHandler(f"/api/workflow/thread/{sub['id']}/market-feed-snapshots")
+    workflow_api.handle(handler, "GET")
+    [row] = handler.response[1]["result"]
+    assert row["sha256"] == result["snapshot_sha256"] and "json" not in row and "raw" not in row
+    handler = FileHandler(f"/api/workflow/thread/{sub['id']}/market-feed-snapshot/{result['snapshot_sha256']}")
+    workflow_api.handle(handler, "GET")
+    assert handler.response[0] == 200 and handler.response[1]["result"]["json"]

@@ -59,8 +59,16 @@ def handle(handler, method):
             elif resource == "documents": result = workflow.documents()
             elif resource == "report" and len(parts)>2:
                 snapshot = workflow.store.get("report",identifier)
-                if parts[2]=="preview":
+                from assessment import of_report
+                verdict = of_report(snapshot)
+                if parts[2]=="preview" and verdict and verdict["state"]!="issued":
+                    # Not a report: the short note saying why, and what to do.
+                    from analysis_report import render_note
+                    content, mime = render_note(snapshot, verdict).encode("utf-8"), "text/html; charset=utf-8"
+                elif parts[2]=="preview":
                     content, mime = render_report(snapshot).encode("utf-8"), "text/html; charset=utf-8"
+                elif parts[2] in ("pdf","xlsx") and verdict and verdict["state"]!="issued":
+                    workflow.issued(snapshot)   # raises with the reason: 422, never a file
                 elif parts[2]=="pdf":
                     # Reports are immutable, so an existing artifact is the
                     # same bytes a re-render would produce - until the
@@ -114,6 +122,10 @@ def handle(handler, method):
                 content, name = workflow.market_data_template(identifier)
                 return _send(handler, content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              attachment=name)
+            elif resource == "thread" and identifier and len(parts) > 2 and parts[2] == "market-feed-snapshots":
+                result = workflow.market_feed_snapshots(identifier)
+            elif resource == "thread" and identifier and len(parts) == 4 and parts[2] == "market-feed-snapshot":
+                result = workflow.market_feed_snapshot(identifier, parts[3])
             elif resource == "submission" and identifier and len(parts) > 2 and parts[2] == "rebuild":
                 # The framework's copy of the workbook from the latest reading check.
                 target = workflow.rebuild_path(identifier)
@@ -157,9 +169,16 @@ def handle(handler, method):
             elif resource=="thread" and identifier and len(parts)==5 and parts[2]=="case" and parts[4]=="confirm":
                 result = workflow.confirm_case(identifier, parts[3], reviewer=need(payload,"reviewer"),
                                                corrections=payload.get("corrections"))
+            elif resource=="thread" and identifier and len(parts)==4 and parts[2]=="market-data" and parts[3]=="from-feed":
+                result = workflow.market_data_from_feed(identifier, requested_by=need(payload,"requested_by"),
+                                                        mapping=need(payload,"mapping"),
+                                                        valuation_date=payload.get("valuation_date"))
             elif resource=="thread" and identifier and parts[-1]=="market-data":
                 result = workflow.attach_market_data(identifier, content=need(payload,"content"),
                                                      uploaded_by=need(payload,"uploaded_by"))
+            elif resource=="thread" and identifier and parts[-1]=="live-market":
+                result = workflow.set_live_market(identifier, need(payload,"series"), reviewer=need(payload,"reviewer"),
+                                                  run=payload.get("run", True) is not False)
             elif resource=="thread" and identifier and parts[-1]=="propose-recipes":
                 result = workflow.propose_forward_recipes(identifier, requested_by=need(payload,"requested_by"))
             elif resource=="thread" and identifier and parts[-1]=="run-evidence":
@@ -209,6 +228,8 @@ def handle(handler, method):
             elif resource=="benchmark": result = workflow.save_benchmark(payload)
             elif resource=="job" and identifier and parts[-1]=="cancel": result=workflow.cancel(identifier)
             elif resource=="report" and identifier and parts[-1]=="reveal": result=workflow.reveal(identifier)
+            elif resource=="report" and identifier and parts[-1]=="redocument":
+                result=workflow.redocument(identifier, requested_by=need(payload,"requested_by"))
             elif resource=="job":
                 # `cases: "workbook"` runs everything the submission itself
                 # carries, so a client with twenty cases does not enumerate

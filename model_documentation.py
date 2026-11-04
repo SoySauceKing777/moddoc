@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 from pathlib import Path
+from model_validation import NOT_RECALCULATED
 from pricing_engine import ADAPTERS, family_of
 from workbook_specification import flatten_inputs
 from workbench_store import digest, now
@@ -67,13 +68,28 @@ def _option_content(adapter=None):
                 'interpretation':r'\(\phi\) is \(+1\) for a call and \(-1\) for a put; \(\Phi\) is the standard normal distribution function; \(D\) discounts to payment.'},
                {'name':'Standardised variables','expression':'d1 = [ln(F/K) + sigma^2 T/2] / (sigma sqrt(T)); d2 = d1 - sigma sqrt(T)',
                 'latex':r'd_{1} = \frac{\ln(F/K) + \frac{1}{2}\sigma^{2}T}{\sigma\sqrt{T}}, \qquad d_{2} = d_{1} - \sigma\sqrt{T}',
-                'interpretation':'At zero time or volatility the framework\'s pricer uses the discounted intrinsic payoff. What the workbook does there is a separate question, answered by recalculating it at those points (section 8).'}]
+                'interpretation':'At zero time or volatility the framework\'s pricer uses the discounted intrinsic payoff. What the workbook does there is a separate question, answered by recalculating it at those points (section 8).'},
+               {'name':'Sensitivities in the model\'s own variables',
+                'expression':'dV/dF = D phi Phi(phi d1); d2V/dF2 = D n(d1)/(F sigma sqrt(T)); dV/dsigma = D F n(d1) sqrt(T)',
+                'latex':r'\frac{\partial V}{\partial F} = D\,\phi\,\Phi(\phi\,d_{1}), \qquad '
+                        r'\frac{\partial^{2} V}{\partial F^{2}} = \frac{D\,n(d_{1})}{F\,\sigma\sqrt{T}}, \qquad '
+                        r'\frac{\partial V}{\partial \sigma} = D\,F\,n(d_{1})\,\sqrt{T}',
+                'interpretation':r'\(n\) is the standard normal density. Every sensitivity in section 5 is one of these '
+                                 r'composed with the derivative of \(F\), \(D\) or \(\sigma\sqrt{T}\) in the input the '
+                                 r'model actually holds, so the lognormal algebra is stated once: for Black-Scholes-Merton '
+                                 r'the spot carries \(\partial F/\partial S = F/S\), while the rate enters both \(F\) and '
+                                 r'\(D\) and their \(F\,\Phi(\phi\,d_{1})\) terms cancel, leaving '
+                                 r'\(\rho = \phi\,K\,T\,D\,\Phi(\phi\,d_{2})\). An FX option carries two times: \(T\) to '
+                                 r'expiry inside \(\sigma\sqrt{T}\), and the time to delivery inside both discount factors.'}]
     methodology=['Read the cited inputs, named day count, expiry and payment conventions.',
                  OPTION_FORWARD.get(adapter) or (r'For BSM use \(F = S\,e^{(r-q)T}\) and \(D = e^{-rT}\). For FX use \(F = S\,P_{\mathrm{foreign}}/P_{\mathrm{domestic}}\) and \(D = P_{\mathrm{domestic}}\). For forward Black use the forward and discount factor in the specification.'),
                  'Evaluate the European payoff under the lognormal model and return the quoted per-unit price.',
+                 'Take each sensitivity as a central finite difference of this same pricer on the input it is the derivative in, at a step and at twice it, and hold the extrapolated figure against the closed form above; the two estimates\' disagreement is that measure\'s own uncertainty and widens the band rather than counting against the pricer.',
                  'Recalculate the workbook in native Excel at its own inputs and under each scenario the framework prices whose inputs it holds in writable cells, including the other option type; reprice every scenario with independently implemented normal-CDF arithmetic; and record the parity, boundary, monotonicity and sensitivity tests.']
     assumptions=['European exercise and lognormal dynamics with one constant volatility.','Inputs describe consistent currency, units and settlement conventions.']
-    limitations=['No early exercise, smile dynamics, stochastic rates, transaction costs or XVA.', 'Calibration and market-data suitability require separate evidence.']
+    limitations=['No early exercise, smile dynamics, stochastic rates, transaction costs or XVA.',
+                 'Sensitivities are local derivatives at the submitted inputs, not a scenario loss, a stressed revaluation or a risk limit. A measure this model has no input for is reported as not applicable rather than as zero, and a sensitivity the workbook does not itself report is computed here but compared with nothing.',
+                 'Calibration and market-data suitability require separate evidence.']
     engine_sources=[{'id':'quantlib','title':'QuantLib 1.43 analytic European engine and Black calculator',
                      'url':'https://github.com/lballabio/QuantLib/blob/v1.43/ql/pricingengines/blackcalculator.cpp','kind':'Engine source'}]
     return {'equations':equations,'methodology':methodology,'assumptions':assumptions,
@@ -105,6 +121,7 @@ def _tree_content(adapter=None):
                  'A futures-style premium is settled through daily margining and is therefore undiscounted; an up-front premium is discounted at the continuously compounded rate in the specification.',
                  'Inputs describe consistent currency, units and settlement conventions.']
     limitations=['CRR convergence to the closed form is first order and oscillatory in the step count; the convergence test records the values at N, 2N and 4N steps and judges only the finest against its band.',
+                 'The lattice\'s sensitivities are recorded against their Black-76 continuous limit for scale, never judged against it: a bump of a discretised American value departs from any closed form by exactly the discretisation the convergence test already measures, so a verdict there would be a verdict on the step count rather than on the pricer. A futures-style premium is undiscounted, so its rate sensitivity is identically zero.',
                  'No discrete dividends, smile dynamics, stochastic rates, barriers or path dependence are implemented.',
                  r'QuantLib 1.43 has no terminal-smoothing engine and no futures-style margining flag, and its CRR up-probability differs from \((1 - d)/(u - d)\) at order \((\sigma\sqrt{\Delta t})^3\); its value is a cross-check of this implementation, not the reference.',
                  'Calibration and market-data suitability require separate evidence.']
@@ -128,7 +145,8 @@ FAMILY_CONTENT = {'interest_rate_swap': _swap_content, 'black_scholes': _option_
 # local imports are followed, so a module added behind one of them is hashed
 # in the report without anyone remembering to list it here.
 IMPLEMENTATION_ROOTS=('workbook_execution','workbook_inference','workbook_specification','pricing_engine',
-                      'independent_valuation','model_validation','reading_check','model_documentation','documentation_review','analysis_report')
+                      'independent_valuation','model_validation','reading_check','model_documentation','documentation_review','analysis_report',
+                      'live_market')
 
 
 # The orchestrator imports everything; it calls the modules above and no
@@ -178,7 +196,10 @@ CATEGORY_WORDS={'static':('static check','static checks'),'numerical':('valuatio
                 'reconciliation':('reconciliation','reconciliations'),'cashflow':('cash-flow comparison','cash-flow comparisons'),
                 'invariant':('invariant','invariants'),'sensitivity':('sensitivity','sensitivities'),
                 'boundary':('boundary test','boundary tests'),'convergence':('convergence test','convergence tests'),
-                'case_table':('case-table comparison','case-table comparisons')}
+                'case_table':('case-table comparison','case-table comparisons'),
+                'live_market':("check at the live market","checks at the live market")}
+# A status as prose, where its name is not already a word.
+STATUS_WORDS={'not_calculated':'not calculated by the workbook'}
 
 
 def validation_method(validation):
@@ -193,7 +214,11 @@ def validation_method(validation):
     for category,words in CATEGORY_WORDS.items():
         if not counts.get(category): continue
         names=[t['id'] for t in tests if t['category']==category and t['status'] not in ('blocked','not_applicable')]
-        detail=f" ({', '.join(names)})" if 0<len(names)<=4 and category in ('invariant','boundary','convergence','sensitivity') else ''
+        # Named in full to six, then counted: a family with more sensitivities
+        # than that used to drop the whole list silently, which read as though
+        # the category had nothing worth naming.
+        listed_ids=', '.join(names) if len(names)<=6 else ', '.join(names[:6])+f' and {len(names)-6} more'
+        detail=f' ({listed_ids})' if names and category in ('invariant','boundary','convergence','sensitivity') else ''
         idle=[t for t in tests if t['category']==category and t['status'] in ('blocked','not_applicable')]
         held=(f", and {len(idle)} blocked or not applicable ({', '.join(t['id']+': '+t['status'].replace('_',' ') for t in idle)})"
               if 0<len(idle)<=3 else f", and {len(idle)} blocked or not applicable" if idle else '')
@@ -302,9 +327,11 @@ def workbook_evidence(validation):
     if coverage and coverage.get('actual'):
         ran=[k for k in (coverage.get('evidence') or {}).get('ran') or []]
         failed=[k for k in ran if (tests.get('workbook_'+k) or {}).get('status')=='failed']
+        limits=[k for k in ran if (tests.get('workbook_'+k) or {}).get('status')=='not_calculated']
         if ran:
             parts.append(f"recalculated under {scenario_count(coverage['actual'])}"
-                         + (f" ({len(failed)} gave a different value or no value: {listed(failed)})" if failed else ''))
+                         + (f" ({len(failed)} gave a different value or no value: {listed(failed)})" if failed else '')
+                         + (f" ({len(limits)} at a limit of the model it could not calculate: {listed(limits)})" if limits else ''))
         else:
             not_run=(coverage.get('evidence') or {}).get('not_run') or {}
             why=next(iter(not_run)) if len(not_run)==1 else ''
@@ -323,10 +350,61 @@ def workbook_evidence(validation):
                      + (f" ({listed(disagree)} disagreeing)" if disagree else ''))
     if uncalculated:
         parts.append(f"its {listed(uncalculated)} found not to calculate")
+    coverage=tests.get('sensitivity_coverage')
+    if coverage and coverage['status']=='not_applicable' and not compared and not uncalculated:
+        # Said rather than left silent: a reader cannot otherwise tell a
+        # workbook whose sensitivities agreed from one that reported none.
+        parts.append("found to map no sensitivity output of its own, so there was nothing of its own to hold against "
+                     "the framework's")
     rebuild=tests.get('reading_rebuild')
     if rebuild and rebuild['status'] in ('passed','failed'):
         parts.append('a copy built from the reading '+('reproduced' if rebuild['status']=='passed' else 'did not reproduce')+' its value in Excel')
+    live=tests.get('workbook_live_market') or tests.get('live_market_inputs')
+    if live:
+        on=f" of {(validation.get('live_market') or {}).get('market_date')}" if (validation.get('live_market') or {}).get('market_date') else ''
+        if live['status'] in ('passed','failed') and live['id']=='workbook_live_market':
+            parts.append(f"recalculated on the market{on}, "+('agreeing' if live['status']=='passed' else 'disagreeing')+' with the framework at the same inputs')
+        else:
+            from live_market import PREFIX                # one spelling of it, so this cannot drift
+            why=str(live.get('reason') or live['status']).removeprefix(NOT_RECALCULATED).removeprefix(PREFIX)
+            parts.append(f"not recalculated on the market{on}: "+_first_sentence(why,160))
     return ('The workbook was '+'; '.join(parts)+'.') if parts else ''
+
+
+def live_market_limitation(live):
+    """What testing on the live market does and does not establish, from what the run used."""
+    if not live: return None
+    snapshot=live.get('snapshot') or {}
+    moved=[i['input'].replace('_',' ') for i in live.get('inputs') or [] if i.get('live')!=i.get('booked')]
+    kept=[k['input'].replace('_',' ') for k in live.get('kept_as_booked') or []]
+    who=f" (series named by {live['chosen_by']})" if live.get('chosen_by') else ''
+    # Prose is typeset, so a timestamp is written as words read it, not as ISO.
+    taken=str(snapshot.get('taken_at') or '')[:16].replace('T',' ')+' UTC' if snapshot.get('taken_at') else 'at the run'
+    if live.get('state')!='ready':
+        from live_market import PREFIX                    # one spelling of it, so this cannot drift
+        return (f"Testing on the live market was asked for{who} but not run in this validation: "
+                +_first_sentence(str(live.get('reason') or live.get('state')).removeprefix(PREFIX),200)+'.')
+    behind=live.get('market_date_lag_business_days')
+    asked=live.get('asked_for_date')
+    # The market date is the newest date any reading used is quoted for, which
+    # on a holiday or before an open is earlier than the day the snapshot was
+    # taken for.
+    older=(f", the newest any reading is quoted for and {behind} business day{'s' if behind != 1 else ''} before the "
+           f"{asked} the snapshot was taken for" if behind and asked else '')
+    # The lag is always said: the most recent data is used whatever its age, so
+    # how old it is is the reader's to weigh rather than the run's to withhold.
+    lags=[(i.get('lag_business_days') or 0,i['input'].replace('_',' ')) for i in live.get('inputs') or []]
+    worst=max(lags,default=(0,''))
+    lagged=(f" The oldest reading used is the {worst[1]}, {worst[0]} business day{'s' if worst[0] != 1 else ''} before "
+            'that date; the free sources publish at different times, and each input carries its own date in the '
+            'audit workbook.' if worst[0] else '')
+    return (f"The live market{who}: the trade was valued again on a snapshot of free, delayed and unofficial sources taken "
+            f"{taken} for the market date {live.get('market_date')}{older}"
+            +(f" (SHA-256 {snapshot['sha256'][:16]}...)" if snapshot.get('sha256') else '')+'. '
+            +(f"Only what those sources quote was moved ({listed(moved)})" if moved else 'Nothing the sources quote differed from the booking')
+            +(f"; {listed(kept)} kept as booked" if kept else '')
+            +'.'+lagged+' Where a 3-month rate stands for the rate it is held flat over the whole term. This tests that the workbook '
+            "reproduces the framework at the market's inputs; it does not show that either agrees with prices quoted in the market.")
 
 
 def downstream_outputs(submission, spec, limit=12):
@@ -456,22 +534,25 @@ def conclusion(title, scope, identity_basis, validation, unstated, original_name
                           and workbook.get('compared') is False
                           else f": {_first_sentence(why,200)}." if why else '.'))
     if tests:
-        order=['passed','failed','blocked','unassessed']
-        counts=', '.join(f"{len(by_status[s])} {s}" for s in order+sorted(set(by_status)-set(order)) if s in by_status)
+        order=['passed','failed','not_calculated','blocked','unassessed']
+        counts=', '.join(f"{len(by_status[s])} {STATUS_WORDS.get(s,s)}" for s in order+sorted(set(by_status)-set(order)) if s in by_status)
         text=f"Of {len(tests)} tests: {counts}."
-        for status in ('failed','blocked','unassessed'):
+        for status in ('failed','not_calculated','blocked','unassessed'):
             ids=by_status.get(status) or []
             if not ids: continue
-            if status=='failed' and len(ids)<=4:
+            if status in ('failed','not_calculated') and len(ids)<=4:
                 # A failure is the finding: what it was, not only its name,
                 # and the same finding under several tests said once.
                 why={}
                 for i in ids:
                     reason=_first_sentence(by_id[i].get('reason'),140)
                     why.setdefault(_lower_first(reason) if reason else 'see section 8',[]).append(i)
-                text+=' Failed: '+'; '.join(f"{listed(names)} ({reason})" for reason,names in why.items())+'.'
+                # A case the workbook could not calculate is said as that, never as a failure.
+                lead=(' Failed: ' if status=='failed' else
+                      f" The workbook could not calculate {len(ids)} scenario{'s' if len(ids)>1 else ''} at a limit of the model: ")
+                text+=lead+'; '.join(f"{listed(names)} ({reason})" for reason,names in why.items())+'.'
             else:
-                text+=f" {status.capitalize()}: {', '.join(ids[:4])}"+(f' and {len(ids)-4} more' if len(ids)>4 else '')+'.'
+                text+=f" {STATUS_WORDS.get(status,status).capitalize()}: {', '.join(ids[:4])}"+(f' and {len(ids)-4} more' if len(ids)>4 else '')+'.'
         out.append(text)
     unstated=[u for u in unstated or [] if u.get('status') in ('inferred','assumed')]
     if unstated:
@@ -514,10 +595,11 @@ def recommendations(findings, unstated, governance):
         return (text if cut<0 else text[:cut+1])[:320]
     grouped={}
     for f in findings: grouped.setdefault((f['status'],first_sentence(f['reason'])),[]).append(f['test'])
-    verb={'failed':'Investigate','blocked':'Unblock','unassessed':'Settle'}
-    for (status,reason),tests in sorted(grouped.items(),key=lambda kv: ['failed','blocked','unassessed'].index(kv[0][0]) if kv[0][0] in verb else 3):
+    verb={'failed':'Investigate','not_calculated':'Guard the formula for','blocked':'Unblock','unassessed':'Settle'}
+    order=['failed','not_calculated','blocked','unassessed']
+    for (status,reason),tests in sorted(grouped.items(),key=lambda kv: order.index(kv[0][0]) if kv[0][0] in verb else len(order)):
         names=', '.join(tests[:3])+(f' and {len(tests)-3} more' if len(tests)>3 else '')
-        out.append(f"{verb.get(status,'Review')} {names} ({status}): {reason}")
+        out.append(f"{verb.get(status,'Review')} {names} ({STATUS_WORDS.get(status,status)}): {reason}")
         if len(out)>=8: break
     open_conventions=[u for u in unstated or [] if u.get('status') in ('inferred','assumed')]
     if open_conventions and not any(f['test']=='unstated_conventions' for f in findings):
@@ -701,11 +783,11 @@ def knowledge_section(card, link):
                                     'calibration', 'conventions')}}
 
 
-def build_documentation(submission, validation, card=None):
-    spec=submission['specification']; adapter=spec.get('adapter'); p=spec['inputs']
-    family=family_of(adapter)
-    known=adapter in ADAPTERS
-    decision=(submission.get('inference') or {}).get('decision',{})
+def input_dictionary(submission, cells=None):
+    """Every input the pricer consumed: its value and unit, the cell (or the
+    reason) it came from, and what the cell held when that is not the value."""
+    from model_validation import source_kind, submission_cells
+    spec=submission['specification']; p=spec['inputs']
     provenance=spec.get('provenance',{})
     def origin(path):
         """Where an input came from. A curve the framework evaluated, or one
@@ -718,8 +800,7 @@ def build_documentation(submission, validation, card=None):
     def cell_source(path):
         s=origin(path)
         return f"{s['sheet']}!{s.get('range',s.get('cell'))}" if s.get('sheet') else s.get('reason','Not mapped')
-    from model_validation import source_kind, submission_cells
-    cells=submission_cells(submission)
+    cells=cells or submission_cells(submission)
     dictionary=[]
     for path,value in flatten_inputs(p).items():
         source=origin(path)
@@ -735,6 +816,37 @@ def build_documentation(submission, validation, card=None):
             row['held_as']=f"{stored:g} in {'percent' if source['unit']=='percent' else 'basis points'}"
         if source.get('basis')=='saved' and source.get('formula'): row['formula']=source['formula']
         dictionary.append(row)
+    return dictionary
+
+
+def workbook_derivations(submission, spec):
+    """How the workbook computed what the market does not quote: the inputs it
+    derived with its own formulas, and the methods its own calculation uses
+    behind the mapped output - which is where an interpolation lives, since
+    the framework reads a curve's nodes as an input and interpolates between
+    them itself.
+
+    `stated` is what the workbook SAYS its curve interpolation is, so the two
+    sit side by side. Nothing here concludes whether they agree: an
+    unrecognised shape is common and naming one wrongly would be a statement
+    about someone's model that the framework cannot stand behind.
+    """
+    import derivations
+    inputs=derivations.describe(submission,spec)
+    behind=derivations.methods_behind(submission,spec)
+    if not inputs and not behind: return None
+    return {'version':derivations.VERSION,'inputs':inputs,'behind_output':behind,
+            'stated':derivations.stated_interpolation(spec)}
+
+
+def build_documentation(submission, validation, card=None):
+    spec=submission['specification']; adapter=spec.get('adapter'); p=spec['inputs']
+    family=family_of(adapter)
+    known=adapter in ADAPTERS
+    decision=(submission.get('inference') or {}).get('decision',{})
+    from model_validation import source_kind, submission_cells
+    cells=submission_cells(submission)
+    dictionary=input_dictionary(submission, cells)
     content=FAMILY_CONTENT.get(family)
     link=submission.get('card_link') or {}
     knowledge=knowledge_section(card, link) if card else None
@@ -798,10 +910,17 @@ def build_documentation(submission, validation, card=None):
         limitations=list(limitations)+[
             'The package carries custom XML that is not recognised as Office or SharePoint document metadata, or an XML '
             'map binding cells to a schema. Neither can compute; what the XML is for was not assessed.']
+    live=validation.get('live_market')
+    if live_market_limitation(live): limitations=list(limitations)+[live_market_limitation(live)]
     implementations=implementation_files()
     sources=[{'id':'workbook','title':submission.get('original_name','Submitted workbook'),'sha256':submission['workbook_sha256'],'kind':'Workbook'},
              {'id':'implementation','title':'Versioned framework implementation and independent test arithmetic','kind':'Local source code','files':implementations},
              *body['engine_sources']]
+    snapshot=(live or {}).get('snapshot') or {}
+    if snapshot.get('sha256'):
+        sources.append({'id':'market_snapshot','title':f"Market snapshot for {live.get('market_date')}, taken {snapshot.get('taken_at')} "
+                                                       f"({snapshot.get('version')})",
+                        'sha256':snapshot['sha256'],'kind':'Market snapshot'})
     for source in (card or {}).get('sources',[]):
         # Marked as the card's, so a report that prints none of the card's
         # statements does not list the sources behind them.
@@ -824,7 +943,8 @@ def build_documentation(submission, validation, card=None):
     if submission.get('identity_basis')!='established': gaps.append('Model identity remains unconfirmed')
     title=submission.get('inferred_model_name') or 'Workbook model assessment'
     scope_label=ADAPTERS.get(adapter,{}).get('label','Unsupported or unconfirmed model')
-    findings=[{'test':t['id'],'status':t['status'],'reason':t['reason'] or str(t['actual'])} for t in validation['tests'] if t['status'] in ('failed','blocked','unassessed')]
+    findings=[{'test':t['id'],'status':t['status'],'reason':t['reason'] or str(t['actual'])} for t in validation['tests']
+              if t['status'] in ('failed','not_calculated','blocked','unassessed')]
     governance={'review_status':'Draft','approval':'Not granted','owner':'Not supplied','reviewed_by':'Not supplied'}
     # Each convention says what it was read from: a formula, or a label or note.
     unstated=[{**a,'source_kind':source_kind(a,*cells)} if a.get('status')=='inferred' and source_kind(a,*cells) else a
@@ -851,6 +971,11 @@ def build_documentation(submission, validation, card=None):
         # Everything the valuation ran on that no stored cell holds: read from
         # the formulas, worked out from mapped cells, or the neutral default.
         'unstated_inputs':unstated,
+        # What the workbook's own formulas did to produce what the market does
+        # not quote, and - where the shape is one the framework names - which
+        # method that was. Disclosure beside the inputs, never a test: it
+        # carries no status and cannot change what this run concludes.
+        'derivations':workbook_derivations(submission,spec),
         'resolved_curves':dict(spec.get('resolved_curves') or {}),
         'outputs':spec.get('outputs',{}),'output_measure':spec.get('output_measure',{}),
         'assumptions':assumptions,'limitations':limitations,

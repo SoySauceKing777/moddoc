@@ -20,6 +20,7 @@ from model_validation import run_validation
 NUMERICAL_IDS = ("base_valuation", "independent_repricing", "workbook_recalculation",
                  "cashflow_reconciliation", "notional_scaling", "direction_reversal",
                  "par_rate", "discount_sensitivity", "projection_sensitivity",
+                 "discount_convexity", "projection_convexity",
                  "spread_sensitivity", "settlement_inclusion", "zero_rates",
                  "negative_rates", "matured_flows", "missing_fixing")
 
@@ -36,6 +37,7 @@ def test_a_complete_swap_executes_the_whole_catalogue():
     for executed in ("base_valuation", "independent_repricing", "net_pv_reconciliation",
                      "notional_scaling", "direction_reversal", "par_rate",
                      "discount_sensitivity", "projection_sensitivity", "spread_sensitivity",
+                     "discount_convexity", "projection_convexity",
                      "settlement_exclude", "settlement_include", "matured_flows",
                      "zero_rates_repricing", "negative_rates_repricing", "missing_fixing"):
         assert tests[executed]["status"] == "passed", (executed, tests[executed])
@@ -56,7 +58,8 @@ def test_native_recalculation_compares_against_the_supplied_executor():
     assert tests["workbook_recalculation"]["status"] == "passed"
     assert tests["workbook_notional_scaling"]["status"] == "passed"
     assert validation["state"] == "completed"
-    assert set(validation["counts"]) == {"passed"}
+    # Not applicable is the swap's sensitivity coverage: it maps only a value.
+    assert set(validation["counts"]) == {"passed", "not_applicable"}
 
 
 def test_a_failing_workbook_recalculation_is_reported_not_replaced():
@@ -162,6 +165,49 @@ def test_a_blocked_lattice_lists_its_own_catalogue_not_the_swaps():
         assert tests[test_id]["status"] == "blocked", test_id
         assert "Missing input: forward" in tests[test_id]["reason"]
     assert "par_rate" not in tests
+
+
+def test_a_catalogue_id_is_the_same_kind_of_test_blocked_as_it_is_run():
+    """A blocked catalogue reports each id as the kind of test it is.
+
+    The catalogue tuples are emitted wholesale when prerequisites are missing,
+    and a run emits each id with its own category. The two must agree: a test
+    that is a sensitivity when it runs and a valuation check when it does not
+    is grouped under the wrong heading in the report and counted as the wrong
+    kind in the validation method. This pins CATALOGUE_CATEGORY to what the
+    runs actually emit, so the map cannot drift away from them.
+    """
+    from conftest import make_tree_inputs, make_tree_submission
+    from model_validation import TREE_TESTS, catalogue_category
+    inputs = make_tree_inputs()
+    inputs.pop("forward")
+    blocked = by_id(run_validation(make_tree_submission(inputs=inputs)))
+    ran = by_id(run_validation(make_tree_submission()))
+    for test_id in TREE_TESTS:
+        kind = catalogue_category("binomial_tree", test_id)
+        assert blocked[test_id]["category"] == kind, (test_id, blocked[test_id]["category"], kind)
+        assert ran[test_id]["category"] == kind, (test_id, ran[test_id]["category"], kind)
+    assert ran["delta_central"]["category"] == "sensitivity"
+    assert blocked["delta_central"]["category"] == "sensitivity"
+
+
+def test_every_family_catalogue_names_the_kind_each_of_its_tests_is():
+    """The same agreement for the swap and closed-form families, over the ids
+    each one actually emits. A catalogue id the run spells differently - a
+    per-leg reconciliation, a scenario repricing - is not asserted here; the
+    run is the authority on the ids it produces, and the catalogue only has to
+    be right about the kind of the ones it shares."""
+    from test_workbook_scenarios import option_submission
+    from model_validation import NUMERICAL_TESTS, OPTION_TESTS, catalogue_category
+    for family, catalogue, validation in (
+            ("interest_rate_swap", NUMERICAL_TESTS, run_validation(make_swap_submission())),
+            ("black_scholes", OPTION_TESTS, run_validation(option_submission()))):
+        tests = by_id(validation)
+        shared = [t for t in catalogue if t in tests]
+        assert shared, family
+        for test_id in shared:
+            kind = catalogue_category(family, test_id)
+            assert tests[test_id]["category"] == kind, (family, test_id, tests[test_id]["category"], kind)
 
 
 # ---------------------------------------------------------------------------

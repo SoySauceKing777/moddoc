@@ -712,7 +712,9 @@ def test_the_analysis_job_carries_the_run_end_to_end(tmp_path, monkeypatch):
     # the fourth says which scenarios could not be run in the workbook: its curve
     # is held as zero rates and its position is translated on the way in. The
     # spread, held in basis points, is written back in basis points and passes.
-    assert validation["counts"] == {"passed": 61, "unassessed": 4}
+    # The workbook maps only its value, so it had no sensitivity of its own to
+    # compare; not applicable, and no gap.
+    assert validation["counts"] == {"passed": 63, "unassessed": 4, "not_applicable": 1}
     coverage = next(t for t in validation["tests"] if t["id"] == "workbook_scenario_coverage")
     assert coverage["status"] == "unassessed" and "zero rates" in coverage["reason"]
     assert next(t for t in validation["tests"] if t["id"] == "workbook_spread_sensitivity")["status"] == "passed"
@@ -803,7 +805,7 @@ def test_a_models_own_reading_of_the_workbook_prices_and_reconciles():
     execute, _ = recalculation(sub)
     validation = run(sub, execute)
     assert validation["outputs"]["base"]["value"] == pytest.approx(WORKBOOK_NPV, abs=1e-6)
-    assert validation["counts"] == {"passed": 60, "unassessed": 2}
+    assert validation["counts"] == {"passed": 62, "unassessed": 2, "not_applicable": 1}
 
 
 def test_a_position_cell_mapped_as_the_sign_convention_is_read_as_one():

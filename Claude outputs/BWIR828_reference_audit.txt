@@ -1,0 +1,101 @@
+120 entries checked.
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Arora, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Ayllón, [initials] et al. 2021. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Balasubramanian, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Barons, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Bhat, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Binuya, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Bonald, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Chiu, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Ciffroy, [initials] et al. 2016. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Cummins, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Dagdelen, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Delcaillau, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Erdemir, [initials] et al. 2020. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Farr, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Garcia-Carmona, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Gartlehner, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Gerst, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → He, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Hu, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Jongeling, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Ke, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Kent, [initials] et al. 2019. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Landman, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Liang, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Liu, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Melnyk, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Noorduijn, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Ong, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Piano, [initials] et al. 2022. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Qian, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Ramos, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Sampson, [initials] et al. 2019. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Seifaddini, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Sengar, [initials] et al. 2024. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Storey, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Tsay, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Van Acker, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Vasilev, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Vilca-Solorzano, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Xu, [initials] et al. 2023. [Title to be completed]. [Source to be completed].
+[ERROR] L13 (guide 2.1.3; 2.1.4): "et al." in the reference list; name all authors (up to seven; eight or more: first six, ..., last).
+    → Zhao, [initials] et al. 2025. [Title to be completed]. [Source to be completed].
+[ERROR] L31 (guide 3.2): Out of alphabetical order: "Liang, [initials] et al. 2026. [Title to be comple" follows "Liang, W., Rajani, N., Yang, X., Ozoani, E., Wu, E".
+    → Liang, [initials] et al. 2026. [Title to be completed]. [Source to be completed].
+[ERROR] L31 (guide 3.2): Out of alphabetical order: "Park, [initials] & Suh, [initials]. 2024. [Title t" follows "Park, J. [co-authors to be completed]. 2024. Patie".
+    → Park, [initials] & Suh, [initials]. 2024. [Title to be completed]. [Source to be completed].
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Avon, 2013; Avon, 2020; Martinez-Moyano, 2012)
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Avon, 2013; Gass, 1978; Martinez-Moyano, 2012)
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Federal Reserve Board, 2011)
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Federal Reserve Board, 2011)
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Avon, 2013; Gass, 1978; Martinez-Moyano, 2012)
+[WARN] T11 (guide 2; 2.3): Paginated source cited without a page number (needed for paraphrases too).
+    → (Bistline et al., 2020; Eddy et al., 2012; Noorduijn et al., 2026; Piano et al., 2022; Stoyanovich & Howe, 201
+
+43 error(s), 6 warning(s).

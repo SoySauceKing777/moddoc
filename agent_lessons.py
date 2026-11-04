@@ -113,6 +113,10 @@ def fault_kind(error, *, contract):
     came from checking the agent's own answer; anything else that is not a
     timeout or a spent budget is the provider or the machine, not a lesson."""
     text = str(error).casefold()
+    # An expired or missing login is the machine's, whoever raised it: a
+    # contract check that wraps it must not turn it into a lesson to learn.
+    from assessment import login_problem
+    if login_problem(text): return "environment"
     if "budget" in text: return "budget"
     if isinstance(error, TimeoutError) or _is_transient(text): return "transient"
     return "agent_contract" if contract else "environment"
@@ -333,7 +337,8 @@ def _identification_events(store):
         run = f"report:{report['id']}"
         state = ((report.get("run") or {}).get("validation") or {}).get("state")
         events[run] = _event(run, report.get("created_at"), "report",
-                             "success" if state == "completed" else "failed" if state == "failed" else "partial",
+                             # 'uncalculated': complete but for cases the workbook could not calculate - the reading was right.
+                             "success" if state in ("completed", "uncalculated") else "failed" if state == "failed" else "partial",
                              f"{submission.get('original_name')}: analysis of {documentation.get('scope')}", faults,
                              (submission.get("inference") or {}).get("lessons_version"))
     return list(events.values())

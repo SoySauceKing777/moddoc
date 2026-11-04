@@ -404,11 +404,11 @@ def _number_tokens(text):
         if token[0] in "+-" and (before.isalnum() or before in ")]"):
             token = token[1:]            # "G6-G7", "2026-10-12": a separator, not a sign
         plain = token.replace(",", "")
-        try: number = float(plain)
-        except ValueError: continue
         mantissa, _, exponent = plain.lower().partition("e")
         decimals = len(mantissa.split(".")[1]) if "." in mantissa else 0
-        unit = 10.0 ** (int(exponent or 0) - decimals)
+        # A hash that starts "67e69551" reads as 67 x 10^69551: past float range, so no number at all.
+        try: number, unit = float(plain), 10.0 ** (int(exponent or 0) - decimals)
+        except (ValueError, OverflowError): continue
         scale = _MAGNITUDE.match(text, match.end())
         # "3M" is a tenor and "5 m" a length; a magnitude is only read after a spelled-out word or on money.
         if scale and (len(scale.group(1)) > 1 or "," in token):
@@ -587,6 +587,8 @@ Whatever you write must be true of this run by the facts:
 - name no cell, sheet or range that is not in a fact;
 - claim no test, check, comparison or review the facts do not record, and none stronger
   than recorded: unassessed is not passed, a default is not a confirmation;
+- a test not_calculated is a scenario the workbook could not calculate (it gave no value)
+  where the framework did: say exactly that, never that it failed or passed;
 - do not explain theory, history, market practice or what other models do.
 Write plainly for a quant reviewer: full sentences, no headings, no lists, no markdown.
 Mathematics inline as \\( ... \\) LaTeX. A statement is one to three sentences, at most 700

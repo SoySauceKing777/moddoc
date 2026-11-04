@@ -279,7 +279,7 @@ def render_report(snapshot, *, toc_pages=None, logo_uri=None):
 # change no longer shows what a re-render would, and is re-exported on open.
 RENDER_SOURCES = tuple(Path(__file__).parent / name for name in
                        ("report_templates.py", "analysis_report.py", "math_render.py", "model_documentation.py",
-                        "evidence_report.py"))
+                        "evidence_report.py", "assessment.py"))
 
 
 def pdf_is_current(target):

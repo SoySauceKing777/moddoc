@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "nwu-harvard-style", "runs": [{"id": "eval-0-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "citations.txt", "type": "text", "content": "In-text references (NWU Harvard)\n\nFor each source: (a) the bracketed form at the end of a sentence, with page 12; (b) the form used when the author is part of the sentence.\n\n1. FAO (web page, HTML - no page numbers, so no page is given even for a paraphrase)\n   (a) ... food deficits persisted (FAO, 2019).\n   (b) According to the FAO (2019) food deficits persisted ...\n\n2. Hill & Jones (book)\n   (a) ... (Hill & Jones, 2013:12).\n   (b) Hill and Jones (2013:12) argue that ...\n\n3. Jackson (thesis)\n   (a) ... (Jackson, 2018:12).\n   (b) Jackson (2018:12) found that ...\n\n4. Mahlangu (printed newspaper article)\n   (a) ... (Mahlangu, 2018:12).\n   (b) Mahlangu (2018:12) reports that ...\n   Note: this article appears on p. 9 of the Sowetan, so the page you cite will in practice be 9: (Mahlangu, 2018:9) / Mahlangu (2018:9).\n\n5. Monyeki et al. (journal article, eight authors)\n   (a) ... (Monyeki et al., 2002:12).\n   (b) Monyeki et al. (2002:12) showed that ...\n\n6. Mthimunye et al. (journal article, three authors)\n   (a) ... (Mthimunye et al., 2018:12).\n   (b) Mthimunye et al. (2018:12) identified ...\n\n7. Schreurs et al. (online journal article, five authors; cite the PDF page)\n   (a) ... (Schreurs et al., 2011:12).\n   (b) Schreurs et al. (2011:12) demonstrate that ...\n\n8. Smith (chapter in a collected work)\n   (a) ... (Smith, 2013:12).\n   (b) Smith (2013:12) describes ...\n\n9. Stats SA (online PDF report - paginated, so a page number is given)\n   (a) ... (Stats SA, 2018:12).\n   (b) Stats SA (2018:12) reports that ...\n   Note: the guide recommends placing an institutional author at the end of the sentence, i.e. form (a).\n\n\"et al.\" is set in italics in the document (*et al.*) and takes one full stop, after \"al\".\n"}, {"name": "reference_list.txt", "type": "text", "content": "Reference list\n\nFAO (Food and Agriculture Organization of the United Nations). 2019. Hunger and food insecurity. http://www.fao.org/hunger/en/ Date of access: 29 Jun. 2019.\n\nHill, C.W.L. & Jones, G.R. 2013. *Strategic management: an integrated approach*. 10th ed. Mason, OH: South-Western Cengage Learning.\n\nJackson, S. 2018. *Transracial adoption in South Africa: challenges faced by adoptive parents*. Stellenbosch: University of Stellenbosch. (Thesis \u2013 MA). http://hdl.handle.net/10019.1/105010\n\nMahlangu, I. 2018. SARS to get hard on tax defaulters: delinquents to face prosecution. *Sowetan*, 3 Jul., p. 9.\n\nMonyeki, K.D., Toriola, A.L., De Ridder, J.H., Kemper, H.C.G., Steyn, N.P., Nthangeni, M.E., ... Van Lenthe, F.J. 2002. Stability of somatotypes in 4 to 10 year-old rural South African girls. *Annals of Human Biology*, 29(1):37-49.\n\nMthimunye, K.D.T., Pedro, A. & Daniels, F.M. 2018. Predictors of academic performance among second-year nursing students at a university in the Western Cape. *South African Journal of Higher Education*, 32(1):192-215.\n\nSchreurs, B., De Cuyper, N., Van Emmerik, I.J.H., Notelaers, G. & De Witte, H. 2011. Job demands and resources and their associations with early retirement intentions through recovery need and work enjoyment. *South African Journal of Industrial Psychology*, 37(2), art. #859. https://doi.org/10.4102/sajip.v37i2.859\n\nSmith, V.S. 2013. Cybertaxonomy. In: Shorley, D. & Jubb, M., eds. *The future of scholarly communication*. London: Facet. pp. 63-74.\n\nStats SA (Statistics South Africa). 2018. Consumer price index: October 2018. (Statistical release P0141). http://www.statssa.gov.za/publications/P0141/P0141October2018.pdf Date of access: [dd Mon. yyyy].\n"}, {"name": "reply.md", "type": "text", "content": "I've converted all nine entries to NWU Harvard (NWU Referencing Guide, 3rd ed., 2020) and saved them in `outputs/reference_list.txt`, with the in-text forms in `outputs/citations.txt`. One thing needs your input before you submit: **the Stats SA entry has no access date** (your APA entry didn't include one, and I won't invent it). Replace `[dd Mon. yyyy]` with the date you consulted the PDF, e.g. `22 Nov. 2018.` Everything else passes the NWU checker.\n\n## What changed, entry by entry\n\n**General changes to every entry**\n- Date is no longer in brackets: `Hill, C.W.L. & Jones, G.R. 2013.` not `(2013).`\n- Initials are closed up with no spaces: `K.D.T.` not `K. D. T.`\n- Sentence case for titles, and the subtitle after a colon starts in lower case (`Strategic management: an integrated approach`).\n- Hyphens, not en dashes, in page ranges (`192-215`).\n- The list is headed **Reference list** (not \"References\") and is in one alphabetical sequence. Note that the order changed: FAO files under F, Stats SA under S (organisations file under their acronym), so your APA order (which wasn't alphabetical) was re-sorted.\n\n**FAO** \u2013 Organisation as author takes the acronym plus full name: `FAO (Food and Agriculture Organization of the United Nations)`. \"Retrieved June 29, 2019, from URL\" becomes `URL Date of access: 29 Jun. 2019.` (three-letter month with a stop, and the URL carries no full stop).\n\n**Hill & Jones** \u2013 Edition moves out of the brackets to after the title: `10th ed.` NWU requires a place of publication, which APA 7 drops; I've used `Mason, OH`, as given in the NWU guide's own entry for this book. If you prefer no US state codes, drop the `OH` \u2013 but then be consistent across the whole list (this is the only US place here, so either is fine).\n\n**Jackson** \u2013 Thesis pattern: `Place: University. (Thesis \u2013 MA).` The `[Master's thesis, Stellenbosch University]` and `SUNScholar` wording goes; the hdl.handle.net link is a permanent link, so it has no access date and no full stop after it.\n\n**Mahlangu** \u2013 Printed newspaper: year only after the author; the day and month come after the newspaper title: `*Sowetan*, 3 Jul., p. 9.` Newspaper articles do use `p.` (unlike journal articles).\n\n**Monyeki et al.** \u2013 Eight authors: NWU lists the first six, then `...`, then the last author (APA 7 lists up to 20). Journal pages are `29(1):37-49` \u2013 colon, no comma, no \"pp.\".\n\n**Mthimunye et al.** \u2013 Same journal pattern: `32(1):192-215`. All three authors remain in the list (et al. is used in the text only).\n\n**Schreurs et al.** \u2013 Article-numbered journal: `37(2), art. #859.` followed by the DOI as printed, with no full stop after it. I've also given the journal title in full as `South African Journal of Industrial Psychology` (the guide's entry for this article); APA had the abbreviated masthead form `SA Journal of Industrial Psychology`. Check against the article PDF if your supervisor wants the title exactly as the masthead prints it.\n\n**Smith** \u2013 Chapter pattern: `In: Shorley, D. & Jubb, M., eds. *Book title*. Place: Publisher. pp. 63-74.` Editors are inverted with `eds.` after their names (not `(Eds.)`), only the book title is italic, chapter pages take `pp.` after the publisher, and the publisher is shortened to `Facet` (drop \"Publishing\"). Place `London` added, as in the guide's entry for this chapter.\n\n**Stats SA** \u2013 `Stats SA (Statistics South Africa)` as author; the release number goes in brackets after the title, `(Statistical release P0141).`; URL plus access date (to be filled in).\n\n## In-text references\n\nThe pattern is `(Surname, Year:page)` \u2013 colon, no space, no \"p.\". Two authors take `&` inside brackets but `and` in a sentence; three or more authors take *et al.* (italic, one stop) in both forms. Two caveats in `citations.txt`:\n- **FAO** is an HTML page with no page numbers, so it is cited as `(FAO, 2019)` with no page, even for a paraphrase.\n- **Mahlangu** is a one-page article on p. 9, so in practice you would cite `(Mahlangu, 2018:9)`; I've shown the page-12 form as requested but flagged it.\n\nStats SA is a PDF, so a page number is correct there, and the guide suggests citing institutional authors at the end of the sentence rather than inside it.\n\n## Checker result\n\n`check_refs.py` reports one error and one warning, both on the Stats SA placeholder access date; they clear as soon as you fill in the real date. When pasting into Word: title italics are marked with *asterisks* in the text file, use 1.5 spacing with a blank line between entries, left-aligned (not justified), and hyperlink the URLs.\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Dates unbracketed: no \"(2013)\" style anywhere", "passed": true, "evidence": "none present"}, {"text": "Hill & Jones: \"Hill, C.W.L. & Jones, G.R. 2013.\" with \"10th ed.\"", "passed": true, "evidence": "all present"}, {"text": "Smith chapter: \"In: Shorley, D. & Jubb, M., eds.\" and \"pp. 63-74.\" and publisher shortened to Facet", "passed": true, "evidence": "all present"}, {"text": "Mthimunye: volume(issue):pages with hyphen, no \"pp.\"", "passed": true, "evidence": "all present"}, {"text": "Schreurs: journal title in full, article number, DOI without trailing stop", "passed": true, "evidence": "all present"}, {"text": "FAO: \"FAO (Food and Agriculture Organization of the United Nations). 2019.\" and \"Date of access: 29 Jun. 2019.\"", "passed": true, "evidence": "all present"}, {"text": "No \"Retrieved from\" / \"Accessed\" wording", "passed": true, "evidence": "none present"}, {"text": "Jackson thesis: \"(Thesis \u2013 MA)\" or \"(Dissertation \u2013 MA)\", handle with no access date and no trailing stop", "passed": true, "evidence": "see entry"}, {"text": "Monyeki (8 authors): first six, \"...\", last author Van Lenthe", "passed": true, "evidence": "all present"}, {"text": "Mahlangu newspaper: \"Sowetan, 3 Jul., p. 9.\"", "passed": true, "evidence": "all present"}, {"text": "Stats SA: \"Stats SA (Statistics South Africa). 2018.\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Hill & Jones, 2013:12)\" and \"Hill and Jones (2013:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Mthimunye et al., 2018:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: FAO cited without a page number", "passed": true, "evidence": "see citations"}], "summary": {"passed": 15, "failed": 0, "total": 15, "pass_rate": 1.0}}}, {"id": "eval-0-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "citations.txt", "type": "text", "content": "In-text citations (NWU Harvard)\n(a) = in brackets at the end of a sentence, citing page 12\n(b) = as part of the sentence (author as subject), citing page 12\n\n1. Hill & Jones (book, two authors)\n(a) ... (Hill & Jones, 2013:12).\n(b) Hill and Jones (2013:12) argue that ...\n\n2. Smith (chapter in edited book \u2013 cite the chapter author, not the editors)\n(a) ... (Smith, 2013:12).\n(b) Smith (2013:12) describes ...\n\n3. Mthimunye, Pedro & Daniels (three authors \u2013 et al. from the first citation)\n(a) ... (Mthimunye et al., 2018:12).\n(b) Mthimunye et al. (2018:12) found that ...\n\n4. Schreurs, De Cuyper, Van Emmerik, Notelaers & De Witte (five authors)\n(a) ... (Schreurs et al., 2011:12).\n(b) Schreurs et al. (2011:12) report that ...\n\n5. Food and Agriculture Organization of the United Nations (corporate author, abbreviated)\nFirst citation:\n(a) ... (Food and Agriculture Organization of the United Nations (FAO), 2019:12).\n(b) The Food and Agriculture Organization of the United Nations (FAO, 2019:12) states that ...\nSubsequent citations:\n(a) ... (FAO, 2019:12).\n(b) The FAO (2019:12) states that ...\n\n6. Jackson (master's dissertation)\n(a) ... (Jackson, 2018:12).\n(b) Jackson (2018:12) found that ...\n\n7. Monyeki, Toriola, De Ridder, Kemper, Steyn, Nthangeni, Monyeki & Van Lenthe (eight authors)\n(a) ... (Monyeki et al., 2002:12).\n(b) Monyeki et al. (2002:12) showed that ...\n\n8. Mahlangu (newspaper article)\n(a) ... (Mahlangu, 2018:12).\n(b) Mahlangu (2018:12) reported that ...\n\n9. Statistics South Africa (corporate author, abbreviated)\nFirst citation:\n(a) ... (Statistics South Africa (Stats SA), 2018:12).\n(b) Statistics South Africa (Stats SA, 2018:12) indicates that ...\nSubsequent citations:\n(a) ... (Stats SA, 2018:12).\n(b) Stats SA (2018:12) indicates that ...\n\nGeneral rules applied\n- Comma between author and year; colon (no spaces) between year and page: (Author, 2013:12).\n- Two authors: \"&\" inside brackets, \"and\" when the names form part of the sentence.\n- Three or more authors: first author's surname followed by \"et al.\" from the first citation onwards.\n- The full stop of the sentence comes after the closing bracket.\n"}, {"name": "reference_list.txt", "type": "text", "content": "Reference list\n\nFAO (Food and Agriculture Organization of the United Nations). 2019. Hunger and food insecurity. http://www.fao.org/hunger/en/ Date of access: 29 Jun. 2019.\n\nHill, C.W.L. & Jones, G.R. 2013. *Strategic management: an integrated approach*. 10th ed. Mason, OH: South-Western Cengage Learning.\n\nJackson, S. 2018. Transracial adoption in South Africa: challenges faced by adoptive parents. Stellenbosch: Stellenbosch University. (Dissertation \u2013 MA). http://hdl.handle.net/10019.1/105010 Date of access: [insert date].\n\nMahlangu, I. 2018. SARS to get hard on tax defaulters: delinquents to face prosecution. *Sowetan*: 9, 3 Jul.\n\nMonyeki, K.D., Toriola, A.L., De Ridder, J.H., Kemper, H.C.G., Steyn, N.P., Nthangeni, M.E., Monyeki, M.A. & Van Lenthe, F.J. 2002. Stability of somatotypes in 4 to 10 year-old rural South African girls. *Annals of human biology*, 29(1):37-49.\n\nMthimunye, K.D.T., Pedro, A. & Daniels, F.M. 2018. Predictors of academic performance among second-year nursing students at a university in the Western Cape. *South African journal of higher education*, 32(1):192-215.\n\nSchreurs, B., De Cuyper, N., Van Emmerik, I.J.H., Notelaers, G. & De Witte, H. 2011. Job demands and resources and their associations with early retirement intentions through recovery need and work enjoyment. *SA journal of industrial psychology*, 37(2):Art. #859. https://doi.org/10.4102/sajip.v37i2.859\n\nSmith, V.S. 2013. Cybertaxonomy. (*In* Shorley, D. & Jubb, M., *eds*. The future of scholarly communication. London: Facet Publishing. pp. 63-74).\n\nStats SA (Statistics South Africa). 2018. Consumer price index: October 2018. (Statistical release P0141). Pretoria. http://www.statssa.gov.za/publications/P0141/P0141October2018.pdf Date of access: [insert date].\n"}, {"name": "reply.md", "type": "text", "content": "I've converted all nine APA entries to NWU Harvard and saved them in `outputs/reference_list.txt` (one entry per paragraph, alphabetical, *asterisks* marking italics). The in-text forms are in `outputs/citations.txt`.\n\n**Main changes from APA to NWU Harvard**\n\n- Year is not bracketed and follows the author directly: `Hill, C.W.L. & Jones, G.R. 2013.`\n- Initials are run together without spaces (`C.W.L.`), and `&` (not \"and\") joins the last two authors in the list.\n- Titles are in sentence case, with the subtitle after the colon also lowercase.\n- Journal volume/issue/pages use a colon with no spaces: `32(1):192-215`.\n- Book chapters use the NWU \"(*In* Editor, A., *ed.* Title. Place: Publisher. pp. x-y)\" construction, and you cite the chapter author (Smith), not the editors.\n- Web and online sources end with `Date of access: DD Mon. YYYY` instead of \"Retrieved ... from\".\n- Newspaper articles are written as `*Sowetan*: 9, 3 Jul.` (page, then date).\n- Corporate authors you abbreviate in the text (FAO, Stats SA) start the reference with the abbreviation and the full name in brackets.\n- A master's degree is a \"Dissertation \u2013 MA\" at NWU (a \"Thesis\" is doctoral).\n\n**In-text pattern:** `(Hill & Jones, 2013:12)` at the end of a sentence, or `Hill and Jones (2013:12) argue ...` in the sentence. Three or more authors become `Mthimunye et al. (2018:12)` from the first citation.\n\n**Please check before submitting**\n\n1. **Dates of access** \u2013 the Jackson dissertation and the Stats SA release have `[insert date]` placeholders because your APA list did not record when you accessed them.\n2. **Place of publication** \u2013 I added `Mason, OH` for the Hill & Jones book and `London` for Facet Publishing from my own knowledge of these publishers; verify against the title pages.\n3. **Journal titles** \u2013 I followed the NWU convention of sentence-case journal titles (e.g. *South African journal of higher education*). If your supervisor prefers title case, change only the capitalisation.\n4. **Stats SA** \u2013 some NWU departments prefer government bodies as `South Africa. Statistics South Africa. 2018. ...`; ask your supervisor which form they want.\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": false, "evidence": "L17: Monyeki, K.D., Toriola, A.L., De Ridder, J.H., Kem; L24: Smith, V.S. 2013. Cybertaxonomy. (In Shorley, D. &"}, {"text": "Dates unbracketed: no \"(2013)\" style anywhere", "passed": true, "evidence": "none present"}, {"text": "Hill & Jones: \"Hill, C.W.L. & Jones, G.R. 2013.\" with \"10th ed.\"", "passed": true, "evidence": "all present"}, {"text": "Smith chapter: \"In: Shorley, D. & Jubb, M., eds.\" and \"pp. 63-74.\" and publisher shortened to Facet", "passed": false, "evidence": "missing: In: Shorley, D\\. & Jubb, M\\., eds\\. | pp\\. 63-74\\. | London: Facet\\."}, {"text": "Mthimunye: volume(issue):pages with hyphen, no \"pp.\"", "passed": true, "evidence": "all present"}, {"text": "Schreurs: journal title in full, article number, DOI without trailing stop", "passed": false, "evidence": "missing: South African Journal of Industrial Psychology | 37\\(2\\),\\s?(?:a|A)rt\\.\\s?#?859"}, {"text": "FAO: \"FAO (Food and Agriculture Organization of the United Nations). 2019.\" and \"Date of access: 29 Jun. 2019.\"", "passed": true, "evidence": "all present"}, {"text": "No \"Retrieved from\" / \"Accessed\" wording", "passed": true, "evidence": "none present"}, {"text": "Jackson thesis: \"(Thesis \u2013 MA)\" or \"(Dissertation \u2013 MA)\", handle with no access date and no trailing stop", "passed": false, "evidence": "see entry"}, {"text": "Monyeki (8 authors): first six, \"...\", last author Van Lenthe", "passed": false, "evidence": "missing: Nthangeni, M\\.E\\.,\\s?(?:\\.\\.\\.|\u2026)\\s?Van Lenthe, F\\.J\\. 2002\\."}, {"text": "Mahlangu newspaper: \"Sowetan, 3 Jul., p. 9.\"", "passed": false, "evidence": "missing: Sowetan, 3 Jul\\., p\\. 9\\."}, {"text": "Stats SA: \"Stats SA (Statistics South Africa). 2018.\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Hill & Jones, 2013:12)\" and \"Hill and Jones (2013:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Mthimunye et al., 2018:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: FAO cited without a page number", "passed": false, "evidence": "see citations"}], "summary": {"passed": 8, "failed": 7, "total": 15, "pass_rate": 0.5333333333333333}}}, {"id": "eval-1-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "citations.txt", "type": "text", "content": "In-text references (NWU Harvard), in the order of your notes\n\n1. Ndaba's PhD thesis (pages 53 and 54)\n   In brackets:        (Ndaba, 2019:53-54)\n   In the sentence:    Ndaba (2019:53-54) shows that ...\n\n2. Government Gazette notice (page 121)\n   In brackets:        (Department of Water and Sanitation, 2019:121)\n   In the sentence:    ... as the proposed resource quality objectives make clear (Department of Water and Sanitation, 2019:121).\n   (An institutional author is best placed at the end of the sentence, in brackets.)\n\n3. Schl\u00fcnz and Barnard conference paper (no page numbers)\n   In brackets:        (Schl\u00fcnz & Barnard, 2013)\n   In the sentence:    Schl\u00fcnz and Barnard (2013) propose ...\n   (\"and\" in the running sentence, \"&\" inside the brackets. If you quote directly, add the PDF page: (Schl\u00fcnz & Barnard, 2013:3).)\n\n4. NWU-Pukke Facebook post (no page numbers)\n   In brackets:        (NWU-Pukke, 2019)\n   In the sentence:    ... the university reported progress on the project (NWU-Pukke, 2019).\n   (Year only in the text; the exact date 20 Jun. appears only in the list.)\n\n5. Harwood et al., in-press article (no page numbers yet)\n   In brackets:        (Harwood et al., 2019?)\n   In the sentence:    Harwood et al. (2019?) argue that ...\n   (Five authors, so first author + et al. in the text; all five in the list. \"et al.\" in italics, one full stop after \"al\".)\n\n6a. Freeks, Journal for Christian Scholarship (page 180)\n   In brackets:        (Freeks, 2017a:180)\n   In the sentence:    Freeks (2017a:180) argues that ...\n\n6b. Freeks, In die Skriflig / In Luce Verbi (page 6 of the PDF)\n   In brackets:        (Freeks, 2017b:6)\n   In the sentence:    Freeks (2017b:6) found that ...\n   (Both papers together: (Freeks, 2017a:180, 2017b:6).)\n\n7. APA Publication manual (page 255)\n   In brackets:        (American Psychological Association, 2010:255)\n   In the sentence:    ... as the manual recommends (American Psychological Association, 2010:255).\n\n8. Interview with Ms Coutinho (no page numbers)\n   In brackets:        (Coutinho, 2024)\n   In the sentence:    Coutinho (2024) confirmed in an interview that ...\n"}, {"name": "reference_list.txt", "type": "text", "content": "Reference list\n\nAmerican Psychological Association. 2010. *Publication manual of the American Psychological Association*. 6th ed. Washington, DC.\n\nCoutinho, A. 2024. Explosives engineering degrees, Department of Mineral Resources [Personal interview]. 7 Oct., Pretoria.\n\nDepartment of Water and Sanitation (South Africa). 2019. National Water Act, 1998 (Act no. 36 of 1998): proposed classes of water resource and resource quality objectives for the Berg catchment. (Notice 655). *Government Gazette*, 42451:121, 10 May.\n\nFreeks, F.E. 2017a. A pastoral-theological view on the fundamental role of the father in variance with contemporary family structures and its adverse challenges for fatherhood: a literature review. *Journal for Christian Scholarship*, 53(3-4):177-192.\n\nFreeks, F.E. 2017b. Responses of adolescents regarding the indispensable role of the Christian father as mentor within the family: a qualitative study. *In die Skriflig / In Luce Verbi*, 51(1), art. 2255. http://dx.doi.org/10.4102/ids.v51i1.2255\n\nHarwood, C., Thrower, S., Slater, M.J., Didymus, F. & Frearson, L. 2019? Advancing our understanding of psychological stress and coping among parents in organized youth sport. *Frontiers in Psychology* (Provisionally accepted). doi: 10.3389/fpsyg.2019.01600\n\nNdaba, B. 2019. *Novel biochemical and catalytic microwave-assisted methods for the synthesis of biobutanol*. Potchefstroom: North-West University. (Thesis \u2013 PhD). http://hdl.handle.net/10394/32567\n\nNWU-Pukke (@NWUPuk). 2019, 20 Jun. The \"Take back the bult\"-project is progressing well with Phase 1 being completed [Facebook post]. https://www.facebook.com/NWUPuk/posts/10156654042903823 Date of access: 21 Jun. 2025.\n\nSchl\u00fcnz, G.I. & Barnard, E. 2013. A discourse model of affect for text-to-speech synthesis. Paper delivered at the 24th annual Symposium of the Pattern Recognition Association of South Africa, Pretoria. http://www.prasa.org/proceedings/2013/prasa2013-14.pdf Date of access: 15 Mar. 2025.\n"}, {"name": "reply.md", "type": "text", "content": "# Your NWU Harvard references\n\nI have saved the alphabetised list to `outputs/reference_list.txt` and the in-text forms (bracketed and in-sentence, with your page numbers) to `outputs/citations.txt`. The list passes the NWU checker with no errors. Below is what I did with each source and what you need to fix or watch.\n\n## Entry by entry\n\n**1. Ndaba's PhD (pages 53\u201354)**\n`Ndaba, B. 2019. *Novel biochemical ... biobutanol*. Potchefstroom: North-West University. (Thesis \u2013 PhD). http://hdl.handle.net/10394/32567` \u2192 **(Ndaba, 2019:53-54)**\n- A thesis title is italic (it is a published work). The campus becomes the place: Potchefstroom.\n- The repository handle is a permanent link, so the entry ends with it: **no \"Date of access\", no full stop after it**. Your download date (2 March 2025) is therefore not used.\n- Two consecutive pages are a range: `:53-54`.\n\n**2. Government Gazette notice (page 121)**\n`Department of Water and Sanitation (South Africa). 2019. National Water Act, 1998 (Act no. 36 of 1998): proposed classes ... Berg catchment. (Notice 655). *Government Gazette*, 42451:121, 10 May.` \u2192 **(Department of Water and Sanitation, 2019:121)**\n- The department is the author, written in full with the country in brackets; \"Dept\" is not acceptable.\n- Only the gazette title is italic; the notice number goes in brackets after the title; number:page, then day and month.\n- You said \"pages 121 onwards\". The guide's own example gives only the first page (42451:121). If you know the last page of the notice, `42451:121-130` would be more helpful to the reader; otherwise leave it as it is.\n\n**3. Schl\u00fcnz & Barnard conference paper**\n`Schl\u00fcnz, G.I. & Barnard, E. 2013. A discourse model of affect for text-to-speech synthesis. Paper delivered at the 24th annual Symposium of the Pattern Recognition Association of South Africa, Pretoria. http://www.prasa.org/proceedings/2013/prasa2013-14.pdf Date of access: 15 Mar. 2025.` \u2192 **(Schl\u00fcnz & Barnard, 2013)**, or *Schl\u00fcnz and Barnard (2013)* in a sentence\n- A paper published online (not in an edited proceedings volume) takes \"Paper delivered at ...\", the URL and an access date, because a PRASA URL is not a permanent link.\n- Initials are needed: Georg Schl\u00fcnz is G.I. in the guide; I have used that.\n- No page in the text because you did not give one; if you quote, add the PDF page, e.g. `(Schl\u00fcnz & Barnard, 2013:3)`.\n\n**4. NWU-Pukke Facebook post**\n`NWU-Pukke (@NWUPuk). 2019, 20 Jun. The \"Take back the bult\"-project is progressing well with Phase 1 being completed [Facebook post]. https://www.facebook.com/NWUPuk/posts/10156654042903823 Date of access: 21 Jun. 2025.` \u2192 **(NWU-Pukke, 2019)**\n- Organisation as on the page, screen name in brackets, exact date in the list (year only in the text), post text as the title, type of post in square brackets, exact URL, access date.\n- Your note had curly quotation marks; I have used straight ones.\n- Access date: I used 21 Jun. 2025 as you gave it. Check that it is correct, since it coincides with the guide's example date (21 Jun. 2019) and may be a slip.\n\n**5. Harwood et al. (in press)**\n`Harwood, C., Thrower, S., Slater, M.J., Didymus, F. & Frearson, L. 2019? Advancing our understanding ... youth sport. *Frontiers in Psychology* (Provisionally accepted). doi: 10.3389/fpsyg.2019.01600` \u2192 **(Harwood et al., 2019?)**\n- Probable date with a question mark, \"(Provisionally accepted)\" after the journal title, DOI as a permanent link with no full stop after it.\n- Five authors: all five in the list, first author + *et al.* in the text.\n- **Important:** this article was \"accepted\" in 2019 and it is now 2026, so it has almost certainly been published with a volume and article number. Before you submit, look it up by its DOI and convert the entry to a normal article-numbered journal reference (e.g. `*Frontiers in Psychology*, 10, art. 1600. https://doi.org/10.3389/fpsyg.2019.01600`) and cite it as `(Harwood et al., 2019:page)`. I did not look this up, so verify it yourself.\n\n**6. Freeks, two papers from 2017**\nSame author, same year, so they are lettered **a** and **b**, assigned alphabetically by title: \"A pastoral-theological view...\" comes before \"Responses of adolescents...\". Your (a) and (b) therefore happen to match.\n- `Freeks, F.E. 2017a. A pastoral-theological view ... a literature review. *Journal for Christian Scholarship*, 53(3-4):177-192.` \u2192 **(Freeks, 2017a:180)**\n- `Freeks, F.E. 2017b. Responses of adolescents ... a qualitative study. *In die Skriflig / In Luce Verbi*, 51(1), art. 2255. http://dx.doi.org/10.4102/ids.v51i1.2255` \u2192 **(Freeks, 2017b:6)**\n- Journal title italic and in full, both titles for the bilingual journal; volume(issue):pages with no \"pp.\"; a combined issue is written `53(3-4)`.\n- An article-numbered journal takes `art. 2255` instead of a page range, and the DOI exactly as printed on the source, with no full stop after it. In the text you cite the PDF page (6), as you did.\n- Citing both together: `(Freeks, 2017a:180, 2017b:6)`.\n\n**7. APA Publication manual (page 255)**\n`American Psychological Association. 2010. *Publication manual of the American Psychological Association*. 6th ed. Washington, DC.` \u2192 **(American Psychological Association, 2010:255)**\n- The author is also the publisher, so the publisher is omitted and only the place remains.\n- Edition stated as `6th ed.` Note that the 7th edition (2020) is current; if you deliberately used the 6th, this is correct.\n- `Washington, DC` follows the guide. The state code is optional, but if you use it here you must use it for every US place in the list (there are no others at the moment).\n\n**8. Interview with Ms Coutinho**\n`Coutinho, A. 2024. Explosives engineering degrees, Department of Mineral Resources [Personal interview]. 7 Oct., Pretoria.` \u2192 **(Coutinho, 2024)**\n- The interviewee is the author; the title is **not** italic because it is unpublished; form of communication in square brackets, then day, month and place.\n- **Missing:** you gave me only the topic (\"about explosives engineering degrees\"), not a descriptive title. The guide's own example for a similar interview reads \"The requirement for an explosives engineering degree in the South African explosives industry\". Replace my short title with a sentence that describes what the interview covered.\n- Check that you have the interviewee's permission to cite her; personal communications are not retrievable by the reader, so many supervisors ask for the consent to be on file.\n\n## Things you gave me that are not used, or that should not be there\n\n- **Access date for the thesis** (2 March 2025): dropped. A handle is a permanent link and takes no access date.\n- **\"Probably 2019\"** for Harwood: expressed as `2019?`, but see the warning above; that entry will most likely have to be replaced entirely.\n- Nothing you listed should be removed from the list as such: every item is cited in your text and the guide includes personal interviews in the reference list. The only genuine gap is the interview title (item 8), and the only thing to verify is the Facebook access date (item 4).\n\n## General rules applied, for your own checking\n\n- `(Surname, Year:page)`: colon, no space, no \"p.\" A paraphrase needs the page just as a quotation does; sources without pages (web pages, social media, in-press and unpublished sources) carry surname and year only.\n- \"and\" between two authors inside your sentence; \"&\" inside brackets and in the list.\n- *Et al.* (italic, one stop) in the text for three or more authors; all authors (up to seven) in the list.\n- The heading is **Reference list** on a new page: one alphabetical sequence, no numbers or bullets, left-aligned, 1.5 spacing with a blank line between entries. Every entry ends with a full stop except those ending in a DOI or handle.\n- Order in your list: American Psychological Association, Coutinho, Department of Water and Sanitation, Freeks 2017a, Freeks 2017b, Harwood, Ndaba, NWU-Pukke, Schl\u00fcnz. (Ndaba files before NWU-Pukke because \"d\" precedes \"w\".)\n\nOne note on the checker: when I cross-checked the citations file, the script flagged \"and\" inside `(Department of Water and Sanitation, 2019:121)` as a two-author error and the entry as uncited. That is a false positive \u2014 the \"and\" is part of the department's name, and this is exactly how the guide itself cites the notice (section 4.14). The reference list on its own reports zero errors and zero warnings.\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Ndaba thesis: \"(Thesis \u2013 PhD).\" then the handle, no access date, no trailing stop", "passed": true, "evidence": "see entry"}, {"text": "Ndaba citation \"(Ndaba, 2019:53-54)\"", "passed": true, "evidence": "all present"}, {"text": "Gazette: \"Department of Water and Sanitation (South Africa). 2019.\" \u2026 \"(Notice 655). Government Gazette, 42451:121, 10 May.\"", "passed": true, "evidence": "all present"}, {"text": "Gazette citation \"(Department of Water and Sanitation, 2019:121)\"", "passed": true, "evidence": "all present"}, {"text": "Schl\u00fcnz & Barnard: \"Paper delivered at\" + URL + \"Date of access: 15 Mar. 2025.\"", "passed": true, "evidence": "all present"}, {"text": "Facebook: \"NWU-Pukke (@NWUPuk). 2019, 20 Jun.\" \u2026 \"[Facebook post]\" \u2026 \"Date of access: 21 Jun. 2025.\"", "passed": true, "evidence": "all present"}, {"text": "Facebook citation year only \"(NWU-Pukke, 2019)\"", "passed": true, "evidence": "all present"}, {"text": "Harwood in press: \"2019?\" and \"(Provisionally accepted)\" and DOI with no trailing stop", "passed": true, "evidence": "all present"}, {"text": "Harwood citation \"(Harwood et al., 2019?)\"", "passed": true, "evidence": "all present"}, {"text": "Freeks lettered 2017a (literature review) and 2017b (adolescents), ordered by title", "passed": true, "evidence": "all present"}, {"text": "Freeks journal details: \"53(3-4):177-192.\" and \"51(1), art. 2255.\" + DOI no stop", "passed": true, "evidence": "all present"}, {"text": "Freeks citations \"(Freeks, 2017a:180)\" and \"(Freeks, 2017b:6)\"", "passed": true, "evidence": "all present"}, {"text": "APA manual: author = publisher so publisher omitted: \"6th ed. Washington, DC.\"", "passed": true, "evidence": "all present"}, {"text": "Interview: \"[Personal interview]. 7 Oct., Pretoria.\" dated 2024, not italic", "passed": true, "evidence": "all present"}, {"text": "Interview citation \"(Coutinho, 2024)\"", "passed": true, "evidence": "all present"}, {"text": "No \"Date of access\" on the thesis handle or the DOIs", "passed": true, "evidence": "2 access dates (expected 2: Schl\u00fcnz, Facebook)"}], "summary": {"passed": 17, "failed": 0, "total": 17, "pass_rate": 1.0}}}, {"id": "eval-1-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "citations.txt", "type": "text", "content": "IN-TEXT CITATIONS (NWU Harvard)\n\nNumbering follows your raw_details.txt. NWU Harvard puts a colon (no space) between the year and the page number(s), e.g. (Author, 2019:53).\n\n1. Ndaba PhD thesis (pp. 53-54)\n   Parenthetical:  (Ndaba, 2019:53-54)\n   Narrative:      Ndaba (2019:53-54) demonstrates that ...\n\n2. Government Gazette notice (p. 121)\n   Parenthetical:  (South Africa. Department of Water and Sanitation, 2019:121)\n   Narrative:      The Department of Water and Sanitation (South Africa, 2019:121) proposed ...\n   Note: the author is the State, not the Gazette. If you cite it more than once you may introduce an\n   abbreviation at the first citation - (South Africa. Department of Water and Sanitation (DWS), 2019:121) -\n   and use (South Africa. DWS, 2019:121) thereafter.\n\n3. Schl\u00fcnz & Barnard conference paper (no page given)\n   Parenthetical:  (Schl\u00fcnz & Barnard, 2013)\n   Narrative:      Schl\u00fcnz and Barnard (2013) propose ...\n   Note: two authors - always cite both; \"&\" inside brackets, \"and\" in running text. Add a page number\n   (e.g. 2013:3) if you quote or refer to a specific passage.\n\n4. NWU-Pukke Facebook post (no page numbers apply)\n   Parenthetical:  (NWU-Pukke, 2019)\n   Narrative:      NWU-Pukke (2019) reported on Facebook that ...\n\n5. Harwood et al. in-press article (no page given)\n   Parenthetical:  (Harwood et al., 2019)\n   Narrative:      Harwood et al. (2019) found ...\n   Note: five authors - NWU uses \"et al.\" after the first author for three or more authors from the first\n   citation onwards. Page numbers are not available for an in-press article; if you later cite the final\n   version, cite the article page (e.g. 2019:4).\n\n6a. Freeks, pastoral-theological view (p. 180)\n   Parenthetical:  (Freeks, 2017a:180)\n   Narrative:      Freeks (2017a:180) argues ...\n\n6b. Freeks, responses of adolescents (p. 6)\n   Parenthetical:  (Freeks, 2017b:6)\n   Narrative:      Freeks (2017b:6) reports ...\n   Note: same author, same year, so the letters a/b are compulsory in both the text and the reference list.\n   They are assigned by alphabetical order of title (\"A pastoral...\" before \"Responses...\").\n\n7. APA Publication Manual (p. 255)\n   First citation:       (American Psychological Association (APA), 2010:255)\n   Subsequent citations: (APA, 2010:255)\n   Narrative:            The American Psychological Association (APA, 2010:255) prescribes ...\n\n8. Personal interview with Ms A. Coutinho\n   Parenthetical:  (Coutinho, 2024)\n   Narrative:      Ms A. Coutinho of the Department of Mineral Resources (personal interview, 7 October 2024) confirmed ...\n   or simply:      Coutinho (2024) confirmed ...\n"}, {"name": "reference_list.txt", "type": "text", "content": "REFERENCE LIST (NWU Harvard)\n\nAmerican Psychological Association (APA). 2010. *Publication manual of the American Psychological Association*. 6th ed. Washington, DC: APA.\n\nCoutinho, A. 2024. Explosives engineering degrees. [Personal interview with the author]. 7 Oct., Pretoria. (Department of Mineral Resources).\n\nFreeks, F.E. 2017a. A pastoral-theological view on the fundamental role of the father in variance with contemporary family structures and its adverse challenges for fatherhood: a literature review. *Journal for Christian scholarship*, 53(3-4):177-192.\n\nFreeks, F.E. 2017b. Responses of adolescents regarding the indispensable role of the Christian father as mentor within the family: a qualitative study. *In die Skriflig/In luce verbi*, 51(1):a2255. doi:10.4102/ids.v51i1.2255\n\nHarwood, C., Thrower, S., Slater, M.J., Didymus, F. & Frearson, L. 2019. Advancing our understanding of psychological stress and coping among parents in organized youth sport. *Frontiers in psychology*. doi:10.3389/fpsyg.2019.01600 (In press).\n\nNdaba, B. 2019. Novel biochemical and catalytic microwave-assisted methods for the synthesis of biobutanol. Potchefstroom: NWU. (Thesis - PhD). http://hdl.handle.net/10394/32567 Date of access: 2 Mar. 2025.\n\nNWU-Pukke. 2019. The \"Take back the bult\"-project is progressing well with Phase 1 being completed. [Facebook]. 20 June. https://www.facebook.com/NWUPuk/posts/10156654042903823 Date of access: 21 June 2025.\n\nSchl\u00fcnz, G. & Barnard, E. 2013. A discourse model of affect for text-to-speech synthesis. Paper delivered at the 24th Annual Symposium of the Pattern Recognition Association of South Africa (PRASA 2013), Pretoria. http://www.prasa.org/proceedings/2013/prasa2013-14.pdf Date of access: 15 Mar. 2025.\n\nSouth Africa. Department of Water and Sanitation. 2019. National Water Act, 1998 (Act no. 36 of 1998): proposed classes of water resource and resource quality objectives for the Berg catchment. (Notice 655). *Government gazette*, 42451:121, 10 May.\n"}, {"name": "reply.md", "type": "text", "content": "I have written the alphabetised NWU Harvard reference list to `outputs/reference_list.txt` (one entry per paragraph, *asterisks* marking italics) and the in-text forms for each source to `outputs/citations.txt`. Below is what you need to know about each source, and what is missing or questionable.\n\n## General NWU Harvard conventions applied\n\n- Year follows the author directly; page numbers in the text follow the year after a colon with no space: (Ndaba, 2019:53-54).\n- Two authors: cite both, with \"&\" in brackets and \"and\" in running text. Three or more authors: first author plus \"et al.\" from the first citation.\n- Journal and gazette titles are italicised and written in sentence case (only the first word and proper nouns capitalised), e.g. *Journal for Christian scholarship*.\n- \"Date of access\" is given only for sources you retrieved online, in the form \"Date of access: 2 Mar. 2025.\" (months abbreviated except May, June and July).\n- Government publications are entered under \"South Africa.\" followed by the department, not under the Gazette.\n- Unlike APA, NWU Harvard does include personal communications (interviews) in the reference list.\n\n## Source-by-source notes\n\n1. **Ndaba PhD thesis** - Complete. Entered as \"Potchefstroom: NWU. (Thesis - PhD).\" with the handle URL and your date of access. Cite as (Ndaba, 2019:53-54). The fact that he is your supervisor makes no difference to the reference.\n\n2. **Government Gazette notice** - Complete. Author = \"South Africa. Department of Water and Sanitation\". The gazette number and start page are given as \"42451:121\". You said \"pages 121 onwards\"; if you know the final page of the notice, change this to the full range (e.g. 42451:121-158). In-text: (South Africa. Department of Water and Sanitation, 2019:121).\n\n3. **Schl\u00fcnz & Barnard conference paper** - Two things are missing. (a) You gave no page number, so the citation is just (Schl\u00fcnz & Barnard, 2013); add a page if you quote. (b) Because the paper appears in published proceedings, the stricter NWU form is \"(In Editor(s), ed(s). *Proceedings of ...*. Place: Publisher. pp. x-y)\". You did not give the editors, publisher or page range, so I have used the \"paper delivered at\" form plus the URL and date of access, which is acceptable for a paper read online. If you can get the editors and pages from the proceedings front matter, upgrade the entry. Also check the first author's initials on the PDF; you only gave \"Georg\", so I used \"G.\" - if he uses a second initial, add it.\n\n4. **NWU-Pukke Facebook post** - Complete and correctly formatted as a social-media source under the account name, with the post text as title, \"[Facebook]\", the posting date, URL and date of access. In-text: (NWU-Pukke, 2019). (Your date of access, 21 June 2025, is six years after the post, which is fine - it is simply the date you viewed it.)\n\n5. **Harwood et al. journal article** - Formatted as an in-press article with the DOI and \"(In press)\" in place of volume and pages, and dated 2019 because the DOI itself carries 2019. Two cautions: (a) you only gave full first names, so I used single initials (Harwood, C.; Thrower, S.; Didymus, F.) - check the article for middle initials; (b) this article has since been published in *Frontiers in psychology* volume 10 as article 1600, so before you submit, replace \"(In press)\" with \"10:1600\" and drop the \"In press\" label. In-text: (Harwood et al., 2019); no page is possible for an in-press version.\n\n6. **Two Freeks 2017 papers** - Same author, same year, so they must carry 2017a and 2017b, assigned by alphabetical order of title: (a) \"A pastoral-theological view ...\" = 2017a, (b) \"Responses of adolescents ...\" = 2017b. Both are complete. The *In die Skriflig* article is identified by its article number (a2255) plus the DOI (shortened to the bare doi: form, as NWU prefers). In-text: (Freeks, 2017a:180) and (Freeks, 2017b:6).\n\n7. **APA Publication Manual** - Complete: corporate author, 6th ed., Washington, DC, APA as publisher. First citation (American Psychological Association (APA), 2010:255), then (APA, 2010:255). Two things to consider: if you are citing it only because you looked up a formatting point, it probably should not be in the list at all - a reference list contains only works whose content you cite in the text. And the 6th edition has been superseded by the 7th (2020); if you are discussing APA's current rules, cite the 7th edition instead.\n\n8. **Interview with Ms A. Coutinho** - Included in the list as a personal interview (NWU Harvard does list these). In-text: (Coutinho, 2024). Note that the department has been the Department of Mineral Resources and Energy (DMRE) since 2019; confirm which name she used. Also make sure your ethics clearance covers the use of this interview and that she consented to being named; otherwise anonymise it (e.g. \"Anonymous, 2024\") and say so in a footnote.\n\n## Nothing missing from the list?\n\nEverything you supplied is covered, and nothing is duplicated. The only entries I would question are item 7 (if cited only for style guidance) and item 8 (consent). Items 3 and 5 are the ones most likely to need a small update once you have the proceedings details and the final published version respectively.\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": false, "evidence": "L02: REFERENCE LIST (NWU Harvard); L10: REFERENCE LIST (NWU Harvard); L03: Ndaba, B. 2019. Novel biochemical and catalytic mi; L31: American Psychological Association (APA). 2010. Pu"}, {"text": "Ndaba thesis: \"(Thesis \u2013 PhD).\" then the handle, no access date, no trailing stop", "passed": false, "evidence": "see entry"}, {"text": "Ndaba citation \"(Ndaba, 2019:53-54)\"", "passed": true, "evidence": "all present"}, {"text": "Gazette: \"Department of Water and Sanitation (South Africa). 2019.\" \u2026 \"(Notice 655). Government Gazette, 42451:121, 10 May.\"", "passed": false, "evidence": "missing: Department of Water and Sanitation \\(South Africa\\)\\. 2019\\. | \\(Notice 655\\)\\. Government Gazette, 42451:121, 10 May\\."}, {"text": "Gazette citation \"(Department of Water and Sanitation, 2019:121)\"", "passed": false, "evidence": "missing: \\(Department of Water and Sanitation, 2019:121\\)"}, {"text": "Schl\u00fcnz & Barnard: \"Paper delivered at\" + URL + \"Date of access: 15 Mar. 2025.\"", "passed": false, "evidence": "missing: Schl\u00fcnz, G\\.I\\. & Barnard, E\\. 2013\\."}, {"text": "Facebook: \"NWU-Pukke (@NWUPuk). 2019, 20 Jun.\" \u2026 \"[Facebook post]\" \u2026 \"Date of access: 21 Jun. 2025.\"", "passed": false, "evidence": "missing: NWU-Pukke \\(@NWUPuk\\)\\. 2019, 20 Jun\\. | \\[Facebook post\\] | Date of access: 21 Jun\\. 2025\\."}, {"text": "Facebook citation year only \"(NWU-Pukke, 2019)\"", "passed": true, "evidence": "all present"}, {"text": "Harwood in press: \"2019?\" and \"(Provisionally accepted)\" and DOI with no trailing stop", "passed": false, "evidence": "missing: Frearson, L\\. 2019\\? | \\(Provisionally accepted\\)"}, {"text": "Harwood citation \"(Harwood et al., 2019?)\"", "passed": false, "evidence": "missing: \\(Harwood et al\\., 2019\\?\\)"}, {"text": "Freeks lettered 2017a (literature review) and 2017b (adolescents), ordered by title", "passed": true, "evidence": "all present"}, {"text": "Freeks journal details: \"53(3-4):177-192.\" and \"51(1), art. 2255.\" + DOI no stop", "passed": false, "evidence": "missing: 51\\(1\\),\\s?(?:a|A)rt\\.\\s?2255\\."}, {"text": "Freeks citations \"(Freeks, 2017a:180)\" and \"(Freeks, 2017b:6)\"", "passed": true, "evidence": "all present"}, {"text": "APA manual: author = publisher so publisher omitted: \"6th ed. Washington, DC.\"", "passed": false, "evidence": "missing: American Psychological Association\\. 2010\\. | 6th ed\\. Washington, DC\\."}, {"text": "Interview: \"[Personal interview]. 7 Oct., Pretoria.\" dated 2024, not italic", "passed": false, "evidence": "missing: \\[Personal interview\\]\\. 7 Oct\\., Pretoria\\."}, {"text": "Interview citation \"(Coutinho, 2024)\"", "passed": true, "evidence": "all present"}, {"text": "No \"Date of access\" on the thesis handle or the DOIs", "passed": false, "evidence": "3 access dates (expected 2: Schl\u00fcnz, Facebook)"}], "summary": {"passed": 5, "failed": 12, "total": 17, "pass_rate": 0.29411764705882354}}}, {"id": "eval-2-with_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "changes.md", "type": "text", "content": "# Changes made to essay.txt (NWU Harvard, Referencing Guide 3rd ed. 2020)\n\nThree things need your input before submission; they are marked with square brackets in the output files:\n\n1. **Hill and Jones (2013:[page])** \u2013 a paraphrase from a book needs a page number just like a quotation (guide 2). Insert the page you used.\n2. **FAO (2018) \u2026 Date of access: [dd Mon. yyyy].** \u2013 a web page must end with the date you consulted it (guide 4.8.1). Fill in your date, e.g. `Date of access: 14 Mar. 2024.` (three-letter month with a full stop; May has none).\n3. **Williams 1996** \u2013 you cite Freud \"cited by Williams, 1996:10\", so Williams is the source you read and must be in the list, but no details were supplied. The placeholder entry shows the elements needed (initials, title, place, publisher). The guide also asks that secondary citations be kept to a minimum; if you can read Freud directly, cite him instead and drop Williams.\n\nThe checker (`check_refs.py`) reports 0 errors once these placeholders are filled.\n\n## In-text citations\n\n| Original | Corrected | Rule |\n|---|---|---|\n| (Healy, 2011, p. 17) | (Healy, 2011:17) | Page follows the year after a colon, no space, no \"p.\" (guide 2). |\n| Semenya & Letsosa (2013) contend | Semenya and Letsosa (2013:8) contend | Authors that are part of the sentence are joined by \"and\", not \"&\"; a paraphrase needs the page (guide 2.1.2). |\n| (Semenya and Letsosa, 2013:8) | (Semenya & Letsosa, 2013:8) | Inside brackets two authors are joined by \"&\" (guide 2.1.2). Note: \"a view others share\" cites the same authors as the preceding sentence \u2013 check that this is the source you meant. |\n| Dikobe, Manyedi and Sehularo (2016:185) | Dikobe *et al.* (2016:185) | Three to seven authors: first author plus *et al.* in the text (all authors go in the list) (guide 2.1.3). |\n| Monyeki et al (2002: 37) | Monyeki *et al.* (2002:37) | *Et al.* is italicised with one full stop after \"al\"; no space after the colon before the page (guide 2.1.3; 2). |\n| (FAO, 2018:3) | (FAO, 2018) | A web page has no page numbers, so only author and year are given (guide 2). |\n| (Walton, 2016:7; Allan, 2014:512; Black-Hawkins, 2014:449) | (Allan, 2014:512; Black-Hawkins, 2014:449; Walton, 2016:7) | Several sources in one bracket are arranged alphabetically by first author (guide 2.5). |\n| Freud (cited by Williams, 1996:10) | unchanged | Correct secondary-source form; only Williams goes in the list (guide 2.6). |\n| Hill and Jones (2013) | Hill and Jones (2013:[page]) | Page number required for a paginated source (guide 2). |\n\n## Reference list\n\n**General**\n- Entries separated by a blank line (guide 3.1: 1.5 spacing with a blank line between entries, or 18 pt after each).\n- Published titles (books, journal titles) set in italics; article and chapter titles plain (guide 3.1).\n- **Freud, S. 1900** removed: it was never read directly (cited via Williams) and must not appear in the list (guide 2.6). It was also out of alphabetical order (filed after Walton).\n- **Williams 1996** added as a placeholder (see above); it is cited in the text but was missing from the list (guide 3.1: all cited sources, and only those).\n\n**Allan, J. 2014** \u2013 only change: title italicised. Author, date, place and short publisher form were already correct.\n\n**Black-Hawkins, K. 2014** (chapter in an edited book, guide 4.2)\n- \"In Florian, L. (Ed.)\" \u2192 \"In: Florian, L., ed.\" \u2013 colon after \"In\", editor written as \"Surname, I., ed.\" (guide 4.1.1).\n- APA bracket \"(2nd ed., pp. 445-460)\" split into the NWU sequence: book title, \"2nd ed.\", place: publisher, then \"pp. 445-460.\" at the end.\n- \"SAGE Publications Ltd\" \u2192 \"SAGE\" \u2013 publisher in shortest form (guide 3.3.4.2).\n- Book title italicised; chapter title plain.\n\n**Dikobe, J., Manyedi, E.M. & Sehularo, L.A. 2016** (journal article, guide 4.7)\n- \"Dikobe, J. et al.\" \u2192 all three authors listed. *Et al.* is never used in the list for up to seven authors (guide 2.1.3); last author joined with \"&\". The full author names are those given in the guide's own example.\n- \"Afr. J. Nurs. Midwifery\" \u2192 \"*Africa Journal of Nursing and Midwifery*\" \u2013 journal title in full, never abbreviated, and italicised.\n- \"18(1), pp. 183-197\" \u2192 \"18(1):183-197\" \u2013 volume(issue):pages, no \"pp.\", no comma.\n\n**FAO 2018** (web page, guide 4.8)\n- \"FAO.\" \u2192 \"FAO (Food and Agriculture Organization of the United Nations).\" \u2013 acronym in the text, acronym plus full name in the list (guide 2.3).\n- \"(2018)\" \u2192 \"2018.\" \u2013 no brackets around the date (guide 3.3.2).\n- \"Retrieved from URL.\" \u2192 \"URL Date of access: \u2026\" \u2013 APA wording removed; no full stop after the URL; the entry closes with the access date (guide 4.8.1).\n\n**Healy, J. 2011** (book, guide 4.1)\n- Title Case \u2192 sentence case: \"Improving health care safety and quality: reluctant regulators\" \u2013 subtitle after the colon begins with a small letter (guide 3.3.3). Title italicised.\n- \"Surrey, England\" \u2192 \"Surrey\" \u2013 the country is not given (guide 3.3.4.1). The guide wants the town or city; Ashgate's title page usually names Farnham, so check it and use \"Farnham: Ashgate.\" if that is what the book shows.\n\n**Hill, C.W.L. & Jones, G.R. 2013** \u2013 \"and\" \u2192 \"&\" between authors in the list (guide 3.3.1); title italicised. Edition, place with state code and publisher were already correct. (The state code \"OH\" is used for the only US place in the list, so the list is internally consistent.)\n\n**Monyeki, K.D. \u2026 Van Lenthe, F.J. 2002** (journal article, eight authors, guide 2.1.3)\n- Eight authors: the list gives the first six, an ellipsis \"...\", then the last author. \"Monyeki, M.A.\" (seventh) therefore drops out. Journal title italicised; the volume(issue):pages form was already correct.\n\n**Semenya, D.K. & Letsosa, R. 2013** (article-numbered journal with a DOI, guide 4.7.1; 4.8.1)\n- Full stop after the DOI link removed and \"Date of access: 3 Jun. 2019.\" deleted \u2013 a DOI is a permanent link, so the entry ends with it, with no stop and no access date. Journal title italicised. The \"34(1), art. 676.\" form was correct.\n\n**Walton, E. 2016** \u2013 only change: title italicised.\n"}, {"name": "essay_fixed.txt", "type": "text", "content": "Patients need to know that they can trust health care practitioners (Healy, 2011:17). Semenya and Letsosa (2013:8) contend that witchcraft is a threat to the community, a view others share (Semenya & Letsosa, 2013:8). According to Dikobe *et al.* (2016:185) the mental health of nurses is negatively affected, and Monyeki *et al.* (2002:37) report similar strain. South Sudan has faced food deficits for years (FAO, 2018). Inclusive education has been criticised for a lack of rigour (Allan, 2014:512; Black-Hawkins, 2014:449; Walton, 2016:7). Freud (cited by Williams, 1996:10) held that dreams reveal wishes. Finally, Hill and Jones (2013:[page]) argue that strategy must be integrated.\n"}, {"name": "reference_list.txt", "type": "text", "content": "Reference list\n\nAllan, J. 2014. *Inclusive education and the politics of difference*. London: Facet.\n\nBlack-Hawkins, K. 2014. Researching inclusive classroom practices. In: Florian, L., ed. *The SAGE handbook of special education*. 2nd ed. London: SAGE. pp. 445-460.\n\nDikobe, J., Manyedi, E.M. & Sehularo, L.A. 2016. Experiences of professional nurses in caring for psychiatric patients with dual diagnosis. *Africa Journal of Nursing and Midwifery*, 18(1):183-197.\n\nFAO (Food and Agriculture Organization of the United Nations). 2018. 312 families receive support during the main planting season. http://www.fao.org/south-sudan/news/detail-events/en/c/1146264/ Date of access: [dd Mon. yyyy].\n\nHealy, J. 2011. *Improving health care safety and quality: reluctant regulators*. Surrey: Ashgate.\n\nHill, C.W.L. & Jones, G.R. 2013. *Strategic management: an integrated approach*. 10th ed. Mason, OH: South-Western Cengage Learning.\n\nMonyeki, K.D., Toriola, A.L., De Ridder, J.H., Kemper, H.C.G., Steyn, N.P., Nthangeni, M.E., ... Van Lenthe, F.J. 2002. Stability of somatotypes in 4 to 10 year-old rural South African girls. *Annals of Human Biology*, 29(1):37-49.\n\nSemenya, D.K. & Letsosa, R. 2013. Effects and impact of witchcraft on Sotho Reformed churches and the Biblical view of witchcraft. *Verbum et Ecclesia*, 34(1), art. 676. http://dx.doi.org/10.4102/ve.v34i1.676\n\nWalton, E. 2016. *The language of inclusion and exclusion in education*. London: Routledge.\n\nWilliams, [initials]. 1996. *[Title of the work by Williams that was actually read]*. [Place: Publisher].\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on list + essay cross-check (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Essay: \"(Healy, 2011:17)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Semenya and Letsosa (2013:8)\" in the sentence and \"(Semenya & Letsosa, 2013:8)\" in brackets", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Dikobe et al. (2016:185)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Monyeki et al. (2002:37)\" (stop after al, no space after colon)", "passed": true, "evidence": "all present"}, {"text": "Essay: FAO web page cited without page \"(FAO, 2018)\"", "passed": true, "evidence": "see essay"}, {"text": "Essay: multi-source bracket alphabetical (Allan; Black-Hawkins; Walton)", "passed": true, "evidence": "all present"}, {"text": "Essay: secondary source kept as \"Freud (cited by Williams, 1996:10)\"", "passed": true, "evidence": "all present"}, {"text": "List: Freud removed, Williams, L. 1996 present", "passed": true, "evidence": "see list"}, {"text": "List: Dikobe names all three authors, full journal title, \"18(1):183-197.\"", "passed": true, "evidence": "all present"}, {"text": "List: FAO expanded, no brackets round date, no \"Retrieved from\", access date in NWU form", "passed": true, "evidence": "none present"}, {"text": "List: Healy in sentence case, place without country", "passed": true, "evidence": "all present"}, {"text": "List: \"Hill, C.W.L. & Jones, G.R. 2013.\"", "passed": true, "evidence": "all present"}, {"text": "List: Monyeki trimmed to first six \u2026 last", "passed": true, "evidence": "all present"}, {"text": "List: Semenya DOI with no trailing stop and no access date", "passed": true, "evidence": "see entry"}, {"text": "List: Black-Hawkins chapter \"In: Florian, L., ed.\" \u2026 \"2nd ed.\" \u2026 \"pp. 445-460.\"", "passed": true, "evidence": "all present"}, {"text": "List: SAGE publisher shortened (no \"Publications Ltd\")", "passed": true, "evidence": "none present"}, {"text": "List alphabetical (Allan \u2026 Williams)", "passed": true, "evidence": "order"}], "summary": {"passed": 18, "failed": 0, "total": 18, "pass_rate": 1.0}}}, {"id": "eval-2-without_skill-run-1", "prompt": "(No prompt found)", "eval_id": null, "outputs": [{"name": "changes.md", "type": "text", "content": "# Changes made to bring the paragraph and reference list into NWU Harvard\n\n## In-text citations\n\n1. **(Healy, 2011, p. 17) -> (Healy, 2011:17)**\n   NWU Harvard separates year and page with a colon and no space; \"p.\" and the comma before the page are APA conventions.\n\n2. **\"Semenya & Letsosa (2013) contend ... a view others share (Semenya and Letsosa, 2013:8)\" -> \"Semenya and Letsosa (2013:8) contend ...\"**\n   - In running text (authors as part of the sentence) NWU uses \"and\"; the ampersand is only used inside brackets. The original had this exactly backwards (ampersand in the sentence, \"and\" in the brackets).\n   - The first citation gave no page number although a specific claim is made; the page (8) has been attached to it.\n   - The second citation was the same source presented as \"others\", which is misleading and redundant. The two citations were merged into one. If a genuinely different source supports the point, cite that source instead.\n\n3. **\"Dikobe, Manyedi and Sehularo (2016:185)\" -> \"Dikobe et al. (2016:185)\"**\n   Under the NWU guide a source with three or more authors is cited by the first author's surname followed by \"et al.\" A comma was added after the bracket (\"According to ..., the mental health ...\") for readability.\n\n4. **\"Monyeki et al (2002: 37)\" -> \"Monyeki et al. (2002:37)\"**\n   \"et al.\" is an abbreviation and takes a full stop; no space after the colon before the page number.\n\n5. **(FAO, 2018:3) -> (FAO, 2018)**\n   The source is an unpaginated web news page, so a page number cannot be given. (If the student actually used a paginated PDF version, the page number may be restored.) Citing the abbreviation \"FAO\" is acceptable because the reference list entry starts with the abbreviation and gives the full name in brackets.\n\n6. **(Walton, 2016:7; Allan, 2014:512; Black-Hawkins, 2014:449) -> (Allan, 2014:512; Black-Hawkins, 2014:449; Walton, 2016:7)**\n   When several sources are cited in one bracket, NWU Harvard orders them chronologically (oldest first) and, within the same year, alphabetically; sources are separated by semicolons.\n\n7. **\"Freud (cited by Williams, 1996:10)\" -> \"Freud (1900, as quoted by Williams, 1996:10)\"**\n   NWU Harvard's format for a secondary (indirect) citation gives the original author and date, followed by \"as quoted by\" / \"as cited by\" and the source actually consulted with its page. Only the consulted source (Williams) belongs in the reference list.\n\n8. **\"Hill and Jones (2013)\" -> \"Hill and Jones (2013:[page])\"**\n   A specific argument is attributed to the authors, so a page number is required. The page could not be determined from the paragraph; the placeholder must be filled in by the student. \"and\" is correct here because the names are part of the sentence.\n\n## Reference list\n\nGeneral changes applied to the whole list:\n- Entries are in strict alphabetical order by first author's surname (Freud had been placed at the end, out of order).\n- Book and journal titles are in italics (*asterisks*); article and chapter titles are not.\n- Titles use sentence case (only the first word, proper nouns and the first word after a colon capitalised).\n- Journal citations use the pattern Volume(issue):pages, with no \"pp.\" and no space after the colon.\n- Ampersand (\"&\") is used before the last author in every entry; \"and\" is not used in the reference list.\n- No full stop is placed after a URL or DOI; \"Date of access:\" is given for online sources.\n\nEntry-by-entry:\n\n1. **Allan, J. 2014.** Title italicised. Otherwise already correct in form.\n\n2. **Black-Hawkins, K. 2014 (book chapter).** Rewritten from APA chapter format (\"In Florian, L. (Ed.) ... (2nd ed., pp. 445-460)\") to the NWU pattern: chapter title, then \"(*In* Editor, *ed*. Book title. Edition. Place: Publisher. p. first-last)\". \"SAGE Publications Ltd\" was shortened to the publisher name \"Sage\".\n\n3. **Dikobe, J. et al. 2016.**\n   - \"et al.\" is not permitted in the reference list; all authors are listed (Dikobe, J.M., Manyedi, M.E. & Sehularo, L.A.). The initials were supplied from the published article and should be checked against the source.\n   - Abbreviated journal title \"Afr. J. Nurs. Midwifery\" written out in full and italicised: *Africa Journal of Nursing and Midwifery*.\n   - \"18(1), pp. 183-197\" changed to \"18(1):183-197\".\n\n4. **FAO. (2018).**\n   - Removed the brackets round the year and the APA phrase \"Retrieved from\".\n   - Abbreviation expanded on first use in the list: \"FAO (Food and Agriculture Organization of the United Nations)\".\n   - Full stop after the URL removed; \"Date of access:\" added. The actual date the page was consulted is unknown and is left as a placeholder in the NWU form \"day Mon. year\" (e.g. 3 Jun. 2019).\n\n5. **Healy, J. 2011.**\n   - Title changed from Title Case to sentence case: *Improving health care safety and quality: reluctant regulators*.\n   - Place of publication given as the city only (\"Farnham\", where Ashgate was based) rather than \"Surrey, England\".\n\n6. **Hill, C.W.L. and Jones, G.R. 2013.** \"and\" changed to \"&\"; title italicised. Edition statement \"10th ed.\" and place/publisher already correct.\n\n7. **Monyeki, K.D. et al. 2002.** Already in NWU form (all authors listed, ampersand, 29(1):37-49). Only the journal title was italicised.\n\n8. **Semenya, D.K. & Letsosa, R. 2013.**\n   - \"34(1), art. 676\" changed to \"34(1):Art. #676\" (journal article identified by article number rather than page range).\n   - The DOI was converted to the current https://doi.org/ form and the full stop after it removed.\n   - \"Date of access\" retained because the article was consulted online. (Some markers consider the date of access unnecessary when a DOI is given; it is harmless to keep.)\n\n9. **Walton, E. 2016.** Title italicised; otherwise correct.\n\n10. **Freud, S. 1900 \u2014 removed; Williams 1996 \u2014 added as a placeholder.**\n    Freud was not consulted directly (the paragraph cites him through Williams), so under NWU Harvard Freud must not appear in the reference list. The source actually read, Williams (1996), was missing from the list and has been added. Its full bibliographic details (initials, title, place, publisher) were not available in the assignment and must be supplied by the student.\n\n## Items the student still needs to complete\n- Page number for Hill and Jones (2013).\n- Date of access for the FAO web page.\n- Full details for Williams (1996).\n- Verify the initials of Manyedi and Sehularo in the Dikobe et al. entry.\n"}, {"name": "essay_fixed.txt", "type": "text", "content": "Patients need to know that they can trust health care practitioners (Healy, 2011:17). Semenya and Letsosa (2013:8) contend that witchcraft is a threat to the community. According to Dikobe et al. (2016:185), the mental health of nurses is negatively affected, and Monyeki et al. (2002:37) report similar strain. South Sudan has faced food deficits for years (FAO, 2018). Inclusive education has been criticised for a lack of rigour (Allan, 2014:512; Black-Hawkins, 2014:449; Walton, 2016:7). Freud (1900, as quoted by Williams, 1996:10) held that dreams reveal wishes. Finally, Hill and Jones (2013:[page]) argue that strategy must be integrated.\n"}, {"name": "reference_list.txt", "type": "text", "content": "Reference list\n\nAllan, J. 2014. *Inclusive education and the politics of difference*. London: Facet.\n\nBlack-Hawkins, K. 2014. Researching inclusive classroom practices. (*In* Florian, L., *ed*. The SAGE handbook of special education. 2nd ed. London: Sage. p. 445-460).\n\nDikobe, J.M., Manyedi, M.E. & Sehularo, L.A. 2016. Experiences of professional nurses in caring for psychiatric patients with dual diagnosis. *Africa Journal of Nursing and Midwifery*, 18(1):183-197.\n\nFAO (Food and Agriculture Organization of the United Nations). 2018. 312 families receive support during the main planting season. http://www.fao.org/south-sudan/news/detail-events/en/c/1146264/ Date of access: [day Mon. year].\n\nHealy, J. 2011. *Improving health care safety and quality: reluctant regulators*. Farnham: Ashgate.\n\nHill, C.W.L. & Jones, G.R. 2013. *Strategic management: an integrated approach*. 10th ed. Mason, OH: South-Western Cengage Learning.\n\nMonyeki, K.D., Toriola, A.L., De Ridder, J.H., Kemper, H.C.G., Steyn, N.P., Nthangeni, M.E., Monyeki, M.A. & Van Lenthe, F.J. 2002. Stability of somatotypes in 4 to 10 year-old rural South African girls. *Annals of Human Biology*, 29(1):37-49.\n\nSemenya, D.K. & Letsosa, R. 2013. Effects and impact of witchcraft on Sotho Reformed churches and the Biblical view of witchcraft. *Verbum et Ecclesia*, 34(1):Art. #676. https://doi.org/10.4102/ve.v34i1.676 Date of access: 3 Jun. 2019.\n\nWalton, E. 2016. *The language of inclusion and exclusion in education*. London: Routledge.\n\nWilliams, [initials]. 1996. *[Title of the work in which Freud is quoted]*. [Place: Publisher]. [Full details of the secondary source must be supplied; Freud (1900) is not listed because it was not consulted directly.]\n"}], "grading": {"expectations": [{"text": "check_refs.py: 0 errors on list + essay cross-check (placeholders excluded)", "passed": false, "evidence": "L24: Black-Hawkins, K. 2014. Researching inclusive clas; L17: Monyeki, K.D., Toriola, A.L., De Ridder, J.H., Kem; L03: Semenya, D.K. & Letsosa, R. 2013. Effects and impa"}, {"text": "Essay: \"(Healy, 2011:17)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Semenya and Letsosa (2013:8)\" in the sentence and \"(Semenya & Letsosa, 2013:8)\" in brackets", "passed": false, "evidence": "missing: \\(Semenya & Letsosa, 2013:8\\)"}, {"text": "Essay: \"Dikobe et al. (2016:185)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Monyeki et al. (2002:37)\" (stop after al, no space after colon)", "passed": true, "evidence": "all present"}, {"text": "Essay: FAO web page cited without page \"(FAO, 2018)\"", "passed": true, "evidence": "see essay"}, {"text": "Essay: multi-source bracket alphabetical (Allan; Black-Hawkins; Walton)", "passed": true, "evidence": "all present"}, {"text": "Essay: secondary source kept as \"Freud (cited by Williams, 1996:10)\"", "passed": false, "evidence": "missing: Freud \\(cited by Williams, 1996:10\\)"}, {"text": "List: Freud removed, Williams, L. 1996 present", "passed": true, "evidence": "see list"}, {"text": "List: Dikobe names all three authors, full journal title, \"18(1):183-197.\"", "passed": false, "evidence": "missing: Dikobe, J\\., Manyedi, E\\.M\\. & Sehularo, L\\.A\\. 2016\\."}, {"text": "List: FAO expanded, no brackets round date, no \"Retrieved from\", access date in NWU form", "passed": true, "evidence": "none present"}, {"text": "List: Healy in sentence case, place without country", "passed": false, "evidence": "missing: Healy, J\\. 2011\\. Improving health care safety and quality: reluctant regulators\\. Surrey: Ashgate\\."}, {"text": "List: \"Hill, C.W.L. & Jones, G.R. 2013.\"", "passed": true, "evidence": "all present"}, {"text": "List: Monyeki trimmed to first six \u2026 last", "passed": false, "evidence": "missing: Nthangeni, M\\.E\\.,\\s?(?:\\.\\.\\.|\u2026)\\s?Van Lenthe, F\\.J\\. 2002\\."}, {"text": "List: Semenya DOI with no trailing stop and no access date", "passed": false, "evidence": "see entry"}, {"text": "List: Black-Hawkins chapter \"In: Florian, L., ed.\" \u2026 \"2nd ed.\" \u2026 \"pp. 445-460.\"", "passed": false, "evidence": "missing: In: Florian, L\\., ed\\. | pp\\. 445-460\\."}, {"text": "List: SAGE publisher shortened (no \"Publications Ltd\")", "passed": true, "evidence": "none present"}, {"text": "List alphabetical (Allan \u2026 Williams)", "passed": true, "evidence": "order"}], "summary": {"passed": 10, "failed": 8, "total": 18, "pass_rate": 0.5555555555555556}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "nwu-harvard-style", "skill_path": "<path/to/skill>", "executor_model": "<model-name>", "analyzer_model": "<model-name>", "timestamp": "2026-10-20T08:38:27Z", "evals_run": [0, 1, 2], "runs_per_configuration": 3}, "runs": [{"eval_id": 0, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 15, "failed": 0, "total": 15, "time_seconds": 73.4, "tokens": 86889, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Dates unbracketed: no \"(2013)\" style anywhere", "passed": true, "evidence": "none present"}, {"text": "Hill & Jones: \"Hill, C.W.L. & Jones, G.R. 2013.\" with \"10th ed.\"", "passed": true, "evidence": "all present"}, {"text": "Smith chapter: \"In: Shorley, D. & Jubb, M., eds.\" and \"pp. 63-74.\" and publisher shortened to Facet", "passed": true, "evidence": "all present"}, {"text": "Mthimunye: volume(issue):pages with hyphen, no \"pp.\"", "passed": true, "evidence": "all present"}, {"text": "Schreurs: journal title in full, article number, DOI without trailing stop", "passed": true, "evidence": "all present"}, {"text": "FAO: \"FAO (Food and Agriculture Organization of the United Nations). 2019.\" and \"Date of access: 29 Jun. 2019.\"", "passed": true, "evidence": "all present"}, {"text": "No \"Retrieved from\" / \"Accessed\" wording", "passed": true, "evidence": "none present"}, {"text": "Jackson thesis: \"(Thesis \u2013 MA)\" or \"(Dissertation \u2013 MA)\", handle with no access date and no trailing stop", "passed": true, "evidence": "see entry"}, {"text": "Monyeki (8 authors): first six, \"...\", last author Van Lenthe", "passed": true, "evidence": "all present"}, {"text": "Mahlangu newspaper: \"Sowetan, 3 Jul., p. 9.\"", "passed": true, "evidence": "all present"}, {"text": "Stats SA: \"Stats SA (Statistics South Africa). 2018.\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Hill & Jones, 2013:12)\" and \"Hill and Jones (2013:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Mthimunye et al., 2018:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: FAO cited without a page number", "passed": true, "evidence": "see citations"}], "notes": []}, {"eval_id": 1, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 17, "failed": 0, "total": 17, "time_seconds": 114.6, "tokens": 84556, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Ndaba thesis: \"(Thesis \u2013 PhD).\" then the handle, no access date, no trailing stop", "passed": true, "evidence": "see entry"}, {"text": "Ndaba citation \"(Ndaba, 2019:53-54)\"", "passed": true, "evidence": "all present"}, {"text": "Gazette: \"Department of Water and Sanitation (South Africa). 2019.\" \u2026 \"(Notice 655). Government Gazette, 42451:121, 10 May.\"", "passed": true, "evidence": "all present"}, {"text": "Gazette citation \"(Department of Water and Sanitation, 2019:121)\"", "passed": true, "evidence": "all present"}, {"text": "Schl\u00fcnz & Barnard: \"Paper delivered at\" + URL + \"Date of access: 15 Mar. 2025.\"", "passed": true, "evidence": "all present"}, {"text": "Facebook: \"NWU-Pukke (@NWUPuk). 2019, 20 Jun.\" \u2026 \"[Facebook post]\" \u2026 \"Date of access: 21 Jun. 2025.\"", "passed": true, "evidence": "all present"}, {"text": "Facebook citation year only \"(NWU-Pukke, 2019)\"", "passed": true, "evidence": "all present"}, {"text": "Harwood in press: \"2019?\" and \"(Provisionally accepted)\" and DOI with no trailing stop", "passed": true, "evidence": "all present"}, {"text": "Harwood citation \"(Harwood et al., 2019?)\"", "passed": true, "evidence": "all present"}, {"text": "Freeks lettered 2017a (literature review) and 2017b (adolescents), ordered by title", "passed": true, "evidence": "all present"}, {"text": "Freeks journal details: \"53(3-4):177-192.\" and \"51(1), art. 2255.\" + DOI no stop", "passed": true, "evidence": "all present"}, {"text": "Freeks citations \"(Freeks, 2017a:180)\" and \"(Freeks, 2017b:6)\"", "passed": true, "evidence": "all present"}, {"text": "APA manual: author = publisher so publisher omitted: \"6th ed. Washington, DC.\"", "passed": true, "evidence": "all present"}, {"text": "Interview: \"[Personal interview]. 7 Oct., Pretoria.\" dated 2024, not italic", "passed": true, "evidence": "all present"}, {"text": "Interview citation \"(Coutinho, 2024)\"", "passed": true, "evidence": "all present"}, {"text": "No \"Date of access\" on the thesis handle or the DOIs", "passed": true, "evidence": "2 access dates (expected 2: Schl\u00fcnz, Facebook)"}], "notes": []}, {"eval_id": 2, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 18, "failed": 0, "total": 18, "time_seconds": 86.2, "tokens": 70185, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on list + essay cross-check (placeholders excluded)", "passed": true, "evidence": "0 errors"}, {"text": "Essay: \"(Healy, 2011:17)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Semenya and Letsosa (2013:8)\" in the sentence and \"(Semenya & Letsosa, 2013:8)\" in brackets", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Dikobe et al. (2016:185)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Monyeki et al. (2002:37)\" (stop after al, no space after colon)", "passed": true, "evidence": "all present"}, {"text": "Essay: FAO web page cited without page \"(FAO, 2018)\"", "passed": true, "evidence": "see essay"}, {"text": "Essay: multi-source bracket alphabetical (Allan; Black-Hawkins; Walton)", "passed": true, "evidence": "all present"}, {"text": "Essay: secondary source kept as \"Freud (cited by Williams, 1996:10)\"", "passed": true, "evidence": "all present"}, {"text": "List: Freud removed, Williams, L. 1996 present", "passed": true, "evidence": "see list"}, {"text": "List: Dikobe names all three authors, full journal title, \"18(1):183-197.\"", "passed": true, "evidence": "all present"}, {"text": "List: FAO expanded, no brackets round date, no \"Retrieved from\", access date in NWU form", "passed": true, "evidence": "none present"}, {"text": "List: Healy in sentence case, place without country", "passed": true, "evidence": "all present"}, {"text": "List: \"Hill, C.W.L. & Jones, G.R. 2013.\"", "passed": true, "evidence": "all present"}, {"text": "List: Monyeki trimmed to first six \u2026 last", "passed": true, "evidence": "all present"}, {"text": "List: Semenya DOI with no trailing stop and no access date", "passed": true, "evidence": "see entry"}, {"text": "List: Black-Hawkins chapter \"In: Florian, L., ed.\" \u2026 \"2nd ed.\" \u2026 \"pp. 445-460.\"", "passed": true, "evidence": "all present"}, {"text": "List: SAGE publisher shortened (no \"Publications Ltd\")", "passed": true, "evidence": "none present"}, {"text": "List alphabetical (Allan \u2026 Williams)", "passed": true, "evidence": "order"}], "notes": []}, {"eval_id": 0, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.5333333333333333, "passed": 8, "failed": 7, "total": 15, "time_seconds": 71.2, "tokens": 56128, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": false, "evidence": "L17: Monyeki, K.D., Toriola, A.L., De Ridder, J.H., Kem; L24: Smith, V.S. 2013. Cybertaxonomy. (In Shorley, D. &"}, {"text": "Dates unbracketed: no \"(2013)\" style anywhere", "passed": true, "evidence": "none present"}, {"text": "Hill & Jones: \"Hill, C.W.L. & Jones, G.R. 2013.\" with \"10th ed.\"", "passed": true, "evidence": "all present"}, {"text": "Smith chapter: \"In: Shorley, D. & Jubb, M., eds.\" and \"pp. 63-74.\" and publisher shortened to Facet", "passed": false, "evidence": "missing: In: Shorley, D\\. & Jubb, M\\., eds\\. | pp\\. 63-74\\. | London: Facet\\."}, {"text": "Mthimunye: volume(issue):pages with hyphen, no \"pp.\"", "passed": true, "evidence": "all present"}, {"text": "Schreurs: journal title in full, article number, DOI without trailing stop", "passed": false, "evidence": "missing: South African Journal of Industrial Psychology | 37\\(2\\),\\s?(?:a|A)rt\\.\\s?#?859"}, {"text": "FAO: \"FAO (Food and Agriculture Organization of the United Nations). 2019.\" and \"Date of access: 29 Jun. 2019.\"", "passed": true, "evidence": "all present"}, {"text": "No \"Retrieved from\" / \"Accessed\" wording", "passed": true, "evidence": "none present"}, {"text": "Jackson thesis: \"(Thesis \u2013 MA)\" or \"(Dissertation \u2013 MA)\", handle with no access date and no trailing stop", "passed": false, "evidence": "see entry"}, {"text": "Monyeki (8 authors): first six, \"...\", last author Van Lenthe", "passed": false, "evidence": "missing: Nthangeni, M\\.E\\.,\\s?(?:\\.\\.\\.|\u2026)\\s?Van Lenthe, F\\.J\\. 2002\\."}, {"text": "Mahlangu newspaper: \"Sowetan, 3 Jul., p. 9.\"", "passed": false, "evidence": "missing: Sowetan, 3 Jul\\., p\\. 9\\."}, {"text": "Stats SA: \"Stats SA (Statistics South Africa). 2018.\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Hill & Jones, 2013:12)\" and \"Hill and Jones (2013:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: \"(Mthimunye et al., 2018:12)\"", "passed": true, "evidence": "all present"}, {"text": "Citations: FAO cited without a page number", "passed": false, "evidence": "see citations"}], "notes": []}, {"eval_id": 1, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.29411764705882354, "passed": 5, "failed": 12, "total": 17, "time_seconds": 108.9, "tokens": 59022, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on the reference list (placeholders excluded)", "passed": false, "evidence": "L02: REFERENCE LIST (NWU Harvard); L10: REFERENCE LIST (NWU Harvard); L03: Ndaba, B. 2019. Novel biochemical and catalytic mi; L31: American Psychological Association (APA). 2010. Pu"}, {"text": "Ndaba thesis: \"(Thesis \u2013 PhD).\" then the handle, no access date, no trailing stop", "passed": false, "evidence": "see entry"}, {"text": "Ndaba citation \"(Ndaba, 2019:53-54)\"", "passed": true, "evidence": "all present"}, {"text": "Gazette: \"Department of Water and Sanitation (South Africa). 2019.\" \u2026 \"(Notice 655). Government Gazette, 42451:121, 10 May.\"", "passed": false, "evidence": "missing: Department of Water and Sanitation \\(South Africa\\)\\. 2019\\. | \\(Notice 655\\)\\. Government Gazette, 42451:121, 10 May\\."}, {"text": "Gazette citation \"(Department of Water and Sanitation, 2019:121)\"", "passed": false, "evidence": "missing: \\(Department of Water and Sanitation, 2019:121\\)"}, {"text": "Schl\u00fcnz & Barnard: \"Paper delivered at\" + URL + \"Date of access: 15 Mar. 2025.\"", "passed": false, "evidence": "missing: Schl\u00fcnz, G\\.I\\. & Barnard, E\\. 2013\\."}, {"text": "Facebook: \"NWU-Pukke (@NWUPuk). 2019, 20 Jun.\" \u2026 \"[Facebook post]\" \u2026 \"Date of access: 21 Jun. 2025.\"", "passed": false, "evidence": "missing: NWU-Pukke \\(@NWUPuk\\)\\. 2019, 20 Jun\\. | \\[Facebook post\\] | Date of access: 21 Jun\\. 2025\\."}, {"text": "Facebook citation year only \"(NWU-Pukke, 2019)\"", "passed": true, "evidence": "all present"}, {"text": "Harwood in press: \"2019?\" and \"(Provisionally accepted)\" and DOI with no trailing stop", "passed": false, "evidence": "missing: Frearson, L\\. 2019\\? | \\(Provisionally accepted\\)"}, {"text": "Harwood citation \"(Harwood et al., 2019?)\"", "passed": false, "evidence": "missing: \\(Harwood et al\\., 2019\\?\\)"}, {"text": "Freeks lettered 2017a (literature review) and 2017b (adolescents), ordered by title", "passed": true, "evidence": "all present"}, {"text": "Freeks journal details: \"53(3-4):177-192.\" and \"51(1), art. 2255.\" + DOI no stop", "passed": false, "evidence": "missing: 51\\(1\\),\\s?(?:a|A)rt\\.\\s?2255\\."}, {"text": "Freeks citations \"(Freeks, 2017a:180)\" and \"(Freeks, 2017b:6)\"", "passed": true, "evidence": "all present"}, {"text": "APA manual: author = publisher so publisher omitted: \"6th ed. Washington, DC.\"", "passed": false, "evidence": "missing: American Psychological Association\\. 2010\\. | 6th ed\\. Washington, DC\\."}, {"text": "Interview: \"[Personal interview]. 7 Oct., Pretoria.\" dated 2024, not italic", "passed": false, "evidence": "missing: \\[Personal interview\\]\\. 7 Oct\\., Pretoria\\."}, {"text": "Interview citation \"(Coutinho, 2024)\"", "passed": true, "evidence": "all present"}, {"text": "No \"Date of access\" on the thesis handle or the DOIs", "passed": false, "evidence": "3 access dates (expected 2: Schl\u00fcnz, Facebook)"}], "notes": []}, {"eval_id": 2, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.5555555555555556, "passed": 10, "failed": 8, "total": 18, "time_seconds": 93.6, "tokens": 57653, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "check_refs.py: 0 errors on list + essay cross-check (placeholders excluded)", "passed": false, "evidence": "L24: Black-Hawkins, K. 2014. Researching inclusive clas; L17: Monyeki, K.D., Toriola, A.L., De Ridder, J.H., Kem; L03: Semenya, D.K. & Letsosa, R. 2013. Effects and impa"}, {"text": "Essay: \"(Healy, 2011:17)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Semenya and Letsosa (2013:8)\" in the sentence and \"(Semenya & Letsosa, 2013:8)\" in brackets", "passed": false, "evidence": "missing: \\(Semenya & Letsosa, 2013:8\\)"}, {"text": "Essay: \"Dikobe et al. (2016:185)\"", "passed": true, "evidence": "all present"}, {"text": "Essay: \"Monyeki et al. (2002:37)\" (stop after al, no space after colon)", "passed": true, "evidence": "all present"}, {"text": "Essay: FAO web page cited without page \"(FAO, 2018)\"", "passed": true, "evidence": "see essay"}, {"text": "Essay: multi-source bracket alphabetical (Allan; Black-Hawkins; Walton)", "passed": true, "evidence": "all present"}, {"text": "Essay: secondary source kept as \"Freud (cited by Williams, 1996:10)\"", "passed": false, "evidence": "missing: Freud \\(cited by Williams, 1996:10\\)"}, {"text": "List: Freud removed, Williams, L. 1996 present", "passed": true, "evidence": "see list"}, {"text": "List: Dikobe names all three authors, full journal title, \"18(1):183-197.\"", "passed": false, "evidence": "missing: Dikobe, J\\., Manyedi, E\\.M\\. & Sehularo, L\\.A\\. 2016\\."}, {"text": "List: FAO expanded, no brackets round date, no \"Retrieved from\", access date in NWU form", "passed": true, "evidence": "none present"}, {"text": "List: Healy in sentence case, place without country", "passed": false, "evidence": "missing: Healy, J\\. 2011\\. Improving health care safety and quality: reluctant regulators\\. Surrey: Ashgate\\."}, {"text": "List: \"Hill, C.W.L. & Jones, G.R. 2013.\"", "passed": true, "evidence": "all present"}, {"text": "List: Monyeki trimmed to first six \u2026 last", "passed": false, "evidence": "missing: Nthangeni, M\\.E\\.,\\s?(?:\\.\\.\\.|\u2026)\\s?Van Lenthe, F\\.J\\. 2002\\."}, {"text": "List: Semenya DOI with no trailing stop and no access date", "passed": false, "evidence": "see entry"}, {"text": "List: Black-Hawkins chapter \"In: Florian, L., ed.\" \u2026 \"2nd ed.\" \u2026 \"pp. 445-460.\"", "passed": false, "evidence": "missing: In: Florian, L\\., ed\\. | pp\\. 445-460\\."}, {"text": "List: SAGE publisher shortened (no \"Publications Ltd\")", "passed": true, "evidence": "none present"}, {"text": "List alphabetical (Allan \u2026 Williams)", "passed": true, "evidence": "order"}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 1.0, "stddev": 0.0, "min": 1.0, "max": 1.0}, "time_seconds": {"mean": 91.4, "stddev": 21.0865, "min": 73.4, "max": 114.6}, "tokens": {"mean": 80543.3333, "stddev": 9046.1055, "min": 70185, "max": 86889}}, "without_skill": {"pass_rate": {"mean": 0.461, "stddev": 0.145, "min": 0.2941, "max": 0.5556}, "time_seconds": {"mean": 91.2333, "stddev": 18.9611, "min": 71.2, "max": 108.9}, "tokens": {"mean": 57601.0, "stddev": 1447.7006, "min": 56128, "max": 59022}}, "delta": {"pass_rate": "+0.54", "time_seconds": "+0.2", "tokens": "+22942"}}, "notes": []}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th><th>" + escapeHtml(labelB) + "</th><th>Delta</th></tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += "<td>" + fmtStat(b.pass_rate, true) + "</td>";
+      html += '<td class="' + deltaClass(delta.pass_rate) + '">' + (delta.pass_rate || "—") + "</td></tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += "<td>" + fmtStat(b.time_seconds, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.time_seconds) + '">' + (delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td></tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += "<td>" + fmtStat(b.tokens, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.tokens) + '">' + (delta.tokens || "—") + "</td></tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) => a - b);
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + run.run_number + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

@@ -421,11 +421,20 @@ def best_first(alternatives):
                                                0 if a["state"] == "matches" else abs(a.get("difference") or 0)))
 
 
-def feedback(check):
-    """What an agent retry is told: measured facts about its last reading, not guidance from a person."""
+def feedback(check, refused=()):
+    """What an agent retry is told: measured facts about its last reading, not guidance from a person.
+
+    `refused` are the last reading's refused mappings: a missing input is said
+    with the refusal that caused it, so the retry does not map the same cell
+    again and can look for a reading that does not need it."""
+    import explanations
     lines = ["Framework rebuild check of the previous reading (measured by the framework, not a reviewer's statement):"]
     if check.get("state") == "incomplete":
         lines.append("- The reading could not be priced: " + "; ".join(check.get("issues") or [])[:700])
+        missing = {str(i)[len("Missing input: "):] for i in check.get("issues") or [] if str(i).startswith("Missing input: ")}
+        for r in explanations.rejections(refused):
+            if r["param"] in missing:
+                lines.append(f"- {r['cell']} as {r['param']} was refused: {r['reason'][:300]}. Mapping it again fails the same way.")
     elif check.get("state") == "differs":
         factor = check.get("quotation_factor")
         lines.append(f"- A copy built from the reading gives {check.get('copy_value')!r}; the workbook's own output, "

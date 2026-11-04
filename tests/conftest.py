@@ -52,6 +52,22 @@ def _no_inference_spend(monkeypatch):
     monkeypatch.setenv("QM_DOCUMENTATION_AGENT", "0")
 
 
+@pytest.fixture
+def documentation_written(monkeypatch):
+    """Stand in a successful write-up, so a test can reach the issued report.
+
+    Offline the documentation agent is off, and a report whose write-up is the
+    family template is held, not issued (assessment.py). A test about what an
+    issued report contains or exports asks for this; the statements stay the
+    template's, only the record says they were written for the workbook.
+    """
+    def written(documentation, validation, store, submission=None, *, time_left=None):
+        return {**documentation, "tailoring": {"version": documentation_review.VERSION, "state": "tailored",
+                                               "model": "test-double", "counts": {}, "parts": {"count": 1, "failed": []}}}
+    monkeypatch.setattr(documentation_review, "tailor", written)
+    return written
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "excel: the test drives a real Excel (skipped where Excel is unavailable)")
 
@@ -69,6 +85,19 @@ def _no_excel_for_audit_workbooks(request, monkeypatch):
     def unavailable(source, target, cells, timeout=300):
         raise workbook_execution.ExcelUnavailable("Excel is not used by offline tests")
     monkeypatch.setattr(workbook_execution, "recalculate_and_save", unavailable)
+
+
+@pytest.fixture(autouse=True)
+def _no_market_feed_network(monkeypatch):
+    """The live market feed never reaches a provider from a test: replayed
+    responses (tests/market_fixtures.py) stand in, and a real request fails
+    at once. No test sees this machine's Twelve Data key either."""
+    import market_feed
+    def offline(self, url, *args, **kwargs):
+        raise market_feed.urllib.error.URLError("network disabled in tests")
+    monkeypatch.setattr(market_feed.Http, "get_text", offline)
+    monkeypatch.setattr(market_feed.Http, "get_json", offline)
+    monkeypatch.delenv("TWELVEDATA_API_KEY", raising=False)
 
 
 def offline_inference(inspection, store):

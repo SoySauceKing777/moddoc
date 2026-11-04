@@ -338,6 +338,173 @@ def test_a_failed_answer_is_shown_as_failed_and_questions_do_not_pile_up(tmp_pat
         flow.ask(submission["id"], author="A", text="Another?")
 
 
+def test_a_reviewer_question_has_no_turn_cap(monkeypatch):
+    import asyncio
+    import claude_agent_sdk as sdk
+    options_seen = []
+    async def stalled(*, prompt, options, transport):
+        options_seen.append(options)
+        await asyncio.sleep(1)
+        yield None
+    monkeypatch.setattr(sdk, "query", stalled)
+    with pytest.raises(TimeoutError):
+        asyncio.run(thread_assistant._ask({}, {"model": "test", "budget_usd": .1, "timeout": .01}))
+    assert options_seen[0].max_turns is None and options_seen[0].tools == []
+
+
+def test_a_reply_is_its_prose_and_at_most_one_action_line():
+    parse = thread_assistant.parse_reply
+    plain = parse("The two failures are Workbook At Expiry and Workbook Zero Volatility.\n\nBoth are #DIV/0! in Pricing!E7.")
+    assert plain["answer"].endswith("Pricing!E7.") and plain["suggested_action"]["kind"] == "none"
+    suggested = parse('It is on Pricing.\nACTION {"kind": "reidentify", "guidance": "The model is on Pricing.", '
+                      '"budget_usd": 0, "reason": "You named the sheet."}')
+    assert suggested["answer"] == "It is on Pricing."
+    assert suggested["suggested_action"]["kind"] == "reidentify"
+    assert suggested["suggested_action"]["guidance"] == "The model is on Pricing."
+    # An unreadable suggestion costs the suggestion, never the answer.
+    broken = parse('It is on Pricing.\nACTION {"kind": "reidentify", "guidance": ')
+    assert broken["answer"] == "It is on Pricing." and broken["suggested_action"]["kind"] == "none"
+    # A suggestion with nothing said is no answer: validate() refuses it.
+    with pytest.raises(thread_assistant.AssistantError):
+        thread_assistant.validate(parse('`ACTION {"kind": "none"}`'), {"identification": {"identity_basis": "established"}})
+
+
+class Result:
+    """Stands in for the SDK's ResultMessage."""
+    def __init__(self, result, subtype="success", is_error=False):
+        self.result, self.subtype, self.is_error, self.total_cost_usd = result, subtype, is_error, 0.01
+
+
+def replying(monkeypatch, *results):
+    import claude_agent_sdk as sdk
+    seen = []
+    async def reply(*, prompt, options, transport):
+        seen.append(options)
+        for result in results: yield result
+    monkeypatch.setattr(sdk, "query", reply)
+    monkeypatch.setattr(sdk, "ResultMessage", Result)
+    return seen
+
+
+def test_the_answer_is_prose_with_no_output_schema(monkeypatch):
+    """A schema's tool call is what broke: the model closed the answer early,
+    retried into the same break and once escaped by answering 'test'."""
+    import asyncio
+    config = {"model": "test", "budget_usd": .1, "timeout": 5}
+    seen = replying(monkeypatch, Result('Both are #DIV/0! in Pricing!E7.\n'
+                                        'ACTION {"kind": "none", "guidance": "", "budget_usd": 0, "reason": ""}'))
+    outcome = asyncio.run(thread_assistant._ask({}, config))
+    assert outcome == {"response": {"answer": "Both are #DIV/0! in Pricing!E7.",
+                                    "suggested_action": {"kind": "none", "guidance": "", "budget_usd": 0, "reason": ""}},
+                       "cost_usd": .01}
+    assert seen[0].output_format is None and seen[0].max_turns is None and seen[0].tools == []
+    replying(monkeypatch, Result("  "))
+    with pytest.raises(thread_assistant.AssistantError, match="did not complete"):
+        asyncio.run(thread_assistant._ask({}, config))
+    replying(monkeypatch, Result("", subtype="error_max_budget_usd", is_error=True))
+    with pytest.raises(thread_assistant.AssistantError, match="error_max_budget_usd"):
+        asyncio.run(thread_assistant._ask({}, config))
+
+
+def test_the_context_names_what_the_page_shows_and_what_each_cell_held(tmp_path, monkeypatch):
+    flow = flow_with(tmp_path, presumed_inference())
+    submission = flow.upload("model.xlsx", workbook_bytes(tmp_path))
+    sid = submission["id"]
+    def misread(sub):
+        spec = sub.get("specification") or {}
+        provenance = {**(spec.get("provenance") or {}), "volatility": {
+            "sheet": "Pricing", "cell": "B7", "unit": "percent", "stored_value": 0.27, "value": 0.0027, "status": "supplied"}}
+        return {**sub, "stages": {**(sub.get("stages") or {}), "pdf": "held: The documentation was not written: boom"},
+                "specification": {**spec, "inputs": {**(spec.get("inputs") or {}), "volatility": 0.0027}, "provenance": provenance},
+                "reading_check": {"state": "differs", "band": "severe", "copy_value": 1e-53, "workbook_value": 4.25,
+                                  "difference": -4.25, "quantlib_value": 1e-53, "inspected_at": sub.get("inspected_at")}}
+    flow.store.transact("submission", sid, misread)
+    tests = [{"id": "base_valuation", "category": "numerical", "status": "passed", "expected": "Finite", "actual": 1e-53, "reason": ""},
+             {"id": "workbook_at_expiry", "category": "implementation", "status": "failed",
+              "expected": "The workbook recalculates under the scenario", "actual": None,
+              "reason": "The workbook's value in Pricing!E7 is #DIV/0!", "evidence": {"scenario": "at_expiry"}}]
+    held = {"state": "held", "summary": "Validated; report held", "findings": [], "gaps": [],
+            "reasons": [{"code": "documentation", "text": "The documentation was not written: boom",
+                         "action": "Write the documentation again (the validation is kept)"}]}
+    report = flow.store.put("report", {"template": "model_validation", "created_at": "2026-10-21T08:00", "assessment": held,
+        "documentation": {"title": "BSM"},
+        "run": {"framework": {"value": 1e-53, "currency": "USD"}, "validation": {
+            "state": "failed", "counts": {"failed": 1, "passed": 1}, "tests": tests,
+            "scenarios": {"base": {"inputs": {"expiry_date": "2026-09-18", "valuation_date": "2026-01-02"}},
+                          "at_expiry": {"inputs": {"expiry_date": "2026-01-02", "valuation_date": "2026-01-02"}}},
+            "outputs": {"base": {"value": 1e-53}, "at_expiry": {"value": 0.0}}}}})
+    job = flow.confirm(sid, reviewer="A Reviewer")
+    flow.store.transact("job", job["id"], lambda j: {**j, "state": "completed", "report_id": report["id"],
+                                                     "assessment_state": "held", "validation_state": "failed"})
+    flow.store.put("job", {"mode": "documentation", "state": "completed", "submission_id": sid, "requested_by": "B",
+                           "created_at": "2099-01-01T00:00", "report_id": report["id"], "assessment_state": "held",
+                           "validation_state": "failed",
+                           "events": [{"at": "2099-01-01T00:00", "message": "Documentation left as the family template (unavailable): boom"}]})
+    contexts = answering(monkeypatch, {"answer": "Held.", "suggested_action": {"kind": "none"}})
+    flow.wait_for_answer(flow.ask(sid, author="A", text="Why is the documentation held?")["id"])
+    context = contexts[0]
+    page = context["page"]
+    assert page["status"] == "Report held" and page["stages"]["pdf"].startswith("held:")
+    # The latest attempt is the documentation rewrite, not the first validation.
+    latest = context["validation_steps"][-1]
+    assert latest["step"] == "Documentation written again · report held" and latest["buttons"] == ["Note", "Show in Docs"]
+    assert "unavailable): boom" in latest["events"][-1]
+    report_seen = context["latest_report"]
+    assert "report_id" not in report_seen and report_seen["checks"] == [{"label": "Base valuation", "status": "passed", "reason": ""}]
+    failed = next(t for t in report_seen["tests"] if t["status"] == "failed")
+    assert failed["label"] == "Workbook At Expiry" and "#DIV/0!" in failed["reason"]
+    assert failed["scenario_sets"] == {"At Expiry": ["expiry_date: 2026-01-02 (base 2026-09-18)"]}
+    assert failed["framework_value"] == {"At Expiry": 0.0}
+    volatility = next(r for r in context["inputs"] if r["parameter"] == "volatility")
+    assert volatility["value_used"] == 0.0027 and volatility["held_as"] == "0.27 in percent"
+    assert volatility["source"] == "Pricing!B7"
+    assert context["reading_check"]["band"] == "severe"
+
+
+REFUSED_FORWARD = "Pricing!D1 as forward: a formula with no saved value; the workbook has not been calculated and saved"
+
+
+def test_a_missing_input_is_explained_by_its_recorded_cause_wherever_it_is_shown(tmp_path, monkeypatch):
+    """c07: the forward was mapped to a formula the file holds no result for,
+    and only "Missing input: forward" reached the reviewer."""
+    import assessment
+    import reading_check
+    flow = flow_with(tmp_path, presumed_inference(adapter="black_forward", rejected_mappings=[REFUSED_FORWARD]))
+    sid = flow.upload("model.xlsx", workbook_bytes(tmp_path))["id"]
+    sub = flow.store.get("submission", sid)
+    assert "Missing input: forward" in sub["pricing_blockers"]
+    flow.store.put("thread_message", {"submission_id": sid, "kind": "reading_check", "created_at": "2099-01-01T00:00",
+                                      "check": {"state": "incomplete", "issues": ["Missing input: forward"], "at": "2099-01-01T00:00"}})
+    items = flow.thread(sid)["items"]
+    identified = next(i for i in items if i["kind"] == "identification")
+    forward = next(p for p in identified["problems"] if p["title"] == "The forward has no value")
+    assert forward["kind"] == "workbook" and forward["meaning"].startswith("Pricing!D1 holds the forward as a formula")
+    assert forward["hint"].startswith("Open the workbook in Excel")
+    # The check of that reading is explained by the identification it checked.
+    check = next(i for i in items if i["kind"] == "reading_check")
+    assert check["problems"][0]["title"] == "The forward has no value" and "Pricing!D1" in check["problems"][0]["meaning"]
+    # The retry hears why, so it does not map the same cell again.
+    told = reading_check.feedback({"state": "incomplete", "issues": ["Missing input: forward"]}, [REFUSED_FORWARD])
+    assert "- Pricing!D1 as forward was refused: a formula with no saved value" in told
+    # The register's action is the fix the cause calls for, not "Map or supply the input".
+    inputs = next(g for g in assessment.register(sub, {}, {}) if g["gap"].startswith("The forward has no value"))
+    assert inputs["action"].startswith("Open the workbook in Excel")
+    # The assistant sees the cause too.
+    contexts = answering(monkeypatch, {"answer": "E5 has no saved value.", "suggested_action": {"kind": "none"}})
+    flow.wait_for_answer(flow.ask(sid, author="A", text="Why is an input missing?")["id"])
+    identification = contexts[0]["identification"]
+    assert identification["rejected_mappings"] == [REFUSED_FORWARD]
+    assert any(p["title"] == "The forward has no value" and p["hint"] for p in identification["problems"])
+
+
+def test_a_retry_says_what_it_cannot_fix_when_only_the_file_can():
+    sub = {"reading_check": {"state": "incomplete", "issues": ["Missing input: forward"], "at": "2026-10-21T12:00"},
+           "pricing_blockers": ["Missing input: forward"], "saved_values": "absent",
+           "inference": {"decision": {"adapter": "black_forward", "rejected_mappings": [REFUSED_FORWARD]}}}
+    retry = next(a for a in wt.reading_actions(sub, [], []) if a["action"] == "retry_reading")
+    assert "It helps only if another reading avoids Pricing!D1; otherwise open the workbook in Excel" in retry["detail"]
+
+
 def test_a_validation_of_an_earlier_identification_does_not_speak_for_the_current_one():
     sub = {"state": "needs_review", "identity_basis": "presumed", "inspected_at": "2026-09-30T14:01",
            "inference": {"decision": {}}}
@@ -345,6 +512,9 @@ def test_a_validation_of_an_earlier_identification_does_not_speak_for_the_curren
     assert wt.status(sub, [earlier], [])["label"] == "Needs your confirmation"
     later = {**earlier, "created_at": "2026-09-30T14:05"}
     assert wt.status(sub, [later], [])["label"] == "Validation found failures"
+    # Cases the workbook could not calculate are said as that, in amber, never as failures.
+    uncalculated = {**later, "validation_state": "uncalculated"}
+    assert wt.status(sub, [uncalculated], []) == {"label": "Validated · scenarios not calculated", "tone": "warn"}
 
 
 def test_a_structural_finding_reads_as_its_causes_not_a_list_of_cells():
@@ -407,3 +577,81 @@ def test_a_run_inspected_under_older_rules_offers_a_re_check_first(tmp_path):
     assert thread["actions"][1]["secondary"]
     record = flow.reinspect(submission["id"], requested_by="A Reviewer")      # a plain re-check: no guidance, no budget
     assert record["inspection_version"] and not flow.thread(submission["id"])["items"][1]["outdated"]
+
+
+# ---------------------------------------------------------------------------
+# The live market: offered once a run has shown the workbook reproduces, named by the reviewer.
+# ---------------------------------------------------------------------------
+
+from workbook_execution import INSPECTION_VERSION as _INSPECTION_VERSION
+
+LIVE_OPTION = {"valuation_date": "2026-10-12", "expiry_date": "2099-04-16", "day_count": "Actual365Fixed", "currency": "ZAR",
+               "spot": 680.0, "strike": 650.0, "volatility": 0.24, "risk_free_rate": 0.0785, "dividend_yield": 0.031,
+               "option_type": "call"}
+
+
+def live_sub(adapter="black_scholes_merton", **over):
+    return {"identity_basis": "established", "inspected_at": "2026-10-12T00:00:00", "inspection_version": _INSPECTION_VERSION,
+            "specification": {"adapter": adapter, "inputs": {**LIVE_OPTION, **over.pop("inputs", {})}}, **over}
+
+
+def reproduced_run(**over):
+    return {"mode": "analysis", "state": "completed", "created_at": "2026-10-13T00:00:00", "report_id": "r1",
+            "assessment_state": "issued", "workbook_reproduced": True, **over}
+
+
+def live_actions(sub, jobs):
+    return [a for a in wt.next_actions(sub, jobs, []) if a["action"].startswith("live_market")]
+
+
+def test_todays_market_is_offered_once_a_run_shows_the_workbook_reproducing():
+    [offer] = live_actions(live_sub(), [reproduced_run()])
+    assert offer["label"] == "Test on the live market" and offer["secondary"] and "needs_name" not in offer
+    assert offer["form"]["spot"]["placeholder"] == "NPN.JO"
+    assert [r["key"] for r in offer["form"]["rate"]] == ["as_booked", "zar_jibar_3m"]
+
+
+@pytest.mark.parametrize("sub,jobs", [
+    (live_sub(), []),                                                               # never validated
+    (live_sub(), [reproduced_run(workbook_reproduced=False)]),                      # did not reproduce
+    (live_sub(), [reproduced_run(assessment_state="held")]),                        # report not issued
+    (live_sub(), [reproduced_run(created_at="2026-10-11T00:00:00")]),               # ran on an earlier reading
+    (live_sub(binding_id="b1"), [reproduced_run()]),                                # bound: frozen
+    (live_sub(inputs={"expiry_date": "2026-01-01"}), [reproduced_run()]),           # expired
+    (live_sub("fixed_float_irs"), [reproduced_run()]),                              # no free source covers it
+])
+def test_todays_market_is_not_offered_where_it_could_not_say_anything(sub, jobs):
+    assert live_actions(sub, jobs) == []
+
+
+def test_named_series_can_be_changed_or_stopped_and_stopping_outlives_an_expiry():
+    series = {"spot": "NPN.JO", "rate": "zar_jibar_3m", "volatility": "as_booked"}
+    change, stop = live_actions(live_sub(live_market={"series": series}), [reproduced_run()])
+    assert change["label"] == "Change the live market series" and change["form"]["current"] == series
+    assert stop["action"] == "live_market_clear" and stop["needs_name"]
+    expired = live_sub(inputs={"expiry_date": "2026-01-01"}, live_market={"series": series})
+    assert [a["action"] for a in live_actions(expired, [reproduced_run()])] == ["live_market_clear"]
+
+
+def test_naming_the_series_reads_as_the_reviewers_message():
+    [item] = wt.message_items({"id": "m1", "kind": "live_market", "author": "A Reviewer", "created_at": "2026-10-22T09:00:00",
+                               "text": "Test every validation on the live market: spot NPN.JO", "series": {"spot": "NPN.JO"}})
+    assert item["role"] == "user" and item["author"] == "A Reviewer" and item["series"] == {"spot": "NPN.JO"} and not item["cleared"]
+
+
+def test_a_run_from_before_the_job_recorded_reproduction_reads_it_from_its_report(tmp_path):
+    store = Store(tmp_path / "s.sqlite")
+    report = store.put("report", {"run": {"validation": {"tests": [{"id": "workbook_recalculation", "status": "passed"}]}}})
+    job = {"mode": "analysis", "state": "completed", "report_id": report["id"]}
+    assert wt._reproduced(store, job)["workbook_reproduced"] is True
+
+
+def test_the_validation_step_carries_todays_market_only_when_it_ran():
+    tests = [{"id": "workbook_live_market", "status": "passed", "reason": ""}]
+    with_live = {"run": {"validation": {"tests": tests, "live_market": {"state": "ready", "market_date": "2026-10-22",
+                                                                         "snapshot": {"sha256": "c" * 64}, "framework": {"value": 1.5}}}}}
+    summary = wt.report_summary(with_live)
+    assert summary["checks"]["workbook_live_market"]["status"] == "passed"
+    assert summary["live_market"]["snapshot_sha256"] == "c" * 64 and summary["live_market"]["framework"] == 1.5
+    plain = wt.report_summary({"run": {"validation": {"tests": tests}}})
+    assert "workbook_live_market" not in plain["checks"] and plain["live_market"] is None

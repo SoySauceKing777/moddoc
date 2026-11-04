@@ -1,0 +1,36 @@
+{
+  "notes": [],
+  "observations": [
+    {
+      "as_of_date": "2026-10-30",
+      "currency": "USD",
+      "delayed": false,
+      "derived": null,
+      "error": null,
+      "field": "spot",
+      "identifier": "AAPL",
+      "observed_at": "2026-10-30T19:59:00+00:00",
+      "provider": "twelvedata",
+      "subject": "AAPL",
+      "unit": "price",
+      "value": 344.63
+    },
+    {
+      "as_of_date": "2026-10-30",
+      "currency": "USD",
+      "delayed": true,
+      "derived": null,
+      "error": null,
+      "field": "spot",
+      "identifier": "AAPL",
+      "observed_at": "2026-10-30T20:00:01+00:00",
+      "provider": "yahoo",
+      "subject": "AAPL",
+      "unit": "price",
+      "value": 344.63
+    }
+  ],
+  "taken_at": "2026-11-02T10:38:43+00:00",
+  "valuation_date": "2026-11-02",
+  "version": "market-feed.v1"
+}
