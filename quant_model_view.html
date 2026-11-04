@@ -292,6 +292,10 @@
   .act.small, a.act.small { padding: 4px 10px; font-size: 12.5px; }
   .tray { max-width: 880px; width: 100%; margin: 0 auto; padding: 0 20px; }
   .tray-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 0 0; }
+  /* A step that is not offered: said as a line, not a button that cannot be pressed. */
+  .tray-note { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; padding: 8px 0 0;
+      color: var(--muted); font-size: 12px; }
+  .tray-note b { color: var(--ink); font-weight: 600; }
   .tray .muted { font-size: 12px; }
   .composer { max-width: 880px; width: 100%; margin: 0 auto; padding: 8px 20px 14px; }
   .composer-box { border: 1px solid var(--line); background: var(--panel); border-radius: 14px;
@@ -1153,14 +1157,17 @@ function convoHead(t) {
 }
 
 function trayHtml(t) {
-  if (!t.actions.length) return "";
+  const notes = t.notes || [];
+  if (!t.actions.length && !notes.length) return "";
   const lead = t.actions.find(a => a.detail);
   const live = RUNS.liveForm && RUNS.liveForm.id === t.submission.id && t.actions.find(a => a.action === "live_market");
   const feed = RUNS.feedForm && RUNS.feedForm.id === t.submission.id && t.actions.find(a => a.action === "market_feed");
-  return `<div class="tray-actions">${t.actions.map((a, k) =>
+  return `${t.actions.length ? `<div class="tray-actions">${t.actions.map((a, k) =>
     `<button class="act small${a.secondary || k > 0 ? " ghost" : ""}" data-run-action="${k}"${
       a.detail ? ` title="${esc(a.detail)}"` : ""}>${esc(a.label)}</button>`).join("")}
-    ${lead ? info(`tray:${t.submission.id}:${lead.label}`, esc(lead.detail)) : ""}</div>
+    ${lead ? info(`tray:${t.submission.id}:${lead.label}`, esc(lead.detail)) : ""}</div>` : ""}
+    ${notes.map(n => `<div class="tray-note"><b>${esc(n.label)}</b>${n.why ? `<span>&mdash; ${esc(n.why)}</span>` : ""}${
+      n.detail ? info(`note:${t.submission.id}:${n.action}`, esc(n.detail)) : ""}</div>`).join("")}
     ${live ? liveFormHtml(live.form, t.submission.id) : ""}
     ${feed ? feedFormHtml(feed.form, t.submission.id) : ""}
     ${RUNS.feedResult && RUNS.feedResult.id === t.submission.id ? feedResultHtml(RUNS.feedResult) : ""}`;

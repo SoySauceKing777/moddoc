@@ -143,6 +143,9 @@ def collect(store, submission_id, *, artifacts=None):
         "agent_runs": [{k: r.get(k) for k in ("at", "agent", "outcome", "subject", "attempts", "cost_usd",
                                               "lessons_version", "faults", "ref")} for r in agent_runs],
         "next_actions": [a.get("label") for a in thread["actions"]],
+        # A step the page says is not offered, and why: the record carries the
+        # reason too, not just the steps that were available.
+        "not_offered": [": ".join(filter(None, [n.get("label"), n.get("why")])) for n in thread.get("notes") or []],
     }
 
 
@@ -380,6 +383,7 @@ def markdown(log):
                                 ["Latest report", f"`{run['latest_report_id']}`" if run.get("latest_report_id") else "none"],
                                 ["Recorded agent spend", _usd(run.get("spend_usd"))],
                                 ["Next steps offered", "; ".join(log.get("next_actions") or []) or "none"],
+                                *([["Not offered", "; ".join(log["not_offered"])]] if log.get("not_offered") else []),
                                 ["Log extracted", _when(log.get("extracted_at"))]]),
              "## Timeline", ""]
     for e in log["timeline"]:

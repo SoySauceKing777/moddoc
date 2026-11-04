@@ -501,12 +501,24 @@ def _jobs(store, submission_id):
                   key=lambda j: j.get("created_at") or "")
 
 
+WHAT_LIVE_MARKET_IS = ("Testing on today's market takes a fresh snapshot from the free sources, moves this trade's "
+                       "inputs to the market date and re-prices it there beside QuantLib. It is offered once a run has "
+                       "shown the workbook reproducing the framework on its own inputs, and only where the free sources "
+                       "cover the trade's market inputs and there is still a value left to reproduce.")
+
+
 def live_actions(sub, last):
     """Testing on the live market: offered once a run has shown the workbook
     reproducing the framework on its own inputs, and only for a trade the free
-    sources cover. The reviewer names the series; nothing is chosen for them."""
+    sources cover. The reviewer names the series; nothing is chosen for them.
+
+    Where a run has got that far and the trade is still not one the live market
+    can say anything about, the reason is said rather than left to a missing
+    button: `offer`'s refusal is the note's own words. Before that it is said
+    nothing about - a reviewer who has not yet validated is not told why a step
+    they have not reached is unavailable."""
     import live_market
-    ok, _ = live_market.offer(sub)
+    ok, why = live_market.offer(sub)
     chosen = sub.get("live_market")
     if chosen:
         actions = [{"action": "live_market", "label": "Change the live market series", "secondary": True,
@@ -514,14 +526,25 @@ def live_actions(sub, last):
         return actions + [{"action": "live_market_clear", "label": "Stop testing on the live market", "secondary": True,
                            "needs_name": True}]
     current = bool(last) and (last.get("created_at") or "") >= (sub.get("inspected_at") or "")
-    if ok and current and last.get("assessment_state") == "issued" and last.get("workbook_reproduced"):
+    if not (current and last.get("assessment_state") == "issued" and last.get("workbook_reproduced")):
+        return []
+    if ok:
         return [{"action": "live_market", "label": "Test on the live market", "secondary": True,
                  "form": live_market.choices(sub)}]
-    return []
+    return [{"action": "live_market_withheld", "note": True, "label": "Not tested on today's market",
+             "why": why, "detail": WHAT_LIVE_MARKET_IS}]
 
 
 def next_actions(sub, jobs, messages):
     """The steps the reviewer can take now, most useful first. Never taken for them."""
+    return [s for s in thread_steps(sub, jobs, messages) if not s.get("note")]
+
+
+def thread_steps(sub, jobs, messages):
+    """The tray's contents: the steps above, and the notes saying why a step a
+    reviewer might look for is not offered. A note is not a button and carries
+    no `form`; the page draws it as a line, so nothing here is clickable that
+    cannot be done."""
     if sub.get("state") == "inferring" or any(j["state"] in ACTIVE for j in jobs):
         return []
     check = sub.get("reading_check") or {}
@@ -794,6 +817,8 @@ def thread(store, submission_id):
         checks[-1]["held"] = reading_held(sub, jobs) and checks[-1].get("state") in READING_HELD
     busy = pending or checking or any(j["state"] in ACTIVE for j in jobs) or any(
         m.get("kind") == "question" and m.get("state", "pending") == "pending" for m in messages)
+    # Steps and notes come from one pass: the notes are the steps not offered.
+    steps = evidence_actions(sub, jobs) if evidence else thread_steps(sub, jobs, messages)
     return {"submission": {"id": sub["id"], "name": sub.get("original_name"), "created_at": sub.get("created_at"),
                            "state": sub.get("state"), "basis": sub.get("identity_basis"),
                            "model": sub.get("inferred_model_name"),
@@ -801,7 +826,8 @@ def thread(store, submission_id):
                            "adapter": ((sub.get("inference") or {}).get("decision") or {}).get("adapter"),
                            "report_id": sub.get("latest_report_id"), "bound": bool(sub.get("binding_id"))},
             "submission_type": sub.get("submission_type") or "model",
-            "items": items, "actions": evidence_actions(sub, jobs) if evidence else next_actions(sub, jobs, messages),
+            "items": items, "actions": [s for s in steps if not s.get("note")],
+            "notes": [s for s in steps if s.get("note")],
             "busy": busy, "status": status(sub, jobs, messages)}
 
 

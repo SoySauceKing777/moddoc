@@ -84,6 +84,8 @@ def test_an_upload_reads_as_upload_inspection_identification(tmp_path):
     # The identification is kept as its own record, so a later one cannot erase it.
     assert [m["kind"] for m in flow.store.list("thread_message")] == ["identification"]
     assert thread["actions"][0]["action"] == "analyse"
+    # Steps and notes are separate channels: nothing unavailable is a button.
+    assert thread["notes"] == []
     assert thread["status"]["label"] == "Ready to validate"
     assert flow.threads()[0]["id"] == submission["id"]
 
@@ -601,7 +603,7 @@ def reproduced_run(**over):
 
 
 def live_actions(sub, jobs):
-    return [a for a in wt.next_actions(sub, jobs, []) if a["action"].startswith("live_market")]
+    return [a for a in wt.thread_steps(sub, jobs, []) if a["action"].startswith("live_market")]
 
 
 def test_todays_market_is_offered_once_a_run_shows_the_workbook_reproducing():
@@ -609,6 +611,7 @@ def test_todays_market_is_offered_once_a_run_shows_the_workbook_reproducing():
     assert offer["label"] == "Test on the live market" and offer["secondary"] and "needs_name" not in offer
     assert offer["form"]["spot"]["placeholder"] == "NPN.JO"
     assert [r["key"] for r in offer["form"]["rate"]] == ["as_booked", "zar_jibar_3m"]
+    assert not offer.get("note")
 
 
 @pytest.mark.parametrize("sub,jobs", [
@@ -617,11 +620,24 @@ def test_todays_market_is_offered_once_a_run_shows_the_workbook_reproducing():
     (live_sub(), [reproduced_run(assessment_state="held")]),                        # report not issued
     (live_sub(), [reproduced_run(created_at="2026-10-11T00:00:00")]),               # ran on an earlier reading
     (live_sub(binding_id="b1"), [reproduced_run()]),                                # bound: frozen
-    (live_sub(inputs={"expiry_date": "2026-01-01"}), [reproduced_run()]),           # expired
-    (live_sub("fixed_float_irs"), [reproduced_run()]),                              # no free source covers it
 ])
-def test_todays_market_is_not_offered_where_it_could_not_say_anything(sub, jobs):
+def test_todays_market_is_not_mentioned_before_a_run_has_reached_it(sub, jobs):
     assert live_actions(sub, jobs) == []
+
+
+@pytest.mark.parametrize("sub,reason", [
+    (live_sub(inputs={"expiry_date": "2026-01-01"}), "the option expires on 2026-01-01, on or before the market date"),
+    (live_sub("fixed_float_irs"), "no free live source covers this model's market inputs"),
+])
+def test_a_reproduced_run_the_live_market_cannot_test_says_why_instead_of_nothing(sub, reason):
+    """The reason a missing button used to leave unsaid: `offer`'s own words."""
+    jobs = [reproduced_run()]
+    [note] = live_actions(sub, jobs)
+    assert note["note"] and note["label"] == "Not tested on today's market"
+    assert note["why"].startswith(reason) and note["detail"] == wt.WHAT_LIVE_MARKET_IS
+    # A note is not a button: no form to fill in, and nothing the tray can run.
+    assert "form" not in note and "needs_name" not in note
+    assert note["action"] not in [a["action"] for a in wt.next_actions(sub, jobs, [])]
 
 
 def test_named_series_can_be_changed_or_stopped_and_stopping_outlives_an_expiry():
